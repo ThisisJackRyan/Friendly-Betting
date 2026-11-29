@@ -4045,3 +4045,15 @@ html[data-arrive='home'] .landing-body.screen-fade {
     padding-right: 5px;
   }
 }
+
+/* Stop voting and the close-time editor (CloseTimeEditor) on the creator's tally. */
+.text-link.tally-stop-voting:disabled,
+.text-link.close-time-toggle:disabled { opacity: 0.5; }
+.close-time-editor {
+  padding: 22px;
+  margin-top: 20px;
+  background: #f5f7ef;
+  border-radius: 16px;
+}
+.close-time-editor .field { margin-bottom: 12px; }
+.close-time-editor .form-error { margin: 0 0 12px; }

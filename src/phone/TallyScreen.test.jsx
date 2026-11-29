@@ -117,7 +117,7 @@ async function renderTally() {
   await act(async () => {});
 }
 
-const closeButton = () => screen.queryByRole('button', { name: /close & settle/i });
+const closeButton = () => screen.queryByRole('button', { name: 'Pick the winner' });
 
 test('auth changes re-check the creator: logged out, then creator, then another phone', async () => {
   await renderTally();
@@ -693,7 +693,7 @@ describe('live tally', () => {
     expect(closeButton()).not.toBeInTheDocument();
   });
 
-  test('settling elsewhere flips the tally live and removes Close & settle', async () => {
+  test('settling elsewhere flips the tally live and removes Pick the winner', async () => {
     await renderTally();
     await signIn(creator);
     expect(closeButton()).toBeInTheDocument();
