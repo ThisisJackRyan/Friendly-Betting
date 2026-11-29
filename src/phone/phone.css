@@ -4046,14 +4046,71 @@ html[data-arrive='home'] .landing-body.screen-fade {
   }
 }
 
-/* Stop voting and the close-time editor (CloseTimeEditor) on the creator's tally. */
-.text-link.tally-stop-voting:disabled,
+/* The creator's tally actions: Pick the winner, Stop voting while picks are
+   open, then one row of quiet links (close time, Call off) and the
+   close-time editor (CloseTimeEditor) under it. */
+.tally-creator-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 28px;
+}
+.tally-share + .tally-creator-actions { margin-top: 12px; }
+.tally-creator-actions > .cta,
+.tally-creator-actions > .secondary {
+  width: 100%;
+  height: 56px;
+  min-height: 56px;
+  margin: 0;
+  font-size: 16px;
+}
+.tally-creator-actions > .secondary {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.tally-creator-actions > .secondary:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--accent), var(--focus);
+}
+.secondary.tally-stop-voting:disabled { opacity: 0.55; }
+.tally-link-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tally-link-row .text-link {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.tally-link-row .tally-call-off { margin-left: auto; }
 .text-link.close-time-toggle:disabled { opacity: 0.5; }
 .close-time-editor {
   padding: 22px;
-  margin-top: 20px;
   background: #f5f7ef;
   border-radius: 16px;
 }
 .close-time-editor .field { margin-bottom: 12px; }
 .close-time-editor .form-error { margin: 0 0 12px; }
+/* datetime-local has no placeholder: an overlay shows No cutoff while the
+   field is empty and not focused, over the field's own blank text. */
+.close-time-editor .close-time-input {
+  position: relative;
+  display: block;
+}
+.close-time-editor input.is-empty,
+.close-time-editor input.is-empty::-webkit-datetime-edit,
+.close-time-editor input.is-empty::-webkit-date-and-time-value {
+  color: transparent;
+}
+.close-time-editor .close-time-placeholder {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: #6c7763;
+  font-size: 16px;
+}

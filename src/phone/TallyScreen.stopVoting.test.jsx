@@ -79,6 +79,7 @@ const otherPhone = { uid: 'creator-9', phoneNumber: '+15550000000', providerData
 
 const HOUR = 60 * 60 * 1000;
 const CLOSED_LINE = 'Picks are closed. The final call is coming.';
+const CREATOR_CLOSED_LINE = 'Picks are closed. Pick the winner when you know.';
 
 beforeEach(() => {
   mockLive.bet = openBet;
@@ -131,7 +132,8 @@ describe('Stop voting', () => {
     await renderScreen();
     await signIn(creator);
     expect(button('Stop voting')).toBeInTheDocument();
-    expect(button('Pick the winner')).toHaveClass('danger', 'press');
+    expect(button('Pick the winner')).toHaveClass('cta', 'press');
+    expect(button('Stop voting')).toHaveClass('secondary', 'press');
     expect(button('Call off')).toBeInTheDocument();
     expect(button('Set close time')).toBeInTheDocument();
     expect(button(/close & settle/i)).not.toBeInTheDocument();
@@ -167,13 +169,15 @@ describe('Stop voting', () => {
     expect(fields.closesAt).toBeLessThanOrEqual(after);
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByText(CLOSED_LINE)).toBeInTheDocument();
+    expect(screen.getByText(CREATOR_CLOSED_LINE)).toBeInTheDocument();
+    expect(screen.queryByText(CLOSED_LINE)).not.toBeInTheDocument();
     expect(screen.getByText('Closed')).toBeInTheDocument();
     expect(button('Stop voting')).not.toBeInTheDocument();
     expect(button('Text the crew')).not.toBeInTheDocument();
-    expect(button('Pick the winner')).toBeInTheDocument();
+    expect(button('Pick the winner')).toHaveFocus();
     expect(button('Call off')).toBeInTheDocument();
-    expect(button('Set close time')).toBeInTheDocument();
+    expect(button('Reopen voting')).toBeInTheDocument();
+    expect(button('Set close time')).not.toBeInTheDocument();
   });
 
   test('Keep it writes nothing', async () => {
@@ -193,7 +197,7 @@ describe('Stop voting', () => {
     await userEvent.click(button('Stop voting'));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Stop voting' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t stop voting. Try again.');
-    expect(screen.queryByText(CLOSED_LINE)).not.toBeInTheDocument();
+    expect(screen.queryByText(CREATOR_CLOSED_LINE)).not.toBeInTheDocument();
   });
 
   test('is gone on a settled or called-off bet', async () => {
@@ -211,8 +215,9 @@ describe('Stop voting', () => {
     mockLive.bet = { ...openBet, closesAt: Date.now() - 1000 };
     await renderScreen();
     await signIn(creator);
-    expect(screen.getByText(CLOSED_LINE)).toBeInTheDocument();
+    expect(screen.getByText(CREATOR_CLOSED_LINE)).toBeInTheDocument();
     expect(button('Stop voting')).not.toBeInTheDocument();
+    expect(button('Reopen voting')).toBeInTheDocument();
     expect(button('Pick the winner')).toBeInTheDocument();
     expect(button('Call off')).toBeInTheDocument();
   });
@@ -232,7 +237,7 @@ describe('Stop voting', () => {
     // Armed after the fake-timer render, so the screen's timer is a real one.
     await push({ ...openBet, closesAt: Date.now() + 500 });
     expect(button('Stop voting')).toBeInTheDocument();
-    expect(await screen.findByText(CLOSED_LINE, undefined, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByText(CREATOR_CLOSED_LINE, undefined, { timeout: 3000 })).toBeInTheDocument();
     expect(button('Stop voting')).not.toBeInTheDocument();
   });
 });
@@ -262,7 +267,7 @@ describe('the close-time editor', () => {
     expect(editorInput()).toHaveFocus();
     fireEvent.change(editorInput(), { target: { value: toLocalInputValue(Date.now() - HOUR) } });
     await userEvent.click(button('Save close time'));
-    expect(screen.getByRole('alert')).toHaveTextContent('Pick a time in the future.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Pick a time that hasn’t passed yet.');
     expect(editorInput()).toHaveAttribute('aria-invalid', 'true');
     expect(saveBet).not.toHaveBeenCalled();
   });
@@ -302,28 +307,211 @@ describe('the close-time editor', () => {
     expect(button('Set close time')).toBeInTheDocument();
   });
 
-  test('a future time on a stopped bet opens voting again', async () => {
+  test('Cancel closes the editor without a write', async () => {
+    await renderScreen();
+    await signIn(creator);
+    await userEvent.click(button('Set close time'));
+    expect(button('Not yet')).not.toBeInTheDocument();
+    await userEvent.click(button('Cancel'));
+    expect(saveBet).not.toHaveBeenCalled();
+    expect(button('Set close time')).toHaveFocus();
+  });
+
+  test('shows No cutoff while empty and not focused, and hides it once there is a value', async () => {
+    await renderScreen();
+    await signIn(creator);
+    await userEvent.click(button('Set close time'));
+    // Focused on open: the field's own segments show, not the placeholder.
+    expect(editorInput()).toHaveFocus();
+    expect(screen.queryByText('No cutoff')).not.toBeInTheDocument();
+    fireEvent.blur(editorInput());
+    expect(screen.getByText('No cutoff')).toBeInTheDocument();
+    expect(editorInput()).toHaveClass('is-empty');
+    fireEvent.change(editorInput(), { target: { value: toLocalInputValue(Date.now() + HOUR) } });
+    expect(screen.queryByText('No cutoff')).not.toBeInTheDocument();
+    expect(editorInput()).not.toHaveClass('is-empty');
+  });
+
+  test('Change close time starts with a value, so no placeholder', async () => {
+    mockLive.bet = { ...openBet, closesAt: Date.now() + 48 * HOUR };
+    await renderScreen();
+    await signIn(creator);
+    await userEvent.click(button('Change close time'));
+    fireEvent.blur(editorInput());
+    expect(screen.queryByText('No cutoff')).not.toBeInTheDocument();
+  });
+});
+
+describe('the creator layout', () => {
+  const linkRow = () => document.querySelector('.tally-link-row');
+
+  test('open: Pick the winner, then Stop voting, then one row with the close-time link and Call off', async () => {
+    await renderScreen();
+    await signIn(creator);
+    const pick = button('Pick the winner');
+    const stop = button('Stop voting');
+    const row = linkRow();
+    expect(pick.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(stop.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const links = within(row).getAllByRole('button');
+    expect(links.map((el) => el.textContent)).toEqual(['Set close time', 'Call off']);
+    expect(links[1]).toHaveClass('text-link', 'tally-call-off');
+  });
+
+  test('with a future close time the row reads Change close time', async () => {
+    mockLive.bet = { ...openBet, closesAt: Date.now() + 48 * HOUR };
+    await renderScreen();
+    await signIn(creator);
+    expect(within(linkRow()).getAllByRole('button').map((el) => el.textContent)).toEqual(['Change close time', 'Call off']);
+  });
+
+  test('stopped: Pick the winner, no Stop voting, and the row has Reopen voting and Call off', async () => {
     mockLive.bet = { ...openBet, closesAt: Date.now() - HOUR };
     await renderScreen();
     await signIn(creator);
-    expect(screen.getByText(CLOSED_LINE)).toBeInTheDocument();
-    await userEvent.click(button('Set close time'));
-    expect(editorInput()).toHaveValue('');
-    expect(button('Remove close time')).not.toBeInTheDocument();
-    const value = toLocalInputValue(Date.now() + 2 * HOUR);
-    fireEvent.change(editorInput(), { target: { value } });
-    await userEvent.click(button('Save close time'));
-    expect(saveBet).toHaveBeenCalledWith('abc123', { closesAt: parseCloses(value) });
-    expect(screen.queryByText(CLOSED_LINE)).not.toBeInTheDocument();
-    expect(button('Stop voting')).toBeInTheDocument();
+    expect(button('Stop voting')).not.toBeInTheDocument();
+    const actions = document.querySelector('.tally-creator-actions');
+    expect(actions.querySelectorAll('.cta, .secondary')).toHaveLength(1);
+    expect(button('Pick the winner')).toHaveClass('cta');
+    expect(within(linkRow()).getAllByRole('button').map((el) => el.textContent)).toEqual(['Reopen voting', 'Call off']);
   });
 
-  test('Not yet closes the editor without a write', async () => {
+  test('the open editor sits below the link row, which keeps Call off', async () => {
     await renderScreen();
     await signIn(creator);
     await userEvent.click(button('Set close time'));
-    await userEvent.click(button('Not yet'));
+    const editor = document.querySelector('.close-time-editor');
+    expect(linkRow().compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(linkRow()).getByRole('button', { name: 'Call off' })).toBeInTheDocument();
+  });
+
+  test('Pick the winner still opens the settle picker', async () => {
+    await renderScreen();
+    await signIn(creator);
+    await userEvent.click(button('Pick the winner'));
+    expect(screen.getByText('Who won?')).toBeInTheDocument();
+    expect(button('Stop voting')).not.toBeInTheDocument();
+    expect(button('Call off')).not.toBeInTheDocument();
+  });
+});
+
+describe('the closed line', () => {
+  test('the creator is told to pick the winner; everyone else that the call is coming', async () => {
+    mockLive.bet = { ...openBet, closesAt: Date.now() - HOUR };
+    await renderScreen();
+    await signIn(creator);
+    expect(screen.getByText(CREATOR_CLOSED_LINE)).toBeInTheDocument();
+    expect(screen.queryByText(CLOSED_LINE)).not.toBeInTheDocument();
+    expect(screen.getByText('Closed')).toBeInTheDocument();
+    await signIn(otherPhone);
+    expect(screen.getByText(CLOSED_LINE)).toBeInTheDocument();
+    expect(screen.queryByText(CREATOR_CLOSED_LINE)).not.toBeInTheDocument();
+    expect(screen.getByText('Closed')).toBeInTheDocument();
+    await signIn(anon);
+    expect(screen.getByText(CLOSED_LINE)).toBeInTheDocument();
+  });
+
+  test('neither shows on a settled bet', async () => {
+    mockLive.bet = { ...openBet, closesAt: Date.now() - HOUR, status: 'closed', winnerId: 'a', settledAt: 1, settlement: buildSettlement(openBet, 'a') };
+    await renderScreen();
+    await signIn(creator);
+    expect(screen.queryByText(CREATOR_CLOSED_LINE)).not.toBeInTheDocument();
+    expect(screen.queryByText(CLOSED_LINE)).not.toBeInTheDocument();
+  });
+});
+
+describe('Reopen voting', () => {
+  const editorInput = () => screen.getByLabelText('Closes');
+  const stopped = () => ({ ...openBet, closesAt: Date.now() - HOUR });
+
+  test('opens the editor empty, with Reopen voting and no Remove close time', async () => {
+    mockLive.bet = stopped();
+    await renderScreen();
+    await signIn(creator);
+    await userEvent.click(button('Reopen voting'));
+    expect(editorInput()).toHaveFocus();
+    expect(editorInput()).toHaveValue('');
+    expect(button('Reopen voting')).toHaveClass('cta');
+    expect(button('Save close time')).not.toBeInTheDocument();
+    expect(button('Remove close time')).not.toBeInTheDocument();
+    expect(button('Cancel')).toBeInTheDocument();
+  });
+
+  test('a past time or an empty value is refused, with nothing written', async () => {
+    mockLive.bet = stopped();
+    await renderScreen();
+    await signIn(creator);
+    await userEvent.click(button('Reopen voting'));
+    await userEvent.click(button('Reopen voting'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Pick a date and time.');
+    fireEvent.change(editorInput(), { target: { value: toLocalInputValue(Date.now() - HOUR) } });
+    await userEvent.click(button('Reopen voting'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Pick a time that hasn’t passed yet.');
     expect(saveBet).not.toHaveBeenCalled();
-    expect(button('Set close time')).toHaveFocus();
+  });
+
+  test('a future time writes only closesAt and opens voting again', async () => {
+    mockLive.bet = stopped();
+    let finish;
+    saveBet.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    await renderScreen();
+    await signIn(creator);
+    expect(screen.getByText(CREATOR_CLOSED_LINE)).toBeInTheDocument();
+    await userEvent.click(button('Reopen voting'));
+    const value = toLocalInputValue(Date.now() + 2 * HOUR);
+    fireEvent.change(editorInput(), { target: { value } });
+    await userEvent.click(button('Reopen voting'));
+    expect(button('Reopening…')).toBeDisabled();
+    expect(saveBet).toHaveBeenCalledTimes(1);
+    const [code, fields] = saveBet.mock.calls[0];
+    expect(code).toBe('abc123');
+    expect(fields).toEqual({ closesAt: parseCloses(value) });
+    await act(async () => finish('abc123'));
+    expect(screen.queryByLabelText('Closes')).not.toBeInTheDocument();
+    expect(screen.queryByText(CREATOR_CLOSED_LINE)).not.toBeInTheDocument();
+    expect(screen.getByText(/^Picks close /)).toBeInTheDocument();
+    expect(button('Stop voting')).toBeInTheDocument();
+    expect(button('Change close time')).toHaveFocus();
+  });
+
+  test('a failed reopen shows its own error and keeps the editor', async () => {
+    mockLive.bet = stopped();
+    saveBet.mockRejectedValue(Object.assign(new Error('nope'), { code: 'permission-denied' }));
+    await renderScreen();
+    await signIn(creator);
+    await userEvent.click(button('Reopen voting'));
+    fireEvent.change(editorInput(), { target: { value: toLocalInputValue(Date.now() + HOUR) } });
+    await userEvent.click(button('Reopen voting'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t reopen voting. Try again.');
+    expect(editorInput()).toBeInTheDocument();
+    expect(screen.getByText(CREATOR_CLOSED_LINE)).toBeInTheDocument();
+  });
+
+  test('a failure with no message falls back to the reopen line too', async () => {
+    mockLive.bet = stopped();
+    saveBet.mockRejectedValue(new Error(''));
+    await renderScreen();
+    await signIn(creator);
+    await userEvent.click(button('Reopen voting'));
+    fireEvent.change(editorInput(), { target: { value: toLocalInputValue(Date.now() + HOUR) } });
+    await userEvent.click(button('Reopen voting'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t reopen voting. Try again.');
+  });
+
+  test('Cancel goes back to the Reopen voting link', async () => {
+    mockLive.bet = stopped();
+    await renderScreen();
+    await signIn(creator);
+    await userEvent.click(button('Reopen voting'));
+    await userEvent.click(button('Cancel'));
+    expect(saveBet).not.toHaveBeenCalled();
+    expect(button('Reopen voting')).toHaveFocus();
+  });
+
+  test('is not offered on a called-off bet', async () => {
+    mockLive.bet = { ...stopped(), status: 'closed', calledOff: true };
+    await renderScreen();
+    await signIn(creator);
+    expect(button('Reopen voting')).not.toBeInTheDocument();
   });
 });
