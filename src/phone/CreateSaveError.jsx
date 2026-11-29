@@ -4,8 +4,8 @@ import { CREATE_ERROR_ACTION, CREATE_ERROR_COPY } from './createErrors';
 
 // A failed create's line (createSaveError) with its button, if it has one:
 // Go Pro for pro-required, Try again for not-configured. Shared by Create
-// and Run it back.
-export default function CreateSaveError({ error, onGoPro, onRetry, disabled = false }) {
+// and Run it back. `id` lets a field point at the line (aria-describedby).
+export default function CreateSaveError({ error, onGoPro, onRetry, disabled = false, id }) {
   if (!error?.message) return null;
   let button = null;
   if (error.action === CREATE_ERROR_ACTION.goPro && onGoPro) {
@@ -23,7 +23,7 @@ export default function CreateSaveError({ error, onGoPro, onRetry, disabled = fa
   }
   return (
     <>
-      <p className="form-error" role="alert">
+      <p className="form-error" role="alert" id={id}>
         {error.message}
       </p>
       {button}
