@@ -35,7 +35,7 @@ import ProBadge from './ProBadge';
 import { useProBadge } from './useEntitlement';
 import NameEdit from './NameEdit';
 import { useCloseTick } from './closeTime';
-import { NAME_PLACEHOLDER } from './nameEditCopy';
+import { NAME_PLACEHOLDER, NAME_REQUIRED } from './nameEditCopy';
 import { cleanName, NAME_MAX } from './votes';
 
 const LOAD_ERROR = 'Could not open this bet.';
@@ -44,6 +44,7 @@ const LOAD_ERROR = 'Could not open this bet.';
 // arrives and announces it.
 export const LATE_NOTE_DELAY_MS = 100;
 
+const NAME_ERROR_ID = 'voter-name-error';
 // How long a name save may show Saving… before the form gives up and shows
 // the save error. A later success still lands.
 export const RENAME_WAIT_MS = 10000;
@@ -65,6 +66,10 @@ const VoteScreen = () => {
   const { bet, failed } = useLiveBet(code);
   const [error, setError] = useState('');
   const [name, setName] = useState('');
+  // A side was tapped with the name blank; cleared on any edit to the name.
+  const [nameMissing, setNameMissing] = useState(false);
+  // Counts blank taps, so each one can be announced again.
+  const [namePrompts, setNamePrompts] = useState(0);
   const [pendingId, setPendingId] = useState(null);
   // The pick just cast, counted in the tally until a snapshot records it.
   const [optimistic, setOptimistic] = useState(null);
@@ -109,6 +114,7 @@ const VoteScreen = () => {
     setRenamed(null);
     setLateClosed(false);
     setLateNote('');
+    setNameMissing(false);
   }, [code]);
 
   const recorded = hasVote(bet, optimistic);
@@ -231,11 +237,19 @@ const VoteScreen = () => {
   // choice buttons stay up, disabled by `saving`.
   const choose = async (optionId) => {
     if (!bet || !user || !open || saving) return;
+    // Every pick carries a name. A blank one stops here, before any save.
+    const trimmed = cleanName(nameInput.current?.value ?? name);
+    if (!trimmed) {
+      setNameMissing(true);
+      setNamePrompts((count) => count + 1);
+      nameInput.current?.focus();
+      return;
+    }
+    setNameMissing(false);
     setSaving(true);
     setError('');
-    const trimmed = cleanName(nameInput.current?.value ?? name);
-    if (trimmed && trimmed !== name) setName(trimmed);
-    if (trimmed) rememberName(trimmed);
+    if (trimmed !== name) setName(trimmed);
+    rememberName(trimmed);
     const pick = { voterId: user.uid, name: trimmed, optionId };
     const pickCode = code;
     try {
@@ -392,12 +406,9 @@ const VoteScreen = () => {
               <>
                 <div className="pick-heading">
                   <h2>What’s your call?</h2>
-                  <p>Pick a side. Make it official.</p>
                 </div>
                 <label className="field" htmlFor="voter-name">
-                  <span className="field-label">
-                    Your name <span className="optional">optional</span>
-                  </span>
+                  <span className="field-label">Your name</span>
                   <input
                     id="voter-name"
                     ref={nameInput}
@@ -405,9 +416,25 @@ const VoteScreen = () => {
                     placeholder={NAME_PLACEHOLDER}
                     autoComplete="nickname"
                     maxLength={NAME_MAX}
-                    onChange={(event) => setName(event.target.value)}
+                    aria-required="true"
+                    aria-invalid={nameMissing ? true : undefined}
+                    aria-describedby={nameMissing ? NAME_ERROR_ID : undefined}
+                    onChange={(event) => {
+                      setName(event.target.value);
+                      setNameMissing(false);
+                    }}
                   />
                 </label>
+                {/* Always mounted so the note is announced as it appears,
+                    even when focus does not move. A fresh node per blank tap
+                    (keyed) lets a repeat tap announce again. */}
+                <div className="field-status" role="status" aria-live="polite">
+                  {nameMissing && (
+                    <p key={namePrompts} id={NAME_ERROR_ID} className="form-error field-error">
+                      {NAME_REQUIRED}
+                    </p>
+                  )}
+                </div>
                 <div
                   className={
                     (bet.options || []).length === 2 ? 'choices choices-centered' : 'choices'

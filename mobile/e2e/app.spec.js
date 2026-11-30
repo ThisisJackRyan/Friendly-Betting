@@ -122,6 +122,7 @@ async function mockCrew(page, { votes, share, patch, serverTime = false } = {}) 
   await page.route('**/src/phone/identity.js*', (route) => route.fulfill({
     contentType: 'application/javascript',
     body: `const user = { uid: 'jack', providerData: [{ providerId: 'phone' }] };
+      export const refreshIdentity = () => {}; export const watchIdentity = () => () => {};
       export const useIdentity = () => user;
       export const useSignedInUser = () => user;
       export const savedName = () => 'Jack';
@@ -1152,6 +1153,15 @@ test('a pick and a name edit land in the tally, merged with the older picks', as
   await page.goto('/b/crew123');
   const name = page.getByLabel(/Your name/);
   await expect(name).toHaveAttribute('maxlength', '30');
+  // A blank name stops the pick and says why, right under the field.
+  await name.fill('  ');
+  await page.getByRole('button', { name: 'Bears', exact: true }).click();
+  await expect(page.getByText('Add your name to make your pick.')).toBeVisible();
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toBeFocused();
+  await expect(page.getByText(/You’re on/)).toHaveCount(0);
+  await name.fill('Jack');
+  await expect(page.getByText('Add your name to make your pick.')).toHaveCount(0);
   await page.getByRole('button', { name: 'Bears', exact: true }).click();
   await expect(page.getByText(/You’re on/)).toContainText('Bears');
 

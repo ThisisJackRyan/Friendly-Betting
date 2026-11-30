@@ -28,6 +28,7 @@ async function mockBets(page, bets) {
   await page.route('**/src/phone/identity.js*', (route) => route.fulfill({
     contentType: 'application/javascript',
     body: `const user = { uid: 'jack', providerData: [{ providerId: 'phone' }] };
+      export const refreshIdentity = () => {}; export const watchIdentity = () => () => {};
       export const useIdentity = () => user;
       export const useSignedInUser = () => user;
       export const savedName = () => 'Jack';
