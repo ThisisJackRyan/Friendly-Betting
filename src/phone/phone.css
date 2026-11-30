@@ -4209,3 +4209,7 @@ html[data-arrive='home'] .landing-body.screen-fade {
 .close-time-editor .text-link.close-time-cancel { color: var(--muted); }
 .close-time-editor .field { margin-bottom: 12px; }
 .close-time-editor .form-error { margin: 0 0 12px; }
+/* Dark ink, like .dialog-primary, so Text the crew stays the only green. */
+.close-time-editor .cta,
+.close-time-editor .cta:hover:not(:disabled),
+.close-time-editor .cta:active:not(:disabled) { background: var(--ink); }
