@@ -2007,3 +2007,39 @@ describe('a pick or rename after the close time', () => {
     await expect(renameVote('abc123', 'lee', 'Leo')).rejects.toThrow(PICKS_CLOSED);
   });
 });
+
+describe('bet shape checks before writing (betFieldsError)', () => {
+  const options = (count) => Array.from({ length: count }, (_, index) => ({ id: `p${index}`, label: `Option ${index + 1}` }));
+  const prop = { schemaVersion: 2, type: 'prop', typeLabel: 'Prop', question: 'When?', stake: '', closesAt: null, line: null };
+
+  test('Create refuses 11 options and a bad closesAt before any write', async () => {
+    await expect(saveBet(null, { ...prop, options: options(11) })).rejects.toMatchObject({ code: 'invalid-bet', message: 'Props can have up to ten options.' });
+    await expect(saveBet(null, { ...prop, options: options(2), closesAt: -1 })).rejects.toMatchObject({ code: 'invalid-bet', message: 'Couldn’t save this bet. Try again.' });
+    await expect(saveBet(null, { ...prop, options: options(2), closesAt: '2026-12-01' })).rejects.toMatchObject({ code: 'invalid-bet' });
+    expect(runTransaction).not.toHaveBeenCalled();
+  });
+
+  test('Create saves 10 options with a future closesAt', async () => {
+    stored = null;
+    const code = await saveBet(null, { ...prop, options: options(10), closesAt: Date.now() + 3600000 });
+    expect(code).toMatch(/^[a-z2-9]{6}$/);
+    expect(tx.set).toHaveBeenCalledTimes(1);
+  });
+
+  test('an edit refuses a bad closesAt or 11 options, and takes now, later or none', async () => {
+    await expect(saveBet('abc123', { closesAt: 0 })).rejects.toMatchObject({ code: 'invalid-bet' });
+    await expect(saveBet('abc123', { closesAt: 'soon' })).rejects.toMatchObject({ code: 'invalid-bet' });
+    await expect(saveBet('abc123', { options: options(11) })).rejects.toThrow('Props can have up to ten options.');
+    expect(runTransaction).not.toHaveBeenCalled();
+    for (const closesAt of [Date.now(), Date.now() + 3600000, null]) {
+      await saveBet('abc123', { closesAt });
+      expect(stored.closesAt).toBe(closesAt);
+    }
+  });
+
+  test('an edit of other fields on a bet with an odd stored closesAt still saves', async () => {
+    stored = { ...stored, closesAt: 'legacy' };
+    await saveBet('abc123', { stake: '$5' });
+    expect(stored.stake).toBe('$5');
+  });
+});

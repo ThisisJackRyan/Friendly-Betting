@@ -1,4 +1,4 @@
-import { makeCode, newBetDoc } from '../phone/newBet';
+import { betFieldsError, makeCode, newBetDoc } from '../phone/newBet';
 import { EARLY_ACCESS_TYPES, proEarlyTypesEnabled } from '../phone/proConfig';
 import { hasProEntitlement } from './proEntitlement';
 
@@ -10,6 +10,8 @@ import { hasProEntitlement } from './proEntitlement';
 //   - a rematch (fields carry rematchOf) needs Pro: 'pro-required'
 //   - an early-access type needs NEXT_PUBLIC_PRO_EARLY_TYPES=1 and Pro:
 //     'pro-required'
+//   - options over PROP_MAX_OPTIONS or a closesAt that isn't null or epoch
+//     ms above 0 (betFieldsError): 'invalid-bet'
 //
 // Creating bets is not capped: without Pro a creator makes as many bets as
 // they like (with ads).
@@ -38,6 +40,9 @@ function isPlainObject(value) {
 export function creatorFields(fields, uid) {
   if (!isPlainObject(fields)) throw failure('invalid-bet');
   if ('createdByID' in fields && fields.createdByID !== uid) throw failure('forbidden');
+  // options and closesAt as the create rule takes them (validOptions,
+  // validClosesAt in firestore.rules).
+  if (betFieldsError(fields)) throw failure('invalid-bet');
   const clean = { ...fields, createdByID: uid };
   RESULT_KEYS.forEach((key) => delete clean[key]);
   return clean;

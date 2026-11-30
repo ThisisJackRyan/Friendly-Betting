@@ -1,6 +1,7 @@
 // The most options a prop bet can have. firestore.rules checks a listed
 // bet's options one index at a time up to index 9, so keep this at 10 or less.
 export const PROP_MAX_OPTIONS = 10;
+export const PROP_TOO_MANY = 'Props can have up to ten options.';
 
 export const TYPE_META = {
   'money-line': {
@@ -50,7 +51,7 @@ export function buildDraft(type, input) {
       .map((value) => String(value || '').trim())
       .filter(Boolean);
     if (labels.length < 2) return { ok: false, error: 'Add at least two options.' };
-    if (labels.length > PROP_MAX_OPTIONS) return { ok: false, error: 'Props can have up to ten options.' };
+    if (labels.length > PROP_MAX_OPTIONS) return { ok: false, error: PROP_TOO_MANY };
     options = labels.map((label, index) => ({ id: `p${index}`, label }));
   }
 

@@ -14,7 +14,7 @@ import { app, auth, db } from '../Config/firebase-config';
 import { getCollectionName } from '../Config/base';
 import { isCalledOff, isFinished, isSettled, votingOpen } from './betStatus';
 import { isBetCreator, isCreator } from './creatorSession';
-import { makeCode, newBetDoc } from './newBet';
+import { betFieldsError, makeCode, newBetDoc } from './newBet';
 import { proPaywallEnabled } from './proConfig';
 import { CREATE_ERROR_COPY, isCreateNetworkError } from './createErrors';
 import { buildSettlement } from './settlement';
@@ -70,6 +70,9 @@ async function createBetHere(fields) {
 // (and its POST /api/bets aborted, paywall on), so a hang can't block later
 // creates, the same bet's retry included, until the page is reloaded.
 export async function createBet(fields) {
+  // What the rules (and the server route) would refuse, refused here first.
+  const invalid = betFieldsError(fields);
+  if (invalid) throw invalid;
   if (isOffline()) throw createNetworkError('offline');
   const key = createKey(fields);
   const prior = stalledCreate;
@@ -201,6 +204,9 @@ async function createBetOnServer(fields, signal) {
 
 export async function saveBet(existingCode, fields) {
   if (existingCode) {
+    // An edit's options and closesAt, checked like the rules check them.
+    const invalid = betFieldsError(fields);
+    if (invalid) throw invalid;
     const ref = doc(db, 'bets', existingCode);
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);

@@ -163,6 +163,20 @@ service cloud.firestore {
         : (closesAt is timestamp ? request.time < closesAt : true);
     }
 
+    // The shapes a creator may write (createBet, saveBet; newBetDoc's
+    // betFieldsError in src/phone/newBet.js checks the same): options a list
+    // of at most 10 (PROP_MAX_OPTIONS; Money Line and Over-Under have 2), and
+    // closesAt missing, null or epoch ms above 0. Missing options are allowed,
+    // as before.
+    function validOptions(data) {
+      return !('options' in data) || (data.options is list && data.options.size() <= 10);
+    }
+
+    function validClosesAt(data) {
+      return data.get('closesAt', null) == null
+        || (data.closesAt is number && data.closesAt > 0);
+    }
+
     // A name on a pick: a string of at most nameMax() characters.
     function validName(name) {
       return name is string && name.size() <= nameMax();
@@ -228,7 +242,9 @@ service cloud.firestore {
         && request.resource.data.get('status', 'open') == 'open'
         && request.resource.data.get('winnerId', null) == null
         && !request.resource.data.keys().hasAny(['settledAt', 'settlement', 'calledOff'])
-        && request.resource.data.get('votes', []) == [];
+        && request.resource.data.get('votes', []) == []
+        && validOptions(request.resource.data)
+        && validClosesAt(request.resource.data);
 
       // castVote from older builds (phase 1, docs/VOTE-SECURITY.md): any
       // signed-in user (voters use anonymous auth) may append their own pick
@@ -244,10 +260,14 @@ service cloud.firestore {
         && appendsOwnVote(resource.data);
 
       // saveBet: the creator edits their own open bet. Result fields
-      // (including calledOff), votes and the creator stay untouched.
+      // (including calledOff), votes and the creator stay untouched. options
+      // and closesAt are checked only when this write changes them, so an
+      // older bet with another shape still takes unrelated edits.
       allow update: if isBetCreator(resource.data)
         && isOpen(resource.data)
-        && !changedKeys().hasAny(resultFields().concat(lockedFields()).concat(['votes']));
+        && !changedKeys().hasAny(resultFields().concat(lockedFields()).concat(['votes']))
+        && (!changedKeys().hasAny(['options']) || validOptions(request.resource.data))
+        && (!changedKeys().hasAny(['closesAt']) || validClosesAt(request.resource.data));
 
       // settleBet: only the creator closes & settles a bet that is neither
       // settled nor called off. The write closes the bet (status 'closed')
