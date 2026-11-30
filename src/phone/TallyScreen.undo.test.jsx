@@ -174,7 +174,7 @@ async function advance(ms) {
 const pushStored = () => act(async () => { mockSnapshot.push?.(JSON.parse(JSON.stringify(stored))); });
 
 async function settleOnNo() {
-  await tap(screen.getByRole('button', { name: 'Close & settle' }));
+  await tap(screen.getByRole('button', { name: 'Pick the winner' }));
   await tap(screen.getByRole('button', { name: 'No' }));
   await tap(screen.getByRole('button', { name: 'Settle & notify' }));
 }
@@ -244,7 +244,7 @@ describe('Undo after a settle', () => {
     expect(revealRegion()).not.toBeInTheDocument();
     expect(undoButton()).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'The picks' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Close & settle' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pick the winner' })).toBeInTheDocument();
     expect(callOffButton()).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Text the crew' })).toBeEnabled();
   });
@@ -256,7 +256,7 @@ describe('Undo after a settle', () => {
     await advance(20000);
     await tap(undoButton());
     await pushStored();
-    await tap(screen.getByRole('button', { name: 'Close & settle' }));
+    await tap(screen.getByRole('button', { name: 'Pick the winner' }));
     await tap(screen.getByRole('button', { name: 'Yes' }));
     await tap(screen.getByRole('button', { name: 'Settle & notify' }));
     expect(revealRegion()).toHaveTextContent('Yes won');
@@ -394,7 +394,7 @@ describe('Call off', () => {
 
   test('hidden while the settle picker is open', async () => {
     await renderTally();
-    await tap(screen.getByRole('button', { name: 'Close & settle' }));
+    await tap(screen.getByRole('button', { name: 'Pick the winner' }));
     expect(callOffButton()).not.toBeInTheDocument();
   });
 
@@ -435,7 +435,7 @@ describe('Call off', () => {
     expect(revealRegion()).toHaveTextContent('This bet was called off.');
     expect(revealRegion()).toHaveTextContent('Nobody won this one.');
     await pushStored();
-    expect(screen.queryByRole('button', { name: 'Close & settle' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pick the winner' })).not.toBeInTheDocument();
     expect(callOffButton()).not.toBeInTheDocument();
     expect(undoButton()).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Text the crew' })).not.toBeInTheDocument();

@@ -33,6 +33,7 @@ import { resultTextsEnabled } from './resultTexts';
 import ProBadge from './ProBadge';
 import { useProBadge } from './useEntitlement';
 import NameEdit from './NameEdit';
+import { useCloseTick } from './closeTime';
 import { NAME_PLACEHOLDER } from './nameEditCopy';
 import { cleanName, NAME_MAX } from './votes';
 
@@ -130,6 +131,8 @@ const VoteScreen = () => {
   const tally = withName(withOptimisticVote(bet, optimistic), user?.uid, renamed);
   const selectedId = pendingId || existing?.optionId || null;
   const selected = (bet?.options || []).find((option) => option.id === selectedId);
+  // Flips to closed at the cutoff even with no new snapshot.
+  useCloseTick(bet?.closesAt);
   const open = bet ? votingOpen(bet) && !lateClosed : false;
   const showVoted = Boolean(selected);
   const reveal = minElapsed && bet !== undefined;
