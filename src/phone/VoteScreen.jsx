@@ -382,7 +382,6 @@ const VoteScreen = () => {
           </>
         )}
       </div>
-      <footer className="vote-footer">A little rivalry. A lot of good times.</footer>
     </main>
   );
 };

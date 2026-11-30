@@ -1861,6 +1861,90 @@ html[data-arrive='home'] .landing-body.screen-fade {
   margin-left: 5px;
   color: var(--muted);
 }
+/* Create's close time: one box styled like Stake (.field input above). The
+   reset drops the native datetime chrome, and iOS Safari's empty-input
+   collapse and centered text. */
+.closes-control {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.field input.closes-input {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 56px;
+  margin: 0;
+  text-align: left;
+  line-height: normal;
+}
+.field input.closes-input::-webkit-date-and-time-value {
+  min-height: 1.2em;
+  margin: 0;
+  text-align: left;
+}
+.field input.closes-input::-webkit-datetime-edit {
+  padding: 0;
+}
+.field input.closes-input::-webkit-datetime-edit-fields-wrapper {
+  padding: 0;
+}
+.field input.closes-input::-webkit-calendar-picker-indicator {
+  margin: 0 0 0 8px;
+  padding: 0;
+  opacity: 0.55;
+  cursor: pointer;
+}
+/* Empty and not focused: hide the native mm/dd/yyyy segments behind the
+   placeholder. Each pseudo-element gets its own rule, so a browser that
+   doesn't know one keeps the rest. */
+.field input.closes-input[data-empty]:not(:focus) {
+  color: transparent;
+}
+.field input.closes-input[data-empty]:not(:focus)::-webkit-datetime-edit {
+  color: transparent;
+}
+.field input.closes-input[data-empty]:not(:focus)::-webkit-datetime-edit-text {
+  color: transparent;
+}
+.field input.closes-input[data-empty]:not(:focus)::-webkit-datetime-edit-month-field {
+  color: transparent;
+}
+.field input.closes-input[data-empty]:not(:focus)::-webkit-datetime-edit-day-field {
+  color: transparent;
+}
+.field input.closes-input[data-empty]:not(:focus)::-webkit-datetime-edit-year-field {
+  color: transparent;
+}
+.field input.closes-input[data-empty]:not(:focus)::-webkit-datetime-edit-hour-field {
+  color: transparent;
+}
+.field input.closes-input[data-empty]:not(:focus)::-webkit-datetime-edit-minute-field {
+  color: transparent;
+}
+.field input.closes-input[data-empty]:not(:focus)::-webkit-datetime-edit-ampm-field {
+  color: transparent;
+}
+.closes-placeholder {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  right: 44px;
+  transform: translateY(-50%);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  line-height: normal;
+  color: #6c7763;
+  pointer-events: none;
+}
+.closes-input:focus + .closes-placeholder {
+  visibility: hidden;
+}
 .cta-bar {
   padding: 18px 28px calc(20px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
@@ -2195,17 +2279,9 @@ html[data-arrive='home'] .landing-body.screen-fade {
 .vote-header .brand {
   font-size: 25px;
 }
-.vote-footer {
-  padding: 20px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  text-align: center;
-  font-size: 10px;
-  flex: none;
-}
 .vote-screen {
   background: var(--raised);
-  padding: 30px 28px;
+  padding: 30px 28px calc(30px + env(safe-area-inset-bottom));
 }
 .invite-line {
   display: flex;
@@ -2909,10 +2985,7 @@ html[data-arrive='home'] .landing-body.screen-fade {
     padding: calc(20px + env(safe-area-inset-top)) 24px 20px;
   }
   .vote-screen {
-    padding: 26px 24px;
-  }
-  .vote-footer {
-    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    padding: 26px 24px calc(26px + env(safe-area-inset-bottom));
   }
   .phone .question-xl {
     font-size: 29px;
@@ -2954,6 +3027,9 @@ html[data-arrive='home'] .landing-body.screen-fade {
   .screen-push .scroll,
   .vote-screen {
     padding: 20px 16px;
+  }
+  .vote-screen {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
   }
   .cta-bar {
     padding-left: 16px;

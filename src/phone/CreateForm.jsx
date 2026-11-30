@@ -20,7 +20,7 @@ import { useCreateChrome } from './createChrome';
 import { armHomeArrival, prefersReducedMotion, SLIDE_MS } from './createMotion';
 import { AUTH_COPY, CREATE_STEP, adjacentCreateStep, isCreator } from './creatorSession';
 import { creatorName, useIdentity } from './identity';
-import { buildDraft, DEFAULT_CLOSES, parseCloses, PROP_MAX_OPTIONS, TYPE_META } from './model';
+import { buildDraft, closesHasPassed, closesInputValue, DEFAULT_CLOSES, parseCloses, PROP_MAX_OPTIONS, TYPE_META } from './model';
 import { CREATE_ERROR_ACTION, createSaveError } from './createErrors';
 import { refreshEntitlement } from './useEntitlement';
 import CreateSaveError from './CreateSaveError';
@@ -45,7 +45,11 @@ const COPY = {
   next: 'Next',
   textFriends: 'Text friends',
   sending: 'Getting it ready\u2026',
+  closesPlaceholder: 'No cutoff',
+  closesPast: 'Pick a time that hasn\u2019t passed yet.',
 };
+
+const CLOSES_ERROR_ID = 'closes-error';
 
 // Each Create step after the one Create opened on is its own `#step-N` history
 // entry on this same page, pushed through the platform router (a same-document
@@ -322,6 +326,12 @@ const CreateForm = () => {
   // saved, this Create is done: the button stays busy until the tally shows.
   const makeBet = async (creator) => {
     if (savingRef.current || leavingRef.current) return;
+    // Checked again here: time passes while the form (or sign-in) is open.
+    if (closesHasPassed(fieldsRef.current.closes)) {
+      if (stepRef.current !== CREATE_STEP.stake) go(CREATE_STEP.stake);
+      setError(COPY.closesPast);
+      return;
+    }
     const ready = buildDraft(type, draftInput(fieldsRef.current));
     if (!ready.ok) {
       setError(ready.error);
@@ -633,6 +643,7 @@ const CreateForm = () => {
 
     if (stepNumber === 3) {
       const makesBet = adjacentCreateStep(CREATE_STEP.stake, user, 1) == null;
+      const closesInvalid = stepNumber === step && error === COPY.closesPast;
       body = (
         <>
           <PageIntro icon={FiFlag} title="What’s on the line?">
@@ -666,12 +677,24 @@ const CreateForm = () => {
               <span className="field-label">
                 Closes <span className="optional">optional</span>
               </span>
-              <input
-                id="closes"
-                type="datetime-local"
-                value={closes}
-                onChange={(event) => setField('closes', event.target.value)}
-              />
+              <span className="closes-control">
+                <input
+                  id="closes"
+                  className="closes-input"
+                  type="datetime-local"
+                  value={closes}
+                  min={closesInputValue(Date.now())}
+                  data-empty={closes ? undefined : 'true'}
+                  aria-invalid={closesInvalid ? true : undefined}
+                  aria-describedby={closesInvalid ? CLOSES_ERROR_ID : undefined}
+                  onChange={(event) => setField('closes', event.target.value)}
+                />
+                {closes ? null : (
+                  <span className="closes-placeholder" aria-hidden="true">
+                    {COPY.closesPlaceholder}
+                  </span>
+                )}
+              </span>
             </label>
           </div>
         </>
@@ -682,6 +705,10 @@ const CreateForm = () => {
           className="cta press"
           disabled={saving}
           onClick={() => {
+            if (closesHasPassed(fieldsRef.current.closes)) {
+              setError(COPY.closesPast);
+              return;
+            }
             if (!user) {
               setError('Still connecting. Try again in a second.');
               return;
@@ -761,6 +788,7 @@ const CreateForm = () => {
           {body}
           {error && stepNumber === step ? (
             <CreateSaveError
+              id={error === COPY.closesPast ? CLOSES_ERROR_ID : undefined}
               error={saveFailure?.message === error ? saveFailure : { message: error }}
               disabled={saving}
               onGoPro={() => setProSheet(true)}

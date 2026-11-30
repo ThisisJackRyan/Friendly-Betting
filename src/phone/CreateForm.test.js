@@ -287,7 +287,7 @@ test('stake is the last step for a creator: optional, with closes, and Text frie
   expect(screen.getByText('Step 3 of 3')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText(/closes/i), {
-    target: { value: '2026-10-02T18:30' },
+    target: { value: '2099-10-02T18:30' },
   });
   await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
   await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
@@ -296,6 +296,109 @@ test('stake is the last step for a creator: optional, with closes, and Text frie
     closesAt: expect.any(Number),
   }));
   expect(saveBet.mock.calls[0][1].stake || '').toBe('');
+});
+
+describe('close time', () => {
+  // A fixed local "now" (only Date is faked, so userEvent and waitFor still run).
+  const NOW = new Date(2026, 10, 29, 12, 0);
+  const PAST_MSG = 'Pick a time that hasn\u2019t passed yet.';
+  const closesInput = () => screen.getByLabelText(/closes/i);
+  const placeholder = () => document.querySelector('[data-step="3"] .closes-placeholder');
+
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'queueMicrotask', 'nextTick', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'hrtime'] });
+    jest.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test('empty shows the placeholder, hides the native segments, and has min set to now', async () => {
+    renderForm('/new/money-line');
+    await goToStake('Who is late');
+    const input = closesInput();
+    expect(input).toHaveAttribute('type', 'datetime-local');
+    expect(input).toHaveAttribute('min', '2026-11-29T12:00');
+    expect(input).toHaveAttribute('data-empty', 'true');
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(placeholder()).toHaveTextContent('No cutoff');
+    expect(placeholder()).toHaveAttribute('aria-hidden', 'true');
+
+    fireEvent.change(input, { target: { value: '2026-12-01T18:30' } });
+    expect(input).not.toHaveAttribute('data-empty');
+    expect(placeholder()).toBeNull();
+
+    fireEvent.change(input, { target: { value: '' } });
+    expect(placeholder()).toHaveTextContent('No cutoff');
+  });
+
+  test('empty is allowed: Text friends makes the bet with no close time', async () => {
+    renderForm('/new/money-line');
+    await goToStake('Who is late');
+    await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    expect(saveBet.mock.calls[0][1].closesAt).toBeNull();
+    expect(screen.queryByText(PAST_MSG)).not.toBeInTheDocument();
+  });
+
+  test('a future time makes the bet with that close time', async () => {
+    renderForm('/new/money-line');
+    await goToStake('Who is late');
+    fireEvent.change(closesInput(), { target: { value: '2026-11-29T12:01' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    expect(saveBet.mock.calls[0][1].closesAt).toBe(new Date(2026, 10, 29, 12, 1).getTime());
+  });
+
+  test.each([
+    ['in the past', '2026-11-28T09:00'],
+    ['right now', '2026-11-29T12:00'],
+  ])('a time %s blocks Text friends with the line, and an edit clears it', async (_label, value) => {
+    renderForm('/new/money-line');
+    await goToStake('Who is late');
+    const input = closesInput();
+    fireEvent.change(input, { target: { value } });
+    await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(PAST_MSG);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAttribute('aria-describedby', alert.id);
+    expect(saveBet).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: 'Stake' })).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: '2026-11-30T09:00' } });
+    expect(screen.queryByText(PAST_MSG)).not.toBeInTheDocument();
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(input).not.toHaveAttribute('aria-describedby');
+  });
+
+  test('time passing while the form is open blocks at submit', async () => {
+    renderForm('/new/money-line');
+    await goToStake('Who is late');
+    fireEvent.change(closesInput(), { target: { value: '2026-11-29T12:05' } });
+    jest.setSystemTime(new Date(2026, 10, 29, 12, 6));
+    await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(PAST_MSG);
+    expect(saveBet).not.toHaveBeenCalled();
+  });
+
+  test('a past time blocks Next to the phone step too', async () => {
+    mockIdentity.user = anonCreator;
+    renderForm('/new/money-line');
+    await goToStake('Who is late');
+    fireEvent.change(closesInput(), { target: { value: '2026-11-28T09:00' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(PAST_MSG);
+    expect(screen.getByRole('heading', { name: 'Stake' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Phone' })).not.toBeInTheDocument();
+
+    fireEvent.change(closesInput(), { target: { value: '' } });
+    expect(screen.queryByText(PAST_MSG)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('heading', { name: 'Phone' })).toBeInTheDocument();
+  });
 });
 
 test('Text friends saves once, then replaces Create with the live tally', async () => {
