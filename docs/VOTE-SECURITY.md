@@ -153,9 +153,10 @@ the bet's `closesAt`, the same cutoff `isClosed` in `src/phone/betStatus.js` use
 has written a number or `null`), compared with `request.time.toMillis()`. A
 Timestamp would be compared with `request.time` directly. No close time (missing,
 `null`, `0`, or any other type) means no cutoff, as in the app. The settle, call
-off, undo, delete and rematch writes and the creator's own edits don't check it, so
-the creator can still settle, move, remove, or set `closesAt` to now (stop picks)
-after the cutoff, and moving it later reopens picks.
+off, undo, delete and rematch writes and the creator's own edits don't check the
+cutoff, so the creator can still settle, move, remove, or set `closesAt` to now
+(stop picks) after the cutoff, and moving it later reopens picks. What shape a new
+`closesAt` may have is checked separately (`validClosesAt`, below).
 
 Why append-only and not "append or modify your own entry": rules have no loops, so
 "some index i holds my entry and everything else is unchanged" can only be written
@@ -170,6 +171,34 @@ under fresh anonymous uids anyway, so this adds nothing.
 
 Also in phase 1: `createBet` must create a bet with no `votes` or an empty list, so
 a creator can't seed picks in other people's names. The app always writes `votes: []`.
+
+Bet shape (`validOptions`, `validClosesAt`), so `beforeClose` and the side checks
+above always read a sane bet:
+
+- `validOptions`: `options` is missing (allowed, as before) or a list of at most 10
+  (`PROP_MAX_OPTIONS` in `src/phone/model.js`; Money Line and Over-Under have 2).
+  `listedOption` checks indexes 0 to 9, so no listed side is ever out of reach.
+- `validClosesAt`: `closesAt` is missing, `null`, or a number above 0 (epoch ms).
+  A string, `0`, a negative number, a bool or a Timestamp is refused.
+- On create (`createBet`, Run it back): both always apply.
+- On the creator's edit (`saveBet`): each applies only when the write changes that
+  key (`changedKeys().hasAny(['options'])`, `['closesAt']`). Stop voting (now), a
+  new close time, reopening (later) and removing it (`null`) all pass; a bad value
+  is refused.
+- Existing bets: an older doc with an odd shape (a string or `0` `closesAt`, more
+  than 10 options) still takes every write that leaves that key alone: an edit of
+  other fields, a resend of the same value, settle, call off, undo, delete, and
+  votes. Settle, call off and undo can only change result fields, and votes only
+  `votes`, so these checks never touch them.
+- Timestamp `closesAt`: no build writes one, and create and edit now refuse it,
+  but `beforeClose` still honors one on any legacy doc (compared with
+  `request.time`), so such a bet still stops taking picks at its time.
+- Client and server mirror: `betFieldsError` in `src/phone/newBet.js` applies the
+  same two checks to the keys present. `createBet` and `saveBet` (api.js) run it
+  before any write. The server create (`creatorFields` in
+  `src/server/createBet.js`) runs it too, since the Admin SDK there bypasses the
+  rules, and refuses with `invalid-bet` (400). The app shows existing copy: "Props can have up to ten
+  options." for more than 10 options, else "Couldn’t save this bet. Try again.".
 
 Settle, call-off, undo and creator edits are unchanged; the settlement snapshot is
 still computed client-side by the creator, now from the merged votes.
