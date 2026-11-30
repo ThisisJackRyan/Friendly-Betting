@@ -375,6 +375,11 @@ const VoteScreen = () => {
                     </button>
                   ))}
                 </div>
+                {error && (
+                  <p className="form-error" role="alert">
+                    {error}
+                  </p>
+                )}
                 {!user && <p className="muted">Connecting…</p>}
                 <p className="form-footnote">One pick. No account needed.</p>
               </>
@@ -392,7 +397,7 @@ const VoteScreen = () => {
                 </Link>
               </div>
             )}
-            {error && (
+            {error && (showVoted || !open) && (
               <p className="form-error" role="alert">
                 {error}
               </p>

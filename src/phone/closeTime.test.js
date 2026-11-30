@@ -1,4 +1,4 @@
-import { CLOSE_TIME_COPY, toLocalInputValue, validateFutureCloses } from './closeTime';
+import { CLOSE_TIME_COPY, closedOnSchedule, toLocalInputValue, validateFutureCloses } from './closeTime';
 import { parseCloses } from './model';
 
 describe('toLocalInputValue', () => {
@@ -48,5 +48,31 @@ describe('validateFutureCloses', () => {
 
   test('the copy has no em dashes', () => {
     Object.values(CLOSE_TIME_COPY).forEach((line) => expect(line).not.toMatch(/\u2014/));
+  });
+});
+
+describe('closedOnSchedule', () => {
+  const now = Date.UTC(2026, 10, 29, 18, 30, 15, 250);
+  const minute = Date.UTC(2026, 10, 29, 17, 0);
+
+  test('a past close time on a whole minute closed on schedule', () => {
+    expect(closedOnSchedule({ status: 'open', closesAt: minute }, now)).toBe(true);
+  });
+
+  test('a past close time off the minute was Stop voting', () => {
+    expect(closedOnSchedule({ status: 'open', closesAt: minute + 1234 }, now)).toBe(false);
+  });
+
+  test('a future, missing or odd close time is not closed on schedule', () => {
+    expect(closedOnSchedule({ status: 'open', closesAt: minute + 2 * 60 * 60 * 1000 }, now)).toBe(false);
+    expect(closedOnSchedule({ status: 'open', closesAt: null }, now)).toBe(false);
+    expect(closedOnSchedule({ status: 'open' }, now)).toBe(false);
+    expect(closedOnSchedule({ status: 'open', closesAt: String(minute) }, now)).toBe(false);
+    expect(closedOnSchedule(null, now)).toBe(false);
+  });
+
+  test('a settled or called off bet never counts', () => {
+    expect(closedOnSchedule({ status: 'closed', winnerId: 'a', closesAt: minute }, now)).toBe(false);
+    expect(closedOnSchedule({ status: 'called-off', closesAt: minute }, now)).toBe(false);
   });
 });
