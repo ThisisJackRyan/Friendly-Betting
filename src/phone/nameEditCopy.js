@@ -2,7 +2,7 @@
 export const NAME_PLACEHOLDER = 'First name is fine';
 
 // Under the name input when a side is tapped, or a name save is tried, with
-// the name blank. Placeholder copy pending UX review. Plain ASCII only.
+// the name blank. UX approved this copy. Plain ASCII only.
 export const NAME_REQUIRED = 'Add your name to make your pick.';
 
 // Adding or changing a voter's name after they've picked a side.

@@ -377,7 +377,7 @@ test('a bet called off by status alone shows the reveal on the tally and blocks 
   await expect(page.getByRole('link', { name: 'Wanna vote?', exact: true })).toHaveCount(0);
   await expect(page.getByText(/^Picks close/)).toHaveCount(0);
   await expect(page.locator('.is-nudge, .cta-nudge')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /close & settle/i })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Pick the winner', exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('tally-called-off.png'), animations: 'disabled', scale: 'css' });
 
   await page.goto('/b/crew123');
@@ -541,10 +541,10 @@ test('with ads on, the share sheet after Create goes through the ad and thank-yo
   expect(errors).toEqual([]);
 });
 
-// Close & settle on the tally, Packers wins (Sam's pick).
+// Pick the winner on the tally, Packers wins (Sam's pick).
 async function settleOnPackers(page) {
   await page.goto('/t/crew123');
-  await page.getByRole('button', { name: 'Close & settle', exact: true }).click();
+  await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
   await page.getByRole('button', { name: 'Packers', exact: true }).click();
   await page.getByRole('button', { name: 'Settle & notify', exact: true }).click();
 }
@@ -610,7 +610,7 @@ test('settle with ads on and no Undo (an older settledAt): the house ad, then th
   await expect(thanks).toHaveCount(0, { timeout: 4000 });
   await expect(settledRegion(page)).toHaveCount(1);
   await expect(settledRegion(page)).toContainText('Packers won');
-  await expect(page.getByRole('button', { name: 'Close & settle', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Pick the winner', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
 
   // Share the result was not opened by the ad flow; it still takes a tap.
@@ -646,7 +646,7 @@ test('after a settle the creator can Undo for 30s, back to the open tally', asyn
   await expect(page.getByRole('button', { name: 'Share the result', exact: true })).toHaveCount(0);
   await expect(shareImage).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'The picks' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Close & settle', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pick the winner', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Call off', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.undoCalls)).toBe(1);
   expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('crew-bet')))).toMatchObject({ status: 'open', winnerId: null });
@@ -683,7 +683,7 @@ test('Call off on an open bet: confirm, then the called-off result', async ({ pa
   await expect(settledRegion(page)).toContainText('This bet was called off.');
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
   await expect(callOff).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Close & settle', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Pick the winner', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Text the crew', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Share the result', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Share as image', exact: true })).toHaveCount(0);
@@ -720,7 +720,7 @@ for (const [side, winner, ping, headline, subline, previewLines] of [
     page.on('pageerror', (error) => console.error('App preview error:', error.message));
     await mockCrew(page);
     await page.goto('/t/crew123');
-    await page.getByRole('button', { name: 'Close & settle', exact: true }).click();
+    await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
     await page.getByRole('button', { name: side, exact: true }).click();
     const preview = page.getByRole('region', { name: 'Result preview' });
     await expect(preview.getByRole('heading', { level: 2 })).toHaveText(previewLines[0]);

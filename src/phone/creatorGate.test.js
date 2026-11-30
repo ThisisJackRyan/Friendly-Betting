@@ -285,7 +285,7 @@ function renderTally() {
 
 function expectNoSoftClose() {
   expect(screen.getByText('Who is late')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /close & settle/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Pick the winner' })).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Phone' })).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Settle' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Send code' })).not.toBeInTheDocument();
@@ -330,7 +330,7 @@ test('the owning phone goes straight to the picker', async () => {
     providerData: [{ providerId: 'phone' }],
   };
   renderTally();
-  await userEvent.click(screen.getByRole('button', { name: /close & settle/i }));
+  await userEvent.click(screen.getByRole('button', { name: 'Pick the winner' }));
   expect(screen.queryByRole('heading', { name: 'Phone' })).not.toBeInTheDocument();
   expect(screen.getByText('Who won?')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'No' }));
@@ -357,7 +357,7 @@ test('a closed bet does not offer close and settle', () => {
       jest.advanceTimersByTime(450);
     });
     expect(screen.getByText('Who is late')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /close & settle/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pick the winner' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Phone' })).not.toBeInTheDocument();
   } finally {
     jest.useRealTimers();

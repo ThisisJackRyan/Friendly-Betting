@@ -182,9 +182,9 @@ async function advance(ms) {
   }
 }
 
-// Close & settle, pick No, then Settle & notify.
+// Pick the winner, pick No, then Settle & notify.
 async function settleOnNo() {
-  await tap(screen.getByRole('button', { name: 'Close & settle' }));
+  await tap(screen.getByRole('button', { name: 'Pick the winner' }));
   await tap(screen.getByRole('button', { name: 'No' }));
   await tap(screen.getByRole('button', { name: 'Settle & notify' }));
 }
@@ -358,7 +358,7 @@ describe('a settle with no Undo (already saved, from a stale screen)', () => {
     expect(screen.getAllByRole('region', { name: 'Settled result' })).toHaveLength(1);
     expect(revealRegion()).toHaveTextContent('No won');
     expect(screen.queryByText('Who won?')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Close & settle' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pick the winner' })).not.toBeInTheDocument();
   });
 
   test('the thank-you also continues on a tap', async () => {
