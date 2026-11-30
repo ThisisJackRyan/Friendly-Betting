@@ -195,6 +195,7 @@ async function fixtures(page, { user, name, bet, bets = null, settled = false, s
   await page.route('**/src/phone/identity.js*', (route) => route.fulfill({
     contentType: 'application/javascript',
     body: `const user = ${JSON.stringify(user)};
+      export const refreshIdentity = () => {};
       export const watchIdentity = (cb) => { cb(user); return () => {}; };
       export const useIdentity = () => user;
       export const useSignedInUser = () => user;
@@ -331,11 +332,11 @@ async function inviteAd(page) {
   await page.getByRole('dialog', { name: 'Ad', exact: true }).waitFor();
 }
 
-// Close & settle on the tally with ads on, Chiefs -3 wins: the house ad comes up.
+// Pick the winner on the tally with ads on, Chiefs -3 wins: the house ad comes up.
 async function settleAd(page) {
   await page.goto(`/t/${CODE}`);
   await page.getByText('Updated live').waitFor();
-  await page.getByRole('button', { name: 'Close & settle', exact: true }).click();
+  await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
   await page.getByRole('button', { name: 'Chiefs -3', exact: true }).click();
   await page.getByRole('button', { name: 'Settle & notify', exact: true }).click();
   await page.getByRole('dialog', { name: 'Ad', exact: true }).waitFor();
@@ -455,7 +456,7 @@ const SHOTS = [
     async run(page) {
       await page.goto(`/t/${CODE}`);
       await page.getByText('Updated live').waitFor();
-      await page.getByRole('button', { name: 'Close & settle', exact: true }).click();
+      await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
       await page.getByRole('button', { name: 'Chiefs -3', exact: true }).click();
       await page.getByRole('button', { name: 'Settle & notify', exact: true }).click();
       const undo = page.getByRole('button', { name: 'Undo', exact: true });

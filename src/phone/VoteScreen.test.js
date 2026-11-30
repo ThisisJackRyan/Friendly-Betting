@@ -138,9 +138,9 @@ test('the creator can close and settle from the tally', async () => {
   expect(screen.getByRole('heading', { name: 'The picks' })).toBeInTheDocument();
   expect(await screen.findByText('Who is late')).toBeInTheDocument();
   const share = screen.getByRole('button', { name: 'Text the crew' });
-  const close = screen.getByRole('button', { name: /close & settle/i });
+  const close = screen.getByRole('button', { name: 'Pick the winner' });
   expect(share).toHaveClass('cta', 'press');
-  expect(close).toHaveClass('danger', 'press');
+  expect(close).toHaveClass('secondary', 'press');
   expect(share.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await userEvent.click(close);
   await userEvent.click(screen.getByRole('button', { name: 'No' }));
@@ -155,7 +155,7 @@ test('anyone can share the text-friends message from the tally', async () => {
   useIdentity.mockReturnValue({ uid: 'guest' });
   renderAt('/t/abc123', <TallyScreen />);
   const share = await screen.findByRole('button', { name: 'Text the crew' });
-  expect(screen.queryByRole('button', { name: /close & settle/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Pick the winner' })).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Phone' })).not.toBeInTheDocument();
   expect(screen.queryByText('Who won?')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
@@ -299,7 +299,7 @@ function finishedBet(winnerId = 'a') {
 test('the creator previews, confirms, and gets the committed result immediately', async () => {
   settleBet.mockResolvedValue(finishedBet('b'));
   renderAt('/t/abc123', <TallyScreen />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Close & settle' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Pick the winner' }));
   await userEvent.click(screen.getByRole('button', { name: 'No' }));
   expect(screen.getByRole('region', { name: 'Result preview' })).toBeInTheDocument();
   expect(settleBet).not.toHaveBeenCalled();
@@ -308,7 +308,7 @@ test('the creator previews, confirms, and gets the committed result immediately'
   // The creator voted Yes, so they get the lost variant and the way back in.
   expect(screen.getByRole('region', { name: 'Settled result' })).toHaveTextContent('Not your day. Get ’em next time.');
   expect(screen.getByRole('link', { name: 'Start a bet' })).toHaveAttribute('href', '/new');
-  expect(screen.queryByRole('button', { name: 'Close & settle' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Pick the winner' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Share the result' }));
   expect(shareMessage).toHaveBeenCalledWith(expect.stringContaining('Winning pick:\nNo\n\nStakes:\n$20 pot\n'));
   expect(shareMessage).toHaveBeenCalledWith(expect.not.stringContaining('Make your call'));
@@ -320,7 +320,7 @@ test('the preview reads the creator\'s own unnamed solo win as the reveal will, 
     return () => {};
   });
   renderAt('/t/abc123', <TallyScreen />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Close & settle' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Pick the winner' }));
   await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
   const preview = screen.getByRole('region', { name: 'Result preview' });
   expect(within(preview).getByRole('heading', { level: 2 })).toHaveTextContent('You called it.');
@@ -335,7 +335,7 @@ test('the preview reads the creator\'s own unnamed solo win as the reveal will, 
 test('failed settlement keeps the preview available and does not claim a result', async () => {
   settleBet.mockRejectedValue(new Error('Could not settle. Try again.'));
   renderAt('/t/abc123', <TallyScreen />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Close & settle' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Pick the winner' }));
   await userEvent.click(screen.getByRole('button', { name: 'No' }));
   await userEvent.click(screen.getByRole('button', { name: 'Settle & notify' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not settle. Try again.');

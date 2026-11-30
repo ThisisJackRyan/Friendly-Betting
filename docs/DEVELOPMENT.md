@@ -19,7 +19,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-Core loop: Create → the live tally `/t/[code]` (share sheet opens once, Text the crew) → open the `/b/[code]` link → vote → Tally → Close & settle.
+Core loop: Create → the live tally `/t/[code]` (share sheet opens once, Text the crew) → open the `/b/[code]` link → vote → Tally → Pick the winner.
 
 ### Scripts and checks
 

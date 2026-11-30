@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import ResultCard from './ResultCard';
 import { buildSettlement } from './settlement';
 
-// The Close & settle preview (TallyScreen's SettlePicker): what the creator
+// The Pick the winner preview (TallyScreen's SettlePicker): what the creator
 // sees after picking a side, before Settle & notify.
 const base = {
   id: 'abc123',
