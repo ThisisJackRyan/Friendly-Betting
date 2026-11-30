@@ -132,6 +132,8 @@ beforeEach(() => {
   navigation.params = { code: 'abc123' };
 });
 
+const EDIT_ANN = 'Edit your name, currently Ann';
+
 const release = async () => {
   fake.held = false;
   await act(async () => {
@@ -143,43 +145,48 @@ describe.each([
   ['with per-voter vote docs', true],
   ['on rules from before per-voter docs (legacy array)', false],
 ])('a friend\'s pick shows live %s', (_label, voteRules) => {
-  test('the tally counts it and Add your name shows, no reload', async () => {
+  test('the tally counts it and Edit name shows, no reload', async () => {
     fake.voteRules = voteRules;
     render(<VoteScreen />);
     expect(await screen.findByText('0 picks')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Your name'), 'Ann');
     await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
     expect(await screen.findByText('1 pick')).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Add your name' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: EDIT_ANN })).toBeInTheDocument();
     // Still there once every snapshot has settled.
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     expect(screen.getByText('1 pick')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add your name' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: EDIT_ANN })).toBeInTheDocument();
   });
 
-  test('a saved pick counts and offers Add your name before the snapshot lands', async () => {
+  test('a saved pick counts and offers Edit name before the snapshot lands', async () => {
     fake.voteRules = voteRules;
     render(<VoteScreen />);
     expect(await screen.findByText('0 picks')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Your name'), 'Ann');
     fake.held = true;
     await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     // The pick is saved; the listener hasn't answered yet.
     expect(fake.queue.length).toBeGreaterThan(0);
     expect(screen.getByText('1 pick')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add your name' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: EDIT_ANN })).toBeInTheDocument();
     await release();
     expect(screen.getByText('1 pick')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add your name' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: EDIT_ANN })).toBeInTheDocument();
   });
 
   test('the name saves on a pick the snapshot hasn\'t shown yet', async () => {
     fake.voteRules = voteRules;
     render(<VoteScreen />);
     await screen.findByText('0 picks');
+    await userEvent.type(screen.getByLabelText('Your name'), 'Ann');
     fake.held = true;
     await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Add your name' }));
-    await userEvent.type(screen.getByLabelText('Your name'), 'Sam');
+    await userEvent.click(await screen.findByRole('button', { name: EDIT_ANN }));
+    const input = screen.getByRole('textbox', { name: 'Your name' });
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Sam');
     await userEvent.click(screen.getByRole('button', { name: 'Save name' }));
     await release();
     expect(await screen.findByRole('button', { name: 'Edit your name, currently Sam' })).toBeInTheDocument();

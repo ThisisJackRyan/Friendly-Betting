@@ -1,18 +1,22 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { NAME_EDIT_COPY, NAME_PLACEHOLDER } from './nameEditCopy';
+import { NAME_EDIT_COPY, NAME_PLACEHOLDER, NAME_REQUIRED } from './nameEditCopy';
 import { cleanName, NAME_MAX } from './votes';
 
 // A small add/edit name control under "You’re on ...". onSave(name) changes
 // only the name on the voter's pick; when it throws, the old name stays and
 // the form stays open with an error. If that save lands later anyway (the
-// name shows up as `current`), the form closes.
+// name shows up as `current`), the form closes. A blank name never saves:
+// the old one stays and the field says why.
 export default function NameEdit({ current = '', onSave }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(current);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [nameMissing, setNameMissing] = useState(false);
+  // Counts blank saves, so each one can be announced again.
+  const [namePrompts, setNamePrompts] = useState(0);
   const input = useRef(null);
   const toggle = useRef(null);
   const returnFocus = useRef(false);
@@ -20,6 +24,7 @@ export default function NameEdit({ current = '', onSave }) {
   // The name of a save that failed or timed out, until the form closes.
   const failedName = useRef(null);
   const inputId = useId();
+  const missingId = useId();
 
   useEffect(() => {
     if (editing) input.current?.focus();
@@ -37,6 +42,7 @@ export default function NameEdit({ current = '', onSave }) {
   const open = () => {
     setValue(current);
     setError('');
+    setNameMissing(false);
     setEditing(true);
   };
   const close = () => {
@@ -44,12 +50,19 @@ export default function NameEdit({ current = '', onSave }) {
     returnFocus.current = true;
     setEditing(false);
     setError('');
+    setNameMissing(false);
   };
 
   const trimmed = cleanName(value);
   const save = async (event) => {
     event.preventDefault();
     if (saving || trimmed === current) return;
+    if (!trimmed) {
+      setNameMissing(true);
+      setNamePrompts((count) => count + 1);
+      input.current?.focus();
+      return;
+    }
     setSaving(true);
     setError('');
     failedName.current = null;
@@ -100,12 +113,27 @@ export default function NameEdit({ current = '', onSave }) {
           autoComplete="nickname"
           maxLength={NAME_MAX}
           disabled={saving}
-          onChange={(event) => setValue(event.target.value)}
+          aria-required="true"
+          aria-invalid={nameMissing ? true : undefined}
+          aria-describedby={nameMissing ? missingId : undefined}
+          onChange={(event) => {
+            setValue(event.target.value);
+            setNameMissing(false);
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Escape' && !saving) close();
           }}
         />
       </label>
+      {/* Always mounted so the note is announced as it appears; keyed so a
+          repeat blank save announces again. */}
+      <div className="field-status" role="status" aria-live="polite">
+        {nameMissing && (
+          <p key={namePrompts} id={missingId} className="form-error field-error">
+            {NAME_REQUIRED}
+          </p>
+        )}
+      </div>
       <div className="name-edit-actions">
         <button type="submit" className="secondary press" disabled={saving || trimmed === current}>
           {saving ? NAME_EDIT_COPY.saving : NAME_EDIT_COPY.save}
