@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { prefersReducedMotion } from './createMotion';
 import Link from '../platform/Link';
 import { useParams } from '../platform/navigation';
 import { FiCheckCircle, FiSlash } from 'react-icons/fi';
@@ -73,6 +74,9 @@ const VoteScreen = () => {
   // (picks-closed in api.js): the bet reads as closed here from then on, even
   // when this phone's clock is a little behind the server's.
   const [lateClosed, setLateClosed] = useState(false);
+  // Why, in words (PICKS_CLOSED in api.js), shown with the closed state.
+  const [lateNote, setLateNote] = useState('');
+  const lateNoteRef = useRef(null);
   const minElapsed = useMinHold(code);
   const alive = useRef(true);
   // The name save waiting on a snapshot to confirm it, if any.
@@ -92,6 +96,7 @@ const VoteScreen = () => {
     setSavedPick(null);
     setRenamed(null);
     setLateClosed(false);
+    setLateNote('');
   }, [code]);
 
   const recorded = hasVote(bet, optimistic);
@@ -148,6 +153,18 @@ const VoteScreen = () => {
     if (existing) rememberBet(user.uid, code);
   }, [existing, user?.uid, code]);
 
+  // The closed heading ("Picks are closed. The final call is coming.").
+  const closedShown = Boolean(bet) && !showVoted && !open && !settled;
+  // A late note sits under that heading; for a voter who already picked
+  // (a late rename) it takes the error spot. Gone once the bet is settled.
+  const lateUnderHeading = Boolean(lateNote) && closedShown;
+  const lateInErrorSpot = Boolean(lateNote) && !closedShown && !settled;
+  useEffect(() => {
+    const node = lateNoteRef.current;
+    if (!lateUnderHeading || typeof node?.scrollIntoView !== 'function') return;
+    node.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+  }, [lateUnderHeading]);
+
   const final = Boolean(settled);
   useEffect(() => {
     if (final) document.title = 'The final word · Friendly Bets';
@@ -192,8 +209,12 @@ const VoteScreen = () => {
       setPendingId(null);
       setOptimistic(null);
       setSavedPick(null);
-      if (err?.code === 'picks-closed') setLateClosed(true);
-      setError(friendlyError(err, 'Your pick didn’t stick. Give it another go.'));
+      if (err?.code === 'picks-closed') {
+        setLateClosed(true);
+        setLateNote(err.message);
+      } else {
+        setError(friendlyError(err, 'Your pick didn’t stick. Give it another go.'));
+      }
     } finally {
       setSaving(false);
     }
@@ -234,7 +255,7 @@ const VoteScreen = () => {
         // the page says why.
         if (err.code === 'picks-closed' && alive.current) {
           setLateClosed(true);
-          setError(err.message);
+          setLateNote(err.message);
         }
         reject(err);
         return;
@@ -373,15 +394,20 @@ const VoteScreen = () => {
                   <FiSlash className="state-icon" size={16} aria-hidden="true" />
                   Picks are closed. The final call is coming.
                 </p>
+                {lateUnderHeading && (
+                  <p className="late-pick-note" role="status" ref={lateNoteRef}>
+                    {lateNote}
+                  </p>
+                )}
                 <Bars bet={bet} />
                 <Link className="text-link" href={`/t/${bet.id || code}`}>
                   See the picks
                 </Link>
               </div>
             )}
-            {error && (
+            {(error || lateInErrorSpot) && (
               <p className="form-error" role="alert">
-                {error}
+                {error || lateNote}
               </p>
             )}
           </>

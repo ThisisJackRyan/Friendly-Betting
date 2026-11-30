@@ -2392,6 +2392,15 @@ html[data-arrive='home'] .landing-body.screen-fade {
 .youre-on svg {
   color: var(--accent);
 }
+/* Why a pick didn't count, right under the closed heading: plain ink, not
+   an error. */
+.phone .late-pick-note {
+  margin: -12px 0 24px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+}
 .bar-row {
   padding: 17px 18px;
   background: #f5f7ef;

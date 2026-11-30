@@ -1461,14 +1461,31 @@ describe('a pick or rename that came in after the close time', () => {
   // This phone's clock still has a minute to go; the server has passed it.
   const closingBet = { ...openBet, closesAt: Date.now() + 60 * 1000 };
 
+  // The late line, where it must be: right under the closed heading, before
+  // the bars, announced as a status in plain ink (not the error style).
+  const expectLateUnderHeading = () => {
+    const note = screen.getByText(LATE);
+    expect(note).toHaveAttribute('role', 'status');
+    expect(note).toHaveClass('late-pick-note');
+    expect(note).not.toHaveClass('form-error');
+    const heading = screen.getByText('Picks are closed. The final call is coming.');
+    expect(heading.nextElementSibling).toBe(note);
+    expect(note.nextElementSibling).toHaveClass('bars');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    return note;
+  };
+
   beforeEach(() => {
     useIdentity.mockReturnValue(voter);
     renameVote.mockReset();
+    // jsdom has no scrollIntoView.
+    Element.prototype.scrollIntoView = jest.fn();
   });
 
   afterEach(() => {
     castVote.mockImplementation(async () => {});
     renameVote.mockImplementation(async () => {});
+    delete Element.prototype.scrollIntoView;
   });
 
   test('a late pick shows the line and the closed state, with no retry', async () => {
@@ -1477,8 +1494,12 @@ describe('a pick or rename that came in after the close time', () => {
     renderAt('/b/abc123', <VoteScreen />);
     await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(LATE);
-    expect(screen.getByText('Picks are closed. The final call is coming.')).toBeInTheDocument();
+    await screen.findByText(LATE);
+    const note = expectLateUnderHeading();
+    // Scrolled into view, smoothly when motion is allowed (jsdom: no matchMedia).
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(Element.prototype.scrollIntoView.mock.contexts[0]).toBe(note);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
     expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'No' })).not.toBeInTheDocument();
     // The pill says Closed, though this phone's clock still has a minute.
@@ -1490,6 +1511,37 @@ describe('a pick or rename that came in after the close time', () => {
     expect(castVote).toHaveBeenCalledTimes(1);
   });
 
+  test('with reduced motion the late line scrolls into view without animation', async () => {
+    const previous = window.matchMedia;
+    window.matchMedia = jest.fn((query) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+    }));
+    try {
+      subscribeBet.mockImplementation((_code, onChange) => { onChange(closingBet); return () => {}; });
+      castVote.mockImplementation(async () => { throw late(); });
+      renderAt('/b/abc123', <VoteScreen />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+      await screen.findByText(LATE);
+      expectLateUnderHeading();
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'center' });
+    } finally {
+      window.matchMedia = previous;
+    }
+  });
+
+  test('without scrollIntoView (older engines) the late line still shows', async () => {
+    delete Element.prototype.scrollIntoView;
+    subscribeBet.mockImplementation((_code, onChange) => { onChange(closingBet); return () => {}; });
+    castVote.mockImplementation(async () => { throw late(); });
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+    await screen.findByText(LATE);
+    expectLateUnderHeading();
+  });
+
   test.each([
     ['no close time', openBet],
     ['a close time far ahead', { ...openBet, closesAt: Date.now() + 60 * 60 * 1000 }],
@@ -1499,7 +1551,14 @@ describe('a pick or rename that came in after the close time', () => {
     renderAt('/b/abc123', <VoteScreen />);
     await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Saving was blocked. Try again in a moment.');
+    const blocked = await screen.findByRole('alert');
+    expect(blocked).toHaveTextContent('Saving was blocked. Try again in a moment.');
+    // Its old place and style: the error line after the choices.
+    expect(blocked).toHaveClass('form-error');
+    expect(blocked.closest('.voted-in')).toBeNull();
+    expect(document.querySelector('.choices').compareDocumentPosition(blocked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector('.late-pick-note')).toBeNull();
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
     expect(screen.queryByText(LATE)).not.toBeInTheDocument();
     expect(screen.queryByText('Picks are closed. The final call is coming.')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Yes' })).toBeEnabled();
@@ -1516,8 +1575,14 @@ describe('a pick or rename that came in after the close time', () => {
     await userEvent.type(input, 'John');
     await userEvent.click(screen.getByRole('button', { name: NAME_EDIT_COPY.save }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(LATE);
+    // No closed heading for a voter who already picked, so the line keeps
+    // the error spot and style.
+    const line = await screen.findByRole('alert');
+    expect(line).toHaveTextContent(LATE);
+    expect(line).toHaveClass('form-error');
     expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(document.querySelector('.late-pick-note')).toBeNull();
+    expect(screen.queryByText('Picks are closed. The final call is coming.')).not.toBeInTheDocument();
     expect(screen.queryByText(NAME_EDIT_COPY.saveError)).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: NAME_EDIT_COPY.label })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /edit your name/i })).not.toBeInTheDocument();
@@ -1541,8 +1606,8 @@ describe('a pick or rename that came in after the close time', () => {
     expect(screen.getByRole('button', { name: 'Yes' })).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(LATE);
-    expect(screen.getByText('Picks are closed. The final call is coming.')).toBeInTheDocument();
+    await screen.findByText(LATE);
+    expectLateUnderHeading();
     expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
     expect(screen.queryByText(/try again|another go/i)).not.toBeInTheDocument();
   });
