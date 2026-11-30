@@ -2,6 +2,7 @@
 
 For Jack. Checked against `main` at `5870837` on Nov 30 2026. Bundle ID `com.friendlybetting.app`, Firebase project `friendly-betting-fb47e`.
 Never paste the `.p8` file, its contents, or any secret into chat, a PR, Vercel, or the repo.
+**Before you start:** a paid Apple Developer Program membership, and the Free Apps / Program License Agreement accepted in App Store Connect > **Business**. Without both, **New App** and the Xcode upload fail.
 
 ## A. Push readiness checklist
 
@@ -60,8 +61,8 @@ Do these on your Mac with Xcode, signed in to your Apple account.
 - Click **Create**.
 
 **3. Get the code and config ready**
-- `git pull` on `main` (after the AppIcon alpha fix PR is merged; App Store upload rejects icons with an alpha channel).
-- Put your local `GoogleService-Info.plist` (Firebase console > Project settings > Your apps > iOS app) at `ios/App/App/GoogleService-Info.plist`, and make sure it is in the App target (Xcode file inspector > Target Membership > App). It is gitignored; never commit it.
+- `git pull` on `main` (includes the AppIcon alpha fix, #137, merged to main as `fc7207a`; App Store upload rejects icons with an alpha channel).
+- Put your local `GoogleService-Info.plist` (Firebase console > Project settings > Your apps > iOS app) at `ios/App/App/GoogleService-Info.plist`. This assumes the iOS app `com.friendlybetting.app` is already registered in Firebase project `friendly-betting-fb47e` (Project settings > Your apps); if it is not listed, add it there first (Add app > iOS) and tell Captain. Make sure the plist is in the App target (Xcode file inspector > Target Membership > App). It is gitignored; never commit it.
 - Use Node 22.12 or newer, then `npm ci`.
 - Build and sync: `npm run mobile:ios` (runs `mobile:build`, `cap sync`, then opens Xcode). iOS only alternative: `npm run mobile:build && npx cap sync ios && npx cap open ios`.
 - Keep `NEXT_PUBLIC_PUSH_ENABLED` unset in your shell and in any repo root `.env*` file for this build.
@@ -81,7 +82,7 @@ Do these on your Mac with Xcode, signed in to your Apple account.
 **6. TestFlight**
 - App Store Connect > Apps > Friendly Bets > **TestFlight**. The build shows **Processing** for 5 to 30 minutes, then **Missing Compliance**.
 - Click **Manage** next to it. Encryption question: the app only uses standard HTTPS, so choose **None of the algorithms mentioned above** > **Save**. (To skip this on every build, we can add `ITSAppUsesNonExemptEncryption = NO` to `Info.plist` in a small PR.)
-- **Internal Testing** > **+** next to it > name a group (e.g. `Team`), tick **Enable automatic distribution** > **Create** > add testers (they must be users in App Store Connect > Users and Access) > if the build is not listed in the group, click **Add Builds**. Testers get an email and install via the TestFlight app.
+- **Internal Testing** > **+** next to it > name a group (e.g. `Team`), tick **Enable automatic distribution** > **Create** > add testers (each must first be an App Store Connect user with a role, added in **Users and Access**, and must accept that invite email before TestFlight shows them the build) > if the build is not listed in the group, click **Add Builds**. Testers get an email and install via the TestFlight app.
 
 ### Known items before a public App Store release (not blocking TestFlight)
 
