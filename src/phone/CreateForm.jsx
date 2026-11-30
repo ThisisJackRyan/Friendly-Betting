@@ -20,7 +20,7 @@ import { useCreateChrome } from './createChrome';
 import { armHomeArrival, prefersReducedMotion, SLIDE_MS } from './createMotion';
 import { AUTH_COPY, CREATE_STEP, adjacentCreateStep, isCreator } from './creatorSession';
 import { creatorName, useIdentity } from './identity';
-import { buildDraft, DEFAULT_CLOSES, parseCloses, TYPE_META } from './model';
+import { buildDraft, DEFAULT_CLOSES, parseCloses, PROP_MAX_OPTIONS, TYPE_META } from './model';
 import { CREATE_ERROR_ACTION, createSaveError } from './createErrors';
 import { refreshEntitlement } from './useEntitlement';
 import CreateSaveError from './CreateSaveError';
@@ -462,7 +462,7 @@ const CreateForm = () => {
   };
 
   const addProp = () => {
-    setField('propOptions', (current) => (current.length >= 4 ? current : [...current, '']));
+    setField('propOptions', (current) => (current.length >= PROP_MAX_OPTIONS ? current : [...current, '']));
   };
 
   const removeProp = (index) => {
@@ -610,7 +610,7 @@ const CreateForm = () => {
                   )}
                 </div>
               ))}
-              {propOptions.length < 4 && (
+              {propOptions.length < PROP_MAX_OPTIONS && (
                 <button type="button" className="secondary press" onClick={addProp}>
                   Add option
                 </button>

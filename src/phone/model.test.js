@@ -1,4 +1,4 @@
-import { buildDraft, hasVote, statusLabel, tallyCounts, withOptimisticVote } from './model';
+import { buildDraft, hasVote, PROP_MAX_OPTIONS, TYPE_META, statusLabel, tallyCounts, withOptimisticVote } from './model';
 
 test('builds all three bet types', () => {
   const money = buildDraft('money-line', {
@@ -31,6 +31,28 @@ test('builds all three bet types', () => {
   expect(buildDraft('prop', { question: 'Who?', propOptions: ['Only'] }).ok).toBe(false);
   expect(buildDraft('over-under', { question: 'Rolls', line: '' }).ok).toBe(false);
   expect(buildDraft('money-line', { question: '  ' }).ok).toBe(false);
+});
+
+test('props take up to ten options', () => {
+  const labels = (count) => Array.from({ length: count }, (_, index) => `Option ${index + 1}`);
+  const ids = (count) => Array.from({ length: count }, (_, index) => `p${index}`);
+  expect(PROP_MAX_OPTIONS).toBe(10);
+  expect(TYPE_META.prop.hint).toBe('2–10 options');
+
+  for (const count of [7, 8, 9, 10]) {
+    const draft = buildDraft('prop', { question: 'When?', propOptions: labels(count) });
+    expect(draft.ok).toBe(true);
+    expect(draft.fields.options.map((option) => option.id)).toEqual(ids(count));
+    expect(draft.fields.options[count - 1].label).toBe(`Option ${count}`);
+  }
+  expect(ids(10)).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9']);
+
+  expect(buildDraft('prop', { question: 'When?', propOptions: labels(11) })).toEqual({
+    ok: false,
+    error: 'Props can have up to ten options.',
+  });
+  // Blank rows don't count toward the cap.
+  expect(buildDraft('prop', { question: 'When?', propOptions: [...labels(10), '', ' '] }).ok).toBe(true);
 });
 
 test('counts votes and marks settled bets closed', () => {

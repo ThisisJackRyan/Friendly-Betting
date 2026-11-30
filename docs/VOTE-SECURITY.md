@@ -118,7 +118,7 @@ bet. Fine at friendly-bet scale; if lists grow to hundreds, denormalize
 - `get, list: if true`, like the bet itself (`get: if true`). Only a query of one
   bet's votes; nothing allows a collection group query.
 - `create`: `request.auth.uid == uid`, the bet is open (`isOpen`: not closed, not
-  called off), `validVoteDoc` (keys exactly `voterId, name, optionId, at`;
+  called off) and before its close time (`beforeClose`, below), `validVoteDoc` (keys exactly `voterId, name, optionId, at`;
   `voterId == uid`; `name` a string of size <= 30; `optionId` one of the bet's sides;
   `at` a timestamp), and `at == request.time`.
 - `update`: same checks, and either `at == request.time` (a side pick) or `at` and
@@ -127,7 +127,8 @@ bet. Fine at friendly-bet scale; if lists grow to hundreds, denormalize
   (`!existsAfter(bet)`). Voters never delete a pick (the app has no un-vote).
 
 Side validation (`isBetOption`) works like `hydrateBet`: a `schemaVersion: 2` bet
-checks its `options` list (index by index up to 8; the app makes at most 4); a
+checks its `options` list (index by index up to 10; the app makes at most 10,
+`PROP_MAX_OPTIONS` in `src/phone/model.js`); a
 CRA-era bet with `betID` and `type` uses `a`/`b` (Money Line), `over`/`under` (Over
 Under) or `p0`.. up to the size of the `PropBets` doc's options (one extra `get()`).
 
@@ -135,6 +136,7 @@ Legacy `votes` array on `bets/{code}` (older builds):
 
 ```
 allow update: if request.auth != null && isOpen(resource.data)
+  && beforeClose(resource.data)
   && changedKeys().hasOnly(['votes'])
   && appendsOwnVote(resource.data);
 ```
@@ -143,6 +145,17 @@ allow update: if request.auth != null && isOpen(resource.data)
 every old entry unchanged (`after[0:before.size()] == before`), and the new entry is
 the caller's own (`voterId == request.auth.uid`, keys within `voterId, name,
 optionId, at`, a valid side, a name of size <= 30, a number `at`).
+
+Close time (`beforeClose`): every pick write (vote doc create, vote doc update,
+including a rename, and the legacy append) is refused once `request.time` reaches
+the bet's `closesAt`, the same cutoff `isClosed` in `src/phone/betStatus.js` uses.
+`closesAt` is epoch milliseconds (`parseCloses` in `src/phone/model.js`; every build
+has written a number or `null`), compared with `request.time.toMillis()`. A
+Timestamp would be compared with `request.time` directly. No close time (missing,
+`null`, `0`, or any other type) means no cutoff, as in the app. The settle, call
+off, undo, delete and rematch writes and the creator's own edits don't check it, so
+the creator can still settle, move, remove, or set `closesAt` to now (stop picks)
+after the cutoff, and moving it later reopens picks.
 
 Why append-only and not "append or modify your own entry": rules have no loops, so
 "some index i holds my entry and everything else is unchanged" can only be written
@@ -241,7 +254,8 @@ refuse a longer name on a vote doc and on a legacy array entry.
   lands in the milliseconds between that read and the settle commit is not in the
   settlement snapshot. Before this change the same pick was in the array, which the
   transaction did protect.
-- The rules don't check `closesAt` (same as before); the app stops picks after it.
+- `closesAt` comes from the creator's client clock, so "stop picks now" lands at that
+  clock's now. A creator can move it, by design.
 - The settlement snapshot is still whatever the creator's client computes (same as before).
 
 ## Checklist before deploying phase 1
