@@ -1,0 +1,17 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["TEAMID_PLACEHOLDER.com.friendlybetting.app"],
+        "components": [
+          { "/": "/b/*/opengraph-image", "exclude": true },
+          { "/": "/b/*/opengraph-image/*", "exclude": true },
+          { "/": "/b/*" },
+          { "/": "/t/*" }
+        ],
+        "appID": "TEAMID_PLACEHOLDER.com.friendlybetting.app",
+        "paths": ["NOT /b/*/opengraph-image", "NOT /b/*/opengraph-image/*", "/b/*", "/t/*"]
+      }
+    ]
+  }
+}
