@@ -62,6 +62,8 @@ const VoteScreen = () => {
   const [name, setName] = useState('');
   // A side was tapped with the name blank; cleared on any edit to the name.
   const [nameMissing, setNameMissing] = useState(false);
+  // Counts blank taps, so each one can be announced again.
+  const [namePrompts, setNamePrompts] = useState(0);
   const [pendingId, setPendingId] = useState(null);
   // The pick just cast, counted in the tally until a snapshot records it.
   const [optimistic, setOptimistic] = useState(null);
@@ -175,6 +177,7 @@ const VoteScreen = () => {
     const trimmed = cleanName(nameInput.current?.value ?? name);
     if (!trimmed) {
       setNameMissing(true);
+      setNamePrompts((count) => count + 1);
       nameInput.current?.focus();
       return;
     }
@@ -345,14 +348,16 @@ const VoteScreen = () => {
                     }}
                   />
                 </label>
-                {/* Focus moves to the input, which reads this out through
-                    aria-describedby; polite so it is not announced twice
-                    over that. */}
-                {nameMissing && (
-                  <p id={NAME_ERROR_ID} className="form-error field-error" aria-live="polite">
-                    {NAME_REQUIRED}
-                  </p>
-                )}
+                {/* Always mounted so the note is announced as it appears,
+                    even when focus does not move. A fresh node per blank tap
+                    (keyed) lets a repeat tap announce again. */}
+                <div className="field-status" role="status" aria-live="polite">
+                  {nameMissing && (
+                    <p key={namePrompts} id={NAME_ERROR_ID} className="form-error field-error">
+                      {NAME_REQUIRED}
+                    </p>
+                  )}
+                </div>
                 <div
                   className={
                     (bet.options || []).length === 2 ? 'choices choices-centered' : 'choices'

@@ -1225,6 +1225,85 @@ describe('adding or editing a name after picking', () => {
     expect(renameVote).toHaveBeenCalledWith('abc123', 'anon-1', 'Lee');
   });
 
+  // The live region sits right after the field's label, always mounted, so
+  // the note is announced as it appears even when focus does not move.
+  const statusFor = (input) => input.closest('label.field').nextElementSibling;
+  const expectEmptyStatus = (status) => {
+    expect(status).toHaveAttribute('role', 'status');
+    expect(status).toHaveAttribute('aria-live', 'polite');
+    expect(status).toHaveTextContent('');
+    expect(status).toBeEmptyDOMElement();
+  };
+
+  test('the pick screen name note lives in an always-mounted polite status', async () => {
+    renderAt('/b/abc123', <VoteScreen />);
+    const field = await screen.findByLabelText(/your name/i);
+    const status = statusFor(field);
+    expectEmptyStatus(status);
+    expect(screen.getAllByRole('status')).toContain(status);
+
+    await userEvent.clear(field);
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(statusFor(field)).toBe(status);
+    expect(status).toHaveTextContent(NAME_REQUIRED);
+    const note = screen.getByText(NAME_REQUIRED);
+    expect(status).toContainElement(note);
+    expect(note).toHaveClass('form-error', 'field-error');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAttribute('aria-describedby', note.id);
+    expect(document.getElementById(field.getAttribute('aria-describedby'))).toHaveTextContent(NAME_REQUIRED);
+    expect(field).toHaveAccessibleDescription(NAME_REQUIRED);
+
+    // A second blank tap puts a fresh note node in, so it is announced again.
+    await userEvent.click(screen.getByRole('button', { name: 'No' }));
+    const again = screen.getByText(NAME_REQUIRED);
+    expect(again).not.toBe(note);
+    expect(status).toContainElement(again);
+    expect(field).toHaveAttribute('aria-describedby', again.id);
+
+    await userEvent.type(field, 'J');
+    expect(statusFor(field)).toBe(status);
+    expectEmptyStatus(status);
+    expect(field).not.toHaveAttribute('aria-invalid');
+    expect(field).not.toHaveAttribute('aria-describedby');
+    expect(castVote).not.toHaveBeenCalled();
+  });
+
+  test('the name edit note lives in an always-mounted polite status', async () => {
+    current = pickedAs('Sam');
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: NAME_EDIT_COPY.editLabel('Sam') }));
+    const input = screen.getByRole('textbox', { name: NAME_EDIT_COPY.label });
+    const status = statusFor(input);
+    expectEmptyStatus(status);
+    expect(screen.getAllByRole('status')).toContain(status);
+
+    await userEvent.clear(input);
+    await userEvent.click(screen.getByRole('button', { name: NAME_EDIT_COPY.save }));
+    expect(renameVote).not.toHaveBeenCalled();
+    expect(statusFor(input)).toBe(status);
+    expect(status).toHaveTextContent(NAME_REQUIRED);
+    const note = screen.getByText(NAME_REQUIRED);
+    expect(status).toContainElement(note);
+    expect(note).toHaveClass('form-error', 'field-error');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAttribute('aria-describedby', note.id);
+    expect(document.getElementById(input.getAttribute('aria-describedby'))).toHaveTextContent(NAME_REQUIRED);
+    expect(input).toHaveAccessibleDescription(NAME_REQUIRED);
+
+    // Enter with it still blank re-prompts with a fresh node.
+    await userEvent.type(input, '{Enter}');
+    const again = screen.getByText(NAME_REQUIRED);
+    expect(again).not.toBe(note);
+    expect(status).toContainElement(again);
+
+    await userEvent.type(input, 'J');
+    expect(statusFor(input)).toBe(status);
+    expectEmptyStatus(status);
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(input).not.toHaveAttribute('aria-describedby');
+  });
+
   // Autofill and some mobile blur commits can put a name in the input
   // without React onChange updating `name` before the pick is tapped.
   // choose() reads the input itself, so the pick still carries the name.

@@ -15,6 +15,8 @@ export default function NameEdit({ current = '', onSave }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [nameMissing, setNameMissing] = useState(false);
+  // Counts blank saves, so each one can be announced again.
+  const [namePrompts, setNamePrompts] = useState(0);
   const input = useRef(null);
   const toggle = useRef(null);
   const returnFocus = useRef(false);
@@ -57,6 +59,7 @@ export default function NameEdit({ current = '', onSave }) {
     if (saving || trimmed === current) return;
     if (!trimmed) {
       setNameMissing(true);
+      setNamePrompts((count) => count + 1);
       input.current?.focus();
       return;
     }
@@ -122,11 +125,15 @@ export default function NameEdit({ current = '', onSave }) {
           }}
         />
       </label>
-      {nameMissing && (
-        <p id={missingId} className="form-error field-error" aria-live="polite">
-          {NAME_REQUIRED}
-        </p>
-      )}
+      {/* Always mounted so the note is announced as it appears; keyed so a
+          repeat blank save announces again. */}
+      <div className="field-status" role="status" aria-live="polite">
+        {nameMissing && (
+          <p key={namePrompts} id={missingId} className="form-error field-error">
+            {NAME_REQUIRED}
+          </p>
+        )}
+      </div>
       <div className="name-edit-actions">
         <button type="submit" className="secondary press" disabled={saving || trimmed === current}>
           {saving ? NAME_EDIT_COPY.saving : NAME_EDIT_COPY.save}
