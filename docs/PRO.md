@@ -245,8 +245,12 @@ says:
 A create that can't reach the network fails fast, paywall on or off: at once (no write, no token,
 no request) when the browser reports offline, and after `CREATE_TIMEOUT_MS` (12s) when the client
 transaction or the route request hangs, instead of sitting on the busy button until Firestore
-gives up (~35s offline). Either way the error carries a network code and the message above. A save
-that timed out may still land: the retry (same bet, close time aside, in Create and Run it back)
+gives up (~35s offline). Either way the error carries a network code and the message above.
+Paywall off, a timeout or network error first reads `bets/{code}` from the server (capped at
+`CREATE_RECONCILE_MS`, 4s): if our bet is there, the save succeeded and no error shows. The client
+keeps the bet's code and `createdAt` until it saves, so a retry of the same bet writes that same
+doc or finds it already there, and a Firestore transaction retry that finds our own doc is the
+save, not a collision. A save that timed out may still land: the retry (same bet, close time aside, in Create and Run it back)
 waits up to `CREATE_TIMEOUT_MS` for it first and, if it landed, opens that bet instead of making a
 second one. Only the same bet's retry waits: a create with other fields starts at once, and if the
 earlier save lands late anyway (a retry with different fields, or no retry at all) it is a separate
