@@ -74,8 +74,8 @@ function renderHome() {
 
 test('renders Home with a primary creation action and shortcuts for each bet type', () => {
   renderHome();
-  expect(screen.getByRole('heading', { name: 'Good times. Better stakes.' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: /A little rivalry/ })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: /A little rivalry/ })).toBeInTheDocument();
+  expect(screen.queryByText('Good times. Better stakes.')).not.toBeInTheDocument();
   expect(screen.getByText('Friends pick in one tap. No app needed.')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Start a bet' })).toHaveAttribute('href', '/new');
   expect(screen.getByRole('link', { name: /Pick a side/ })).toHaveAttribute(
@@ -142,8 +142,15 @@ test('my bets is a tab with an empty state', () => {
     expect(screen.getByRole('heading', { name: 'My bets' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send code' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Phone' })).not.toBeInTheDocument();
-    expect(screen.getByText(/no bets yet/i)).toBeInTheDocument();
-    expect(screen.getByText(/start one and text the link/i)).toBeInTheDocument();
+    expect(screen.getByText('No bets yet')).toBeInTheDocument();
+    expect(
+      screen.getByText('Start one and text it to your group.', { exact: true }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/every good rivalry starts somewhere/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/told you so/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Bet overview')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Filter bets by status' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox', { name: 'Search bets' })).not.toBeInTheDocument();
     // Account (Log out, Delete account) is behind the header's person icon.
     expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
     const header = document.querySelector('.app-header');

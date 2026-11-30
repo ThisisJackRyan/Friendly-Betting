@@ -32,7 +32,7 @@ test('the web never shows the push sheet or the Notifications row', async ({ pag
   page.on('pageerror', (error) => errors.push(error.message));
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Good times. Better stakes.' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /A little rivalry/ })).toBeVisible();
   await expectNoPushCopy(page);
 
   await page.goto('/new');
