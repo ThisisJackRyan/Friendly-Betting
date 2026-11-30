@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import VoteScreen from './VoteScreen';
 import TallyScreen from './TallyScreen';
 import { castVote, renameVote, settleBet, subscribeBet } from './api';
-import { NAME_EDIT_COPY } from './nameEditCopy';
+import { NAME_EDIT_COPY, NAME_REQUIRED } from './nameEditCopy';
 import { rememberName, useIdentity } from './identity';
 import { shareMessage } from './share';
 import { navigation } from 'next/navigation';
@@ -1077,15 +1077,14 @@ describe('adding or editing a name after picking', () => {
 
   const pickedAs = (name) => ({ ...openBet, votes: [{ voterId: 'anon-1', name, optionId: 'a' }] });
 
-  test('shows after a nameless pick, and saving changes the name but not the side', async () => {
+  // Picks made before a name was required can still be nameless.
+  test('shows on a nameless pick, and saving changes the name but not the side', async () => {
+    current = pickedAs('');
     renderAt('/b/abc123', <VoteScreen />);
-    await userEvent.clear(await screen.findByLabelText(/your name/i));
-    expect(screen.queryByRole('button', { name: NAME_EDIT_COPY.add })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
-    expect(castVote).toHaveBeenCalledWith('abc123', { voterId: 'anon-1', name: '', optionId: 'a' });
+    const add = await screen.findByRole('button', { name: NAME_EDIT_COPY.add });
+    expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/your name/i)).not.toBeInTheDocument();
-
-    await userEvent.click(await screen.findByRole('button', { name: NAME_EDIT_COPY.add }));
+    await userEvent.click(add);
     const input = screen.getByRole('textbox', { name: NAME_EDIT_COPY.label });
     expect(input).toHaveValue('');
     expect(input).toHaveAttribute('placeholder', 'ex: John');
@@ -1094,13 +1093,111 @@ describe('adding or editing a name after picking', () => {
     await userEvent.click(screen.getByRole('button', { name: NAME_EDIT_COPY.save }));
 
     expect(renameVote).toHaveBeenCalledWith('abc123', 'anon-1', 'John');
-    expect(castVote).toHaveBeenCalledTimes(1);
+    expect(castVote).not.toHaveBeenCalled();
     expect(current.votes).toEqual([{ voterId: 'anon-1', name: 'John', optionId: 'a' }]);
     expect(screen.getByText(/you’re on/i)).toHaveTextContent('Yes');
     const edit = screen.getByRole('button', { name: NAME_EDIT_COPY.editLabel('John') });
     expect(edit).toHaveAccessibleName('Edit your name, currently John');
     expect(edit).toHaveTextContent(NAME_EDIT_COPY.edit);
     expect(edit).toHaveFocus();
+  });
+
+  test.each([
+    ['blank', ''],
+    ['whitespace only', '   '],
+  ])('a %s name stops the pick, says why, and focuses the field', async (_label, typed) => {
+    rememberName.mockClear();
+    renderAt('/b/abc123', <VoteScreen />);
+    const field = await screen.findByLabelText(/your name/i);
+    expect(field).toHaveAttribute('aria-required', 'true');
+    expect(field).not.toHaveAttribute('required');
+    expect(field).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText('optional')).not.toBeInTheDocument();
+    await userEvent.clear(field);
+    if (typed) await userEvent.type(field, typed);
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+
+    expect(castVote).not.toHaveBeenCalled();
+    expect(rememberName).not.toHaveBeenCalled();
+    const prompt = screen.getByText(NAME_REQUIRED);
+    expect(prompt).toHaveAttribute('id', 'voter-name-error');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAttribute('aria-describedby', 'voter-name-error');
+    expect(field).toHaveAccessibleDescription(NAME_REQUIRED);
+    expect(field).toHaveFocus();
+    // Still on the pick, with nothing saving.
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'No' })).toBeEnabled();
+    expect(screen.queryByText(/you’re on/i)).not.toBeInTheDocument();
+
+    // A space alone keeps the prompt; a real name clears it.
+    await userEvent.type(field, ' ');
+    expect(screen.getByText(NAME_REQUIRED)).toBeInTheDocument();
+    await userEvent.type(field, ' Jo ');
+    expect(screen.queryByText(NAME_REQUIRED)).not.toBeInTheDocument();
+    expect(field).not.toHaveAttribute('aria-invalid');
+    expect(field).not.toHaveAttribute('aria-describedby');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(castVote).toHaveBeenCalledTimes(1);
+    expect(castVote).toHaveBeenCalledWith('abc123', { voterId: 'anon-1', name: 'Jo', optionId: 'a' });
+    expect(rememberName).toHaveBeenCalledWith('Jo');
+    expect(await screen.findByRole('button', { name: NAME_EDIT_COPY.editLabel('Jo') })).toBeInTheDocument();
+  });
+
+  test('a typed name is trimmed and goes out with the pick', async () => {
+    rememberName.mockClear();
+    renderAt('/b/abc123', <VoteScreen />);
+    const field = await screen.findByLabelText(/your name/i);
+    await userEvent.clear(field);
+    await userEvent.type(field, '  Riley  ');
+    await userEvent.click(screen.getByRole('button', { name: 'No' }));
+    expect(castVote).toHaveBeenCalledWith('abc123', { voterId: 'anon-1', name: 'Riley', optionId: 'b' });
+    expect(rememberName).toHaveBeenCalledWith('Riley');
+    expect(screen.queryByText(NAME_REQUIRED)).not.toBeInTheDocument();
+  });
+
+  test('editing a name to blank never saves, and keeps the old name', async () => {
+    current = pickedAs('Sam');
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: NAME_EDIT_COPY.editLabel('Sam') }));
+    const input = screen.getByRole('textbox', { name: NAME_EDIT_COPY.label });
+    expect(input).toHaveAttribute('aria-required', 'true');
+    await userEvent.clear(input);
+    await userEvent.type(input, '   ');
+    await userEvent.click(screen.getByRole('button', { name: NAME_EDIT_COPY.save }));
+
+    expect(renameVote).not.toHaveBeenCalled();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription(NAME_REQUIRED);
+    expect(input).toHaveFocus();
+    expect(current.votes[0]).toEqual({ voterId: 'anon-1', name: 'Sam', optionId: 'a' });
+
+    // Enter submits the same form and is blocked the same way.
+    await userEvent.type(input, '{Enter}');
+    expect(renameVote).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: NAME_EDIT_COPY.cancel }));
+    expect(screen.queryByText(NAME_REQUIRED)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: NAME_EDIT_COPY.editLabel('Sam') })).toBeInTheDocument();
+  });
+
+  test('a nameless pick cannot save a blank name either', async () => {
+    current = pickedAs('');
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: NAME_EDIT_COPY.add }));
+    const input = screen.getByRole('textbox', { name: NAME_EDIT_COPY.label });
+    const save = screen.getByRole('button', { name: NAME_EDIT_COPY.save });
+    expect(save).toBeDisabled();
+    // Spaces alone are still no name: Save stays off, Enter does nothing.
+    await userEvent.type(input, '  ');
+    expect(save).toBeDisabled();
+    await userEvent.type(input, '{Enter}');
+    expect(renameVote).not.toHaveBeenCalled();
+    await userEvent.type(input, 'Lee');
+    expect(save).toBeEnabled();
+    await userEvent.click(save);
+    expect(renameVote).toHaveBeenCalledWith('abc123', 'anon-1', 'Lee');
   });
 
   // Autofill and some mobile blur commits can put a name in the input

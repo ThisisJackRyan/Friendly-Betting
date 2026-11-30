@@ -1,6 +1,10 @@
 // The voter's name field on the vote page, before and after picking.
 export const NAME_PLACEHOLDER = 'ex: John';
 
+// Under the name input when a side is tapped, or a name save is tried, with
+// the name blank. Placeholder copy pending UX review. Plain ASCII only.
+export const NAME_REQUIRED = 'Add your name to make your pick.';
+
 // Adding or changing a voter's name after they've picked a side.
 // UX approved this copy. Keep it plain and short, with no em dashes
 // (noPlaceholders.test.jsx).

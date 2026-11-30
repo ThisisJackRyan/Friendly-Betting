@@ -33,10 +33,11 @@ import { resultTextsEnabled } from './resultTexts';
 import ProBadge from './ProBadge';
 import { useProBadge } from './useEntitlement';
 import NameEdit from './NameEdit';
-import { NAME_PLACEHOLDER } from './nameEditCopy';
+import { NAME_PLACEHOLDER, NAME_REQUIRED } from './nameEditCopy';
 import { cleanName, NAME_MAX } from './votes';
 
 const LOAD_ERROR = 'Could not open this bet.';
+const NAME_ERROR_ID = 'voter-name-error';
 // How long a name save may show Saving… before the form gives up and shows
 // the save error. A later success still lands.
 export const RENAME_WAIT_MS = 10000;
@@ -58,6 +59,8 @@ const VoteScreen = () => {
   const { bet, failed } = useLiveBet(code);
   const [error, setError] = useState('');
   const [name, setName] = useState('');
+  // A side was tapped with the name blank; cleared once a name is typed.
+  const [nameMissing, setNameMissing] = useState(false);
   const [pendingId, setPendingId] = useState(null);
   // The pick just cast, counted in the tally until a snapshot records it.
   const [optimistic, setOptimistic] = useState(null);
@@ -86,6 +89,7 @@ const VoteScreen = () => {
     setOptimistic(null);
     setSavedPick(null);
     setRenamed(null);
+    setNameMissing(false);
   }, [code]);
 
   const recorded = hasVote(bet, optimistic);
@@ -164,11 +168,18 @@ const VoteScreen = () => {
   // choice buttons stay up, disabled by `saving`.
   const choose = async (optionId) => {
     if (!bet || !user || !open || saving) return;
+    // Every pick carries a name. A blank one stops here, before any save.
+    const trimmed = cleanName(nameInput.current?.value ?? name);
+    if (!trimmed) {
+      setNameMissing(true);
+      nameInput.current?.focus();
+      return;
+    }
+    setNameMissing(false);
     setSaving(true);
     setError('');
-    const trimmed = cleanName(nameInput.current?.value ?? name);
-    if (trimmed && trimmed !== name) setName(trimmed);
-    if (trimmed) rememberName(trimmed);
+    if (trimmed !== name) setName(trimmed);
+    rememberName(trimmed);
     const pick = { voterId: user.uid, name: trimmed, optionId };
     const pickCode = code;
     try {
@@ -315,9 +326,7 @@ const VoteScreen = () => {
                   <p>Pick a side. Make it official.</p>
                 </div>
                 <label className="field" htmlFor="voter-name">
-                  <span className="field-label">
-                    Your name <span className="optional">optional</span>
-                  </span>
+                  <span className="field-label">Your name</span>
                   <input
                     id="voter-name"
                     ref={nameInput}
@@ -325,9 +334,23 @@ const VoteScreen = () => {
                     placeholder={NAME_PLACEHOLDER}
                     autoComplete="nickname"
                     maxLength={NAME_MAX}
-                    onChange={(event) => setName(event.target.value)}
+                    aria-required="true"
+                    aria-invalid={nameMissing ? true : undefined}
+                    aria-describedby={nameMissing ? NAME_ERROR_ID : undefined}
+                    onChange={(event) => {
+                      setName(event.target.value);
+                      if (cleanName(event.target.value)) setNameMissing(false);
+                    }}
                   />
                 </label>
+                {/* Focus moves to the input, which reads this out through
+                    aria-describedby; polite so it is not announced twice
+                    over that. */}
+                {nameMissing && (
+                  <p id={NAME_ERROR_ID} className="form-error field-error" aria-live="polite">
+                    {NAME_REQUIRED}
+                  </p>
+                )}
                 <div
                   className={
                     (bet.options || []).length === 2 ? 'choices choices-centered' : 'choices'
