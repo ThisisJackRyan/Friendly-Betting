@@ -1633,6 +1633,72 @@ describe('a pick or rename that came in after the close time', () => {
     }
   });
 
+  describe('after a late refusal, a later snapshot', () => {
+    let publish;
+    const CLOSED = 'Picks are closed. The final call is coming.';
+    // The page goes late-closed against a close time a minute out by this
+    // phone's clock.
+    const goLate = async () => {
+      subscribeBet.mockImplementation((_code, onChange) => {
+        publish = (bet) => act(() => onChange(bet));
+        onChange(closingBet);
+        return () => {};
+      });
+      castVote.mockImplementation(async () => { throw late(); });
+      renderAt('/b/abc123', <VoteScreen />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+      await screen.findByText(LATE);
+      expect(screen.getByText(CLOSED)).toBeInTheDocument();
+    };
+    const expectOpenAgain = () => {
+      expect(screen.queryByText(CLOSED)).not.toBeInTheDocument();
+      expect(screen.queryByText(LATE)).not.toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'What’s your call?' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Yes' })).toBeEnabled();
+      expect(document.querySelector('.bet-card-top .status')).toHaveTextContent('Open');
+    };
+    const expectStillClosed = () => {
+      expect(screen.getByText(CLOSED)).toBeInTheDocument();
+      expect(screen.getByText(LATE)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+      expect(document.querySelector('.bet-card-top .status')).toHaveTextContent('Closed');
+    };
+
+    test('reopened (close time moved an hour out) clears the closed state and the line', async () => {
+      await goLate();
+      publish({ ...closingBet, closesAt: Date.now() + 60 * 60 * 1000 });
+      expectOpenAgain();
+    });
+
+    test('close time removed clears it too', async () => {
+      await goLate();
+      publish({ ...closingBet, closesAt: null });
+      expectOpenAgain();
+    });
+
+    test('a Stop voting snapshot (close time about now) landing after the refusal keeps it closed', async () => {
+      await goLate();
+      publish({ ...closingBet, closesAt: Date.now() + 5 * 1000 });
+      expectStillClosed();
+      // Remembered: the creator removing the close time after that reopens.
+      publish({ ...closingBet, closesAt: null });
+      expectOpenAgain();
+    });
+
+    test('an unrelated snapshot (a new pick) keeps it closed', async () => {
+      await goLate();
+      publish({ ...closingBet, votes: [{ voterId: 'anon-7', name: 'Lee', optionId: 'b' }] });
+      expectStillClosed();
+    });
+
+    test('a settled snapshot shows the result, not the choices', async () => {
+      await goLate();
+      publish({ ...closingBet, closesAt: null, status: 'closed', winnerId: 'a' });
+      expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+      expect(screen.queryByText(LATE)).not.toBeInTheDocument();
+    });
+  });
+
   test('any other refused rename keeps the name form and its own error', async () => {
     const picked = { ...openBet, votes: [{ voterId: 'anon-1', name: 'Sam', optionId: 'a' }] };
     subscribeBet.mockImplementation((_code, onChange) => { onChange(picked); return () => {}; });

@@ -24,7 +24,7 @@ import {
 import Bars from './Bars';
 import BetGone from './BetGone';
 import FriendlyLoader, { useMinHold } from './FriendlyLoader';
-import { isFinished } from './betStatus';
+import { CLOSE_SKEW_MS, closesAtMs, isFinished } from './betStatus';
 import { rememberBet } from './notificationStore';
 import SettledReveal from './SettledReveal';
 import { buildReveal } from './reveal';
@@ -77,6 +77,10 @@ const VoteScreen = () => {
   // Why, in words (PICKS_CLOSED in api.js), shown with the closed state.
   const [lateNote, setLateNote] = useState('');
   const lateNoteRef = useRef(null);
+  // The close time the page had when it went late-closed, and since then.
+  const lateFrom = useRef(null);
+  const betRef = useRef(bet);
+  betRef.current = bet;
   const minElapsed = useMinHold(code);
   const alive = useRef(true);
   // The name save waiting on a snapshot to confirm it, if any.
@@ -138,6 +142,22 @@ const VoteScreen = () => {
   const selected = (bet?.options || []).find((option) => option.id === selectedId);
   // Flips to closed at the cutoff even with no new snapshot.
   useCloseTick(bet?.closesAt);
+  // Reopened by the creator: a late-closed page opens again only for a close
+  // time that changed and is clearly ahead (removed, or more than
+  // CLOSE_SKEW_MS out). A Stop voting snapshot (closesAt about now) that lands
+  // after the refusal keeps it closed, and is remembered so a later removal
+  // still counts as a change.
+  const closesAtNow = closesAtMs(bet);
+  useEffect(() => {
+    if (!lateClosed || !bet || closesAtNow === lateFrom.current) return;
+    const clearlyAhead = closesAtNow == null || closesAtNow - Date.now() > CLOSE_SKEW_MS;
+    if (clearlyAhead && votingOpen(bet)) {
+      setLateClosed(false);
+      setLateNote('');
+    } else {
+      lateFrom.current = closesAtNow;
+    }
+  }, [lateClosed, bet, closesAtNow]);
   const open = bet ? votingOpen(bet) && !lateClosed : false;
   // The pill agrees with a late refusal too: Closed, not Open.
   const status = lateClosed && statusLabel(bet) === 'Open' ? 'Closed' : statusLabel(bet);
@@ -210,6 +230,7 @@ const VoteScreen = () => {
       setOptimistic(null);
       setSavedPick(null);
       if (err?.code === 'picks-closed') {
+        lateFrom.current = closesAtMs(betRef.current);
         setLateClosed(true);
         setLateNote(err.message);
       } else {
@@ -254,6 +275,7 @@ const VoteScreen = () => {
         // Late: the name form closes with the rest of the pick controls, so
         // the page says why.
         if (err.code === 'picks-closed' && alive.current) {
+          lateFrom.current = closesAtMs(betRef.current);
           setLateClosed(true);
           setLateNote(err.message);
         }

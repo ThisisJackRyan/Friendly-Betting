@@ -12,7 +12,7 @@ import {
 } from 'firebase/firestore';
 import { app, auth, db } from '../Config/firebase-config';
 import { getCollectionName } from '../Config/base';
-import { isCalledOff, isFinished, isSettled, votingOpen } from './betStatus';
+import { CLOSE_SKEW_MS, closesAtMs, isCalledOff, isFinished, isSettled, votingOpen } from './betStatus';
 import { isBetCreator, isCreator } from './creatorSession';
 import { betFieldsError, makeCode, newBetDoc } from './newBet';
 import { proPaywallEnabled } from './proConfig';
@@ -635,13 +635,7 @@ export async function hydrateBet(bet, readDoc = getDoc) {
 // at or past now, or within CLOSE_SKEW_MS of it, since the phone's clock may
 // be behind the server's. Other refusals keep their own error.
 export const PICKS_CLOSED = 'Picks closed before yours went in.';
-export const CLOSE_SKEW_MS = 2 * 60 * 1000;
-
-function closesAtMs(bet) {
-  const value = bet?.closesAt;
-  if (typeof value === 'number') return value > 0 ? value : null;
-  return typeof value?.toMillis === 'function' ? value.toMillis() : null;
-}
+export { CLOSE_SKEW_MS };
 
 function picksClosedError() {
   return Object.assign(new Error(PICKS_CLOSED), { code: 'picks-closed' });
