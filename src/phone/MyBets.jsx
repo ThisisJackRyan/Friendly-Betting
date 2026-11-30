@@ -376,11 +376,7 @@ export function MyBetsList({ user }) {
                     <FiPlus size={28} />
                   </span>
                   <p className="empty-title">No bets yet</p>
-                  <p className="empty-copy">
-                    Every good rivalry starts somewhere.
-                    <br />
-                    Start one and text the link.
-                  </p>
+                  <p className="empty-copy">No bets yet. Start one and text it to your group.</p>
                   <Link className="secondary press" href="/new">
                     Create a bet
                     <FiArrowUpRight aria-hidden="true" />
