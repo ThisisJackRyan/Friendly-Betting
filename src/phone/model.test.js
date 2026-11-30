@@ -1,4 +1,4 @@
-import { buildDraft, hasVote, statusLabel, tallyCounts, withOptimisticVote } from './model';
+import { buildDraft, closesHasPassed, closesInputValue, hasVote, statusLabel, tallyCounts, withOptimisticVote } from './model';
 
 test('builds all three bet types', () => {
   const money = buildDraft('money-line', {
@@ -89,4 +89,19 @@ describe('withOptimisticVote', () => {
     expect(withOptimisticVote(bet, { optionId: 'a' })).toBe(bet);
     expect(hasVote(bet, null)).toBe(false);
   });
+});
+
+test('closesHasPassed: empty never passed; now or earlier has, later has not', () => {
+  const now = new Date(2026, 10, 29, 12, 0).getTime();
+  expect(closesHasPassed('', now)).toBe(false);
+  expect(closesHasPassed(null, now)).toBe(false);
+  expect(closesHasPassed('not a date', now)).toBe(false);
+  expect(closesHasPassed('2026-11-29T11:59', now)).toBe(true);
+  expect(closesHasPassed('2026-11-29T12:00', now)).toBe(true);
+  expect(closesHasPassed('2026-11-29T12:01', now)).toBe(false);
+});
+
+test('closesInputValue formats local time as a datetime-local value', () => {
+  expect(closesInputValue(new Date(2026, 0, 5, 7, 3).getTime())).toBe('2026-01-05T07:03');
+  expect(closesInputValue(new Date(2026, 11, 31, 23, 59, 59).getTime())).toBe('2026-12-31T23:59');
 });
