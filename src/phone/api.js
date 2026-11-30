@@ -65,7 +65,8 @@ function isOwnBet(data, fields, createdAt) {
 }
 
 // The code and createdAt of the client create in progress, kept until it
-// succeeds so a retry of the same bet (createKey) writes the same doc.
+// succeeds so a retry of the same bet (createKey: the same fields, close time
+// included) writes the same doc.
 let pendingIdentity = null;
 
 function createIdentity(key) {
@@ -107,10 +108,11 @@ async function landedHere(fields, identity) {
 // retry writes the same doc or finds it there: never a second bet.
 //
 // A save that timed out may still land. Only a retry of the same bet
-// (createKey) waits for it: if it landed, that's the bet. A create with other
-// fields starts at once and never waits on a hung save; if the earlier save
-// lands late anyway (a retry with different fields, or no retry at all), it
-// is a separate bet in My bets. After CREATE_STALL_CAP_MS from the save's
+// (createKey: the same fields, close time included) waits for it: if it
+// landed, that's the bet. A create with other fields, a changed close time
+// alone included, is a new bet: it starts at once and never waits on a hung
+// save; if the earlier save lands late anyway (a retry with different fields,
+// or no retry at all), it is a separate bet in My bets. After CREATE_STALL_CAP_MS from the save's
 // start the stalled save is dropped (and its POST /api/bets aborted, paywall
 // on), so a hang can't block later creates, the same bet's retry included,
 // until the page is reloaded.
@@ -182,12 +184,11 @@ export function __resetCreateForTests() {
   pendingIdentity = null;
 }
 
-// The same bet, give or take its close time (Run it back's moves with the
-// clock). That holds for Create too: a retry with only closesAt changed is
-// still the same bet.
+// The same bet means the same fields, close time included. A retry with
+// only closesAt changed is a new bet: it gets its own code and createdAt and
+// never waits on or reuses the earlier save.
 function createKey(fields) {
-  const { closesAt, ...rest } = fields || {};
-  return JSON.stringify(rest);
+  return JSON.stringify(fields || {});
 }
 
 // { ok: true, value } or { ok: false, error } if the promise settles within

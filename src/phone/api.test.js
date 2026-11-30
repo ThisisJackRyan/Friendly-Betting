@@ -1730,8 +1730,7 @@ describe('creating a bet', () => {
         await timeOut();
         expect(await first).toMatchObject({ code: 'timeout' });
 
-        // Run it back's close time moves with the clock; it's still the same bet.
-        const retry = saveBet(null, { ...fields, closesAt: 999 });
+        const retry = saveBet(null, fields);
         land();
         const code = await retry;
         expect(tx.set).toHaveBeenCalledTimes(1);
@@ -1908,10 +1907,38 @@ describe('creating a bet', () => {
           const first = written();
 
           tx.get.mockImplementationOnce(async () => snapOf(first));
-          const code = await saveBet(null, { ...fields, closesAt: 999 });
+          const code = await saveBet(null, fields);
           expect(code).toBe(first.code);
           expect(tx.get.mock.calls.map(([ref]) => ref.id)).toEqual([first.code, first.code]);
           expect(tx.set).toHaveBeenCalledTimes(1);
+        });
+
+        test('a retry with only the close time changed is a new bet: new code, new closesAt', async () => {
+          runTransaction.mockRejectedValueOnce(unavailable());
+          await expect(saveBet(null, fields)).rejects.toMatchObject({ code: 'unavailable' });
+          const tried = getDocFromServer.mock.calls[0][0].id;
+
+          const code = await saveBet(null, { ...fields, closesAt: 999 });
+          expect(code).not.toBe(tried);
+          expect(tx.set).toHaveBeenCalledTimes(1);
+          expect(tx.set.mock.calls[0][0]).toEqual({ collection: 'bets', id: code });
+          expect(written().closesAt).toBe(999);
+        });
+
+        test('a hung save never holds up a retry with only the close time changed', async () => {
+          jest.useFakeTimers();
+          runTransaction.mockImplementationOnce(never);
+          const first = saveBet(null, fields).catch((e) => e);
+          await timeOut();
+          await jest.advanceTimersByTimeAsync(CREATE_RECONCILE_MS);
+          expect(await first).toMatchObject({ code: 'timeout' });
+          const tried = getDocFromServer.mock.calls[0][0].id;
+
+          // No clock moves: it doesn't wait out the hung save.
+          const code = await saveBet(null, { ...fields, closesAt: 999 });
+          expect(code).not.toBe(tried);
+          expect(runTransaction).toHaveBeenCalledTimes(2);
+          expect(written().closesAt).toBe(999);
         });
 
         test('the retry of a save that never wrote writes the same code once', async () => {
