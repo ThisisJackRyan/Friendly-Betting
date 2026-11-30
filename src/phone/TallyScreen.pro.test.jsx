@@ -139,7 +139,7 @@ async function renderTally() {
 
 test('Pro: Settle & notify goes straight to the reveal, no ad and no plugin call', async () => {
   await renderTally();
-  await tap(screen.getByRole('button', { name: 'Close & settle' }));
+  await tap(screen.getByRole('button', { name: 'Pick the winner' }));
   await tap(screen.getByRole('button', { name: 'No' }));
   await tap(screen.getByRole('button', { name: 'Settle & notify' }));
   await act(async () => {});

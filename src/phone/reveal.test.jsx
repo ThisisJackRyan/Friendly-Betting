@@ -308,7 +308,7 @@ describe('settled screens', () => {
     expect(within(region()).getByRole('heading', { name: 'Maya, Sam & 2 others won.' })).toBeInTheDocument();
     expect(region()).toHaveTextContent('Time for everyone else to pay up.');
     expect(document.querySelector('.bars, .voter-list')).toBeNull();
-    expect(screen.queryByRole('button', { name: /close & settle/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pick the winner' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Text the crew' })).not.toBeInTheDocument();
   });
 
