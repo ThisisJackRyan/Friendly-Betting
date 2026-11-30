@@ -40,6 +40,7 @@ async function mockSignedIn(page, uid = 'jack') {
       export const saveBet = async () => 'new123';
       export const castVote = async () => {};
       export const renameVote = async () => {};
+      export const readVoteName = async () => null;
       export const deleteBet = async () => {};
       export const undoSettle = async () => {};
       export const callOffBet = async () => {};
