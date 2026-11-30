@@ -80,8 +80,8 @@ Do these on your Mac with Xcode, signed in to your Apple account.
 - If validation fails on `UIRequiredDeviceCapabilities` (it still lists `armv7`), tell Captain and we'll change it to `arm64` in a PR.
 
 **6. TestFlight**
-- App Store Connect > Apps > Friendly Bets > **TestFlight**. The build shows **Processing** for 5 to 30 minutes, then **Missing Compliance**.
-- Click **Manage** next to it. Encryption question: the app only uses standard HTTPS, so choose **None of the algorithms mentioned above** > **Save**. (To skip this on every build, we can add `ITSAppUsesNonExemptEncryption = NO` to `Info.plist` in a small PR.)
+- App Store Connect > Apps > Friendly Bets > **TestFlight**. The build shows **Processing** for 5 to 30 minutes, then becomes available (`Info.plist` sets `ITSAppUsesNonExemptEncryption = NO`, so the export compliance question should no longer appear).
+- If it still shows **Missing Compliance**, click **Manage** next to it. Encryption question: the app only uses standard HTTPS, so choose **None of the algorithms mentioned above** > **Save**.
 - **Internal Testing** > **+** next to it > name a group (e.g. `Team`), tick **Enable automatic distribution** > **Create** > add testers (each must first be an App Store Connect user with a role, added in **Users and Access**, and must accept that invite email before TestFlight shows them the build) > if the build is not listed in the group, click **Add Builds**. Testers get an email and install via the TestFlight app.
 
 ### Known items before a public App Store release (not blocking TestFlight)
