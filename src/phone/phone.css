@@ -2279,17 +2279,9 @@ html[data-arrive='home'] .landing-body.screen-fade {
 .vote-header .brand {
   font-size: 25px;
 }
-.vote-footer {
-  padding: 20px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  text-align: center;
-  font-size: 10px;
-  flex: none;
-}
 .vote-screen {
   background: var(--raised);
-  padding: 30px 28px;
+  padding: 30px 28px calc(30px + env(safe-area-inset-bottom));
 }
 .invite-line {
   display: flex;
@@ -2991,10 +2983,7 @@ html[data-arrive='home'] .landing-body.screen-fade {
     padding: calc(20px + env(safe-area-inset-top)) 24px 20px;
   }
   .vote-screen {
-    padding: 26px 24px;
-  }
-  .vote-footer {
-    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    padding: 26px 24px calc(26px + env(safe-area-inset-bottom));
   }
   .phone .question-xl {
     font-size: 29px;
@@ -3036,6 +3025,9 @@ html[data-arrive='home'] .landing-body.screen-fade {
   .screen-push .scroll,
   .vote-screen {
     padding: 20px 16px;
+  }
+  .vote-screen {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
   }
   .cta-bar {
     padding-left: 16px;
