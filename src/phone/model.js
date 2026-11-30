@@ -101,6 +101,21 @@ export function parseCloses(value) {
   return time;
 }
 
+// True when the close-time field holds a time at or before `now`. An empty
+// field is no close time, so it never counts as passed. Create checks this
+// itself: buildDraft also runs on render and on the details step.
+export function closesHasPassed(value, now = Date.now()) {
+  const time = parseCloses(value);
+  return time != null && time <= now;
+}
+
+// A local time as a datetime-local value (yyyy-MM-ddTHH:mm), for its `min`.
+export function closesInputValue(ts) {
+  const date = new Date(ts);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function formatCloses(ts) {
   if (!ts) return '';
   return new Intl.DateTimeFormat(undefined, {
