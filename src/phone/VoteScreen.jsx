@@ -6,7 +6,7 @@ import Link from '../platform/Link';
 import { useParams } from '../platform/navigation';
 import { FiCheckCircle, FiSlash } from 'react-icons/fi';
 import { BetFacts, Brand } from './ProductUI';
-import { castVote, renameVote } from './api';
+import { castVote, readVoteName, renameVote } from './api';
 import { useLiveBet } from './useLiveBet';
 import { rememberName, savedName, useIdentity } from './identity';
 import {
@@ -34,6 +34,7 @@ import { resultTextsEnabled } from './resultTexts';
 import ProBadge from './ProBadge';
 import { useProBadge } from './useEntitlement';
 import NameEdit from './NameEdit';
+import { isCreateNetworkError } from './createErrors';
 import { useCloseTick } from './closeTime';
 import { NAME_PLACEHOLDER, NAME_REQUIRED } from './nameEditCopy';
 import { cleanName, NAME_MAX } from './votes';
@@ -48,6 +49,15 @@ const NAME_ERROR_ID = 'voter-name-error';
 // How long a name save may show Saving… before the form gives up and shows
 // the save error. A later success still lands.
 export const RENAME_WAIT_MS = 10000;
+// How long the server check for a rename that timed out or hit the network
+// may take. Saving… always ends within RENAME_WAIT_MS + RENAME_RECONCILE_MS.
+export const RENAME_RECONCILE_MS = 3000;
+
+// A rename that may have landed even though its answer never came back.
+function isNetworkError(err) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  return isCreateNetworkError(err);
+}
 
 // The bet with this voter's pick showing `name`, while a rename is saving.
 function withName(bet, voterId, name) {
@@ -276,13 +286,18 @@ const VoteScreen = () => {
   };
 
   // Only the name changes; the side stays whatever the bet records. Done as
-  // soon as renameVote resolves or a snapshot shows the new name; after
-  // RENAME_WAIT_MS with neither it fails, and a later success still lands:
-  // the screen shows it, and the name is remembered whether the answer or a
-  // snapshot brings it. Only the newest save is remembered, so a late answer
-  // or snapshot for an older name never replaces a newer one.
+  // soon as renameVote resolves or a snapshot shows the new name. After
+  // RENAME_WAIT_MS with neither, or on a network error, the server is asked
+  // once (readVoteName, capped at RENAME_RECONCILE_MS): the new name there is
+  // a success, anything else (a failed or hung read too) is the save error.
+  // Other errors fail at once. A later success still lands: the screen shows
+  // it, and the name is remembered whether the answer or a snapshot brings
+  // it. Only the newest save is remembered, so a late answer or snapshot for
+  // an older name never replaces a newer one.
   const saveName = (next) => new Promise((resolve, reject) => {
     let settled = false;
+    let checking = false;
+    let timer = null;
     const seq = ++renameSeq.current;
     const landed = () => {
       // A newer save owns the remembered name.
@@ -319,19 +334,31 @@ const VoteScreen = () => {
       landed();
       resolve();
     };
+    // NameEdit shows its own save error for any failure, this one included.
+    const reconcile = (err = new Error()) => {
+      if (settled || checking) return;
+      checking = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => finish(err, true), RENAME_RECONCILE_MS);
+      Promise.resolve()
+        .then(() => readVoteName(code, user.uid))
+        .then(
+          (stored) => (stored === next ? finish() : finish(err, true)),
+          () => finish(err, true),
+        );
+    };
     const wait = {
       name: next,
       done: () => (settled ? late() : finish()),
       stop: () => clearTimeout(timer),
     };
-    // NameEdit shows its own save error for any failure, this one included.
-    const timer = setTimeout(() => finish(new Error(), true), RENAME_WAIT_MS);
+    timer = setTimeout(() => reconcile(), RENAME_WAIT_MS);
     renameWait.current = wait;
     setRenamed(next);
     if (storedRef.current === next) wait.done();
     renameVote(code, user.uid, next).then(
       () => (settled ? late() : finish()),
-      (err) => finish(err),
+      (err) => (isNetworkError(err) ? reconcile(err) : finish(err)),
     );
   });
 

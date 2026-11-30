@@ -162,6 +162,11 @@ async function mockCrew(page, { votes, share, patch, serverTime = false } = {}) 
         docs = { ...docs, [voterId]: { ...own, name: cleanName(name) } };
         publish();
       };
+      // The name on the voter's merged pick, or null with no pick.
+      export const readVoteName = async (code, voterId) => {
+        const mine = merged().votes.filter(v => v.voterId === voterId).pop();
+        return mine ? mine.name ?? '' : null;
+      };
       export const deleteBet = async () => {};
       export const settleBet = async (code, winnerId) => {
         bet = { ...bet, status: 'closed', winnerId, settledAt: ${serverTime ? 'null' : 123}, settlement: buildSettlement(merged(), winnerId) };

@@ -1,8 +1,8 @@
-import { deleteDoc, getDocs, onSnapshot, runTransaction, writeBatch } from 'firebase/firestore';
+import { deleteDoc, getDocFromServer, getDocs, onSnapshot, runTransaction, writeBatch } from 'firebase/firestore';
 import { getDocs as liteGetDocs, getFirestore as liteGetFirestore } from 'firebase/firestore/lite';
 import { app, auth } from '../Config/firebase-config';
 import {
-  __resetCreateForTests, __resetLiveBetsForTests, __resetVoteRulesForTests, CLOSE_SKEW_MS, CREATE_STALL_CAP_MS, PICKS_CLOSED, CREATE_TIMEOUT_MS, STALE_BET_FRESH_READ_MS, callOffBet, castVote, deleteBet, readVoteDocs, renameVote, saveBet, settleBet, subscribeBet,
+  __resetCreateForTests, __resetLiveBetsForTests, __resetVoteRulesForTests, CLOSE_SKEW_MS, CREATE_RECONCILE_MS, CREATE_STALL_CAP_MS, PICKS_CLOSED, CREATE_TIMEOUT_MS, STALE_BET_FRESH_READ_MS, callOffBet, castVote, deleteBet, readVoteDocs, readVoteName, renameVote, saveBet, settleBet, subscribeBet,
   subscribeMyBets, undoSettle,
 } from './api';
 import { rememberBet } from './notificationStore';
@@ -20,6 +20,7 @@ jest.mock('firebase/firestore', () => ({
   query: (ref) => ref,
   where: () => null,
   getDocs: jest.fn(),
+  getDocFromServer: jest.fn(),
   onSnapshot: jest.fn(),
   writeBatch: jest.fn(),
   runTransaction: jest.fn(),
@@ -278,6 +279,48 @@ test('renameVote on rules without per-voter docs renames in the array, in place'
   expect(tx.update).toHaveBeenCalledTimes(1);
   expect(Object.keys(tx.update.mock.calls[0][1])).toEqual(['votes']);
   expect(stored.votes).toEqual([{ voterId: 'jack', name: 'John', optionId: 'a', at: 5 }, { voterId: 'sam', name: 'Sam', optionId: 'b', at: 6 }]);
+});
+
+describe('readVoteName (has a rename landed?)', () => {
+  const serverReads = () => {
+    getDocFromServer.mockReset();
+    getDocFromServer.mockImplementation(async (ref) => {
+      if (isVoteRef(ref)) {
+        if (!voteRules) throw denied();
+        const data = voteDocs[ref.id];
+        return { exists: () => Boolean(data), data: () => data };
+      }
+      return { exists: () => Boolean(stored), data: () => stored };
+    });
+  };
+
+  test('reads the voter\'s doc and the bet from the server, merged as renameVote does', async () => {
+    serverReads();
+    voteDocs.jack = { voterId: 'jack', name: 'John', optionId: 'a', at: { seconds: 5, nanoseconds: 0 } };
+    await expect(readVoteName('abc123', 'jack')).resolves.toBe('John');
+    expect(getDocFromServer).toHaveBeenCalledWith({ collection: 'bets/abc123/votes', id: 'jack' });
+    expect(getDocFromServer).toHaveBeenCalledWith({ collection: 'bets', id: 'abc123' });
+    // A pick only in the array.
+    await expect(readVoteName('abc123', 'sam')).resolves.toBe('Sam');
+    await expect(readVoteName('abc123', 'nobody')).resolves.toBeNull();
+  });
+
+  test('rules without per-voter docs: the name in the array', async () => {
+    serverReads();
+    voteRules = false;
+    stored.votes = [{ voterId: 'jack', name: 'John', optionId: 'a', at: 5 }];
+    await expect(readVoteName('abc123', 'jack')).resolves.toBe('John');
+    // Learned: the next read skips the vote doc.
+    getDocFromServer.mockClear();
+    await expect(readVoteName('abc123', 'jack')).resolves.toBe('John');
+    expect(getDocFromServer).toHaveBeenCalledTimes(1);
+  });
+
+  test('a failed read rejects', async () => {
+    getDocFromServer.mockReset();
+    getDocFromServer.mockRejectedValue(Object.assign(new Error('Connection failed.'), { code: 'unavailable' }));
+    await expect(readVoteName('abc123', 'jack')).rejects.toMatchObject({ code: 'unavailable' });
+  });
 });
 
 test('settleBet counts the merged votes: array, vote docs, and a doc over its array entry', async () => {
@@ -1496,6 +1539,8 @@ describe('creating a bet', () => {
     auth.currentUser = { uid: 'creator', providerData: [{ providerId: 'phone' }], getIdToken };
     getIdToken.mockClear();
     __resetCreateForTests();
+    getDocFromServer.mockReset();
+    getDocFromServer.mockImplementation(async () => ({ exists: () => false, data: () => undefined }));
     global.fetch = jest.fn(async () => {
       throw new Error('fetch must not be called');
     });
@@ -1685,8 +1730,7 @@ describe('creating a bet', () => {
         await timeOut();
         expect(await first).toMatchObject({ code: 'timeout' });
 
-        // Run it back's close time moves with the clock; it's still the same bet.
-        const retry = saveBet(null, { ...fields, closesAt: 999 });
+        const retry = saveBet(null, fields);
         land();
         const code = await retry;
         expect(tx.set).toHaveBeenCalledTimes(1);
@@ -1780,6 +1824,157 @@ describe('creating a bet', () => {
         await jest.advanceTimersByTimeAsync(CREATE_TIMEOUT_MS - 1000);
         await expect(retry).resolves.toMatch(/^[a-z2-9]{6}$/);
         expect(runTransaction).toHaveBeenCalledTimes(2);
+      });
+
+      describe('a save that landed although its answer was lost', () => {
+        const unavailable = () => Object.assign(new Error('Connection failed.'), { code: 'unavailable' });
+        const snapOf = (data) => ({ exists: () => Boolean(data), data: () => data });
+        // The doc the save wrote, as the server holds it.
+        const written = () => tx.set.mock.calls[tx.set.mock.calls.length - 1][1];
+        const serverHasWrite = () => getDocFromServer.mockImplementation(async () => snapOf(written()));
+
+        test('a timeout, then the server has our bet: that is the save', async () => {
+          jest.useFakeTimers();
+          runTransaction.mockImplementationOnce(async (_db, run) => {
+            await run(tx);
+            return never();
+          });
+          serverHasWrite();
+          const result = saveBet(null, fields);
+          await timeOut();
+          const code = await result;
+          expect(code).toBe(written().code);
+          expect(getDocFromServer).toHaveBeenCalledWith({ collection: 'bets', id: code });
+          expect(tx.set).toHaveBeenCalledTimes(1);
+        });
+
+        test('a timeout, then nothing on the server: the save line with code timeout', async () => {
+          jest.useFakeTimers();
+          runTransaction.mockImplementationOnce(never);
+          const result = saveBet(null, fields).catch((e) => e);
+          await timeOut();
+          expect(await result).toMatchObject({ code: 'timeout', message: SAVE_FAILED });
+          expect(getDocFromServer).toHaveBeenCalledTimes(1);
+        });
+
+        test('a network error, then the server has our bet: that is the save', async () => {
+          runTransaction.mockImplementationOnce(async (_db, run) => {
+            await run(tx);
+            throw unavailable();
+          });
+          serverHasWrite();
+          const code = await saveBet(null, fields);
+          expect(code).toBe(written().code);
+          expect(tx.set).toHaveBeenCalledTimes(1);
+        });
+
+        test('a hung server check is capped: the error shows by CREATE_TIMEOUT_MS + CREATE_RECONCILE_MS', async () => {
+          jest.useFakeTimers();
+          expect(CREATE_RECONCILE_MS).toBeLessThanOrEqual(5000);
+          runTransaction.mockImplementationOnce(never);
+          getDocFromServer.mockImplementation(never);
+          const result = saveBet(null, fields).catch((e) => e);
+          let done = false;
+          result.then(() => { done = true; });
+          await jest.advanceTimersByTimeAsync(CREATE_TIMEOUT_MS + CREATE_RECONCILE_MS - 1);
+          expect(done).toBe(false);
+          await jest.advanceTimersByTimeAsync(1);
+          expect(await result).toMatchObject({ code: 'timeout', message: SAVE_FAILED });
+        });
+
+        test('Firestore retrying a commit that landed finds our own doc: one bet, no collision', async () => {
+          runTransaction.mockImplementationOnce(async (_db, run) => {
+            await run(tx);
+            // The commit landed but its answer was lost; the SDK runs it again.
+            const landed = written();
+            tx.get.mockImplementationOnce(async () => snapOf(landed));
+            return run(tx);
+          });
+          const code = await saveBet(null, fields);
+          expect(code).toBe(written().code);
+          expect(tx.get.mock.calls.map(([ref]) => ref.id)).toEqual([code, code]);
+          expect(tx.set).toHaveBeenCalledTimes(1);
+        });
+
+        test('the retry of a failed save reuses its code and finds its doc: no second bet', async () => {
+          runTransaction.mockImplementationOnce(async (_db, run) => {
+            await run(tx);
+            throw unavailable();
+          });
+          getDocFromServer.mockRejectedValueOnce(unavailable());
+          const err = await saveBet(null, fields).catch((e) => e);
+          expect(err).toMatchObject({ code: 'unavailable', message: SAVE_FAILED });
+          const first = written();
+
+          tx.get.mockImplementationOnce(async () => snapOf(first));
+          const code = await saveBet(null, fields);
+          expect(code).toBe(first.code);
+          expect(tx.get.mock.calls.map(([ref]) => ref.id)).toEqual([first.code, first.code]);
+          expect(tx.set).toHaveBeenCalledTimes(1);
+        });
+
+        test('a retry with only the close time changed is a new bet: new code, new closesAt', async () => {
+          runTransaction.mockRejectedValueOnce(unavailable());
+          await expect(saveBet(null, fields)).rejects.toMatchObject({ code: 'unavailable' });
+          const tried = getDocFromServer.mock.calls[0][0].id;
+
+          const code = await saveBet(null, { ...fields, closesAt: 999 });
+          expect(code).not.toBe(tried);
+          expect(tx.set).toHaveBeenCalledTimes(1);
+          expect(tx.set.mock.calls[0][0]).toEqual({ collection: 'bets', id: code });
+          expect(written().closesAt).toBe(999);
+        });
+
+        test('a hung save never holds up a retry with only the close time changed', async () => {
+          jest.useFakeTimers();
+          runTransaction.mockImplementationOnce(never);
+          const first = saveBet(null, fields).catch((e) => e);
+          await timeOut();
+          await jest.advanceTimersByTimeAsync(CREATE_RECONCILE_MS);
+          expect(await first).toMatchObject({ code: 'timeout' });
+          const tried = getDocFromServer.mock.calls[0][0].id;
+
+          // No clock moves: it doesn't wait out the hung save.
+          const code = await saveBet(null, { ...fields, closesAt: 999 });
+          expect(code).not.toBe(tried);
+          expect(runTransaction).toHaveBeenCalledTimes(2);
+          expect(written().closesAt).toBe(999);
+        });
+
+        test('the retry of a save that never wrote writes the same code once', async () => {
+          runTransaction.mockRejectedValueOnce(unavailable());
+          await saveBet(null, fields).catch((e) => e);
+          const tried = getDocFromServer.mock.calls[0][0].id;
+
+          const code = await saveBet(null, fields);
+          expect(code).toBe(tried);
+          expect(tx.set).toHaveBeenCalledTimes(1);
+          expect(tx.set.mock.calls[0][0]).toEqual({ collection: 'bets', id: tried });
+        });
+
+        test('after a save succeeds, the same fields make a new bet', async () => {
+          const first = await saveBet(null, fields);
+          const second = await saveBet(null, fields);
+          expect(second).not.toBe(first);
+          expect(tx.set).toHaveBeenCalledTimes(2);
+        });
+
+        test('someone else\'s doc at the code is a collision: a new code is picked', async () => {
+          tx.get.mockImplementationOnce(async () => snapOf({ code: 'taken', createdByID: 'someone-else', createdAt: 1 }));
+          const code = await saveBet(null, fields);
+          const [firstRef, secondRef] = tx.get.mock.calls.map(([ref]) => ref);
+          expect(secondRef.id).not.toBe(firstRef.id);
+          expect(code).toBe(secondRef.id);
+          expect(tx.set).toHaveBeenCalledTimes(1);
+          expect(tx.set.mock.calls[0][0]).toEqual({ collection: 'bets', id: code });
+        });
+
+        test('our own uid but another createdAt is a collision too', async () => {
+          tx.get.mockImplementationOnce(async () => snapOf({ createdByID: 'creator', createdAt: -1 }));
+          const code = await saveBet(null, fields);
+          expect(code).toBe(tx.get.mock.calls[1][0].id);
+          expect(tx.get.mock.calls[1][0].id).not.toBe(tx.get.mock.calls[0][0].id);
+        });
       });
 
       test('Run it back offline fails at once with the save line, not retried without its link', async () => {
