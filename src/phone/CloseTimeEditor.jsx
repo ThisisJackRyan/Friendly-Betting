@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { saveBet } from './api';
-import { friendlyError, votingOpen } from './model';
+import { closesInputValue, friendlyError, votingOpen } from './model';
 import { CLOSE_TIME_COPY, toLocalInputValue, validateFutureCloses } from './closeTime';
 
 // Phones get the empty field to tap, not focus in it: iOS would pop the date
@@ -69,22 +69,24 @@ const CloseTimeEditor = ({ bet, code, disabled = false, onSaved, onClose }) => {
   let saveLabel = reopen ? CLOSE_TIME_COPY.reopen : CLOSE_TIME_COPY.save;
   if (busy) saveLabel = reopen ? CLOSE_TIME_COPY.reopenBusy : CLOSE_TIME_COPY.saving;
 
-  // datetime-local has no placeholder of its own: an overlay stands in while
-  // the field is empty and not being edited, and the empty field's own text
-  // (Chrome's mm/dd/yyyy) is hidden under it.
+  // datetime-local has no placeholder of its own: Create's No cutoff overlay
+  // (.closes-placeholder) stands in while the field is empty and not being
+  // edited, and data-empty hides the empty field's own mm/dd/yyyy under it.
   const showPlaceholder = !value && !focused;
 
   return (
     <div ref={group} className="close-time-editor" role="group" aria-label={CLOSE_TIME_COPY.label} tabIndex={-1}>
       <div className="field">
         <label className="field-label" htmlFor={inputId}>{CLOSE_TIME_COPY.label}</label>
-        <div className="close-time-input">
+        <span className="closes-control">
           <input
             ref={input}
             id={inputId}
             type="datetime-local"
-            className={showPlaceholder ? 'is-empty' : undefined}
+            className="closes-input"
             value={value}
+            min={closesInputValue(Date.now())}
+            data-empty={value ? undefined : 'true'}
             aria-invalid={error ? 'true' : undefined}
             aria-describedby={error ? errorId : undefined}
             disabled={busy}
@@ -96,11 +98,11 @@ const CloseTimeEditor = ({ bet, code, disabled = false, onSaved, onClose }) => {
             }}
           />
           {showPlaceholder && (
-            <span className="close-time-placeholder" aria-hidden="true">
+            <span className="closes-placeholder" aria-hidden="true">
               {CLOSE_TIME_COPY.placeholder}
             </span>
           )}
-        </div>
+        </span>
       </div>
       {error && (
         <p id={errorId} className="form-error" role="alert">

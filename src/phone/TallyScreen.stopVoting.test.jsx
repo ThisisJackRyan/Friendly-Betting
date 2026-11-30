@@ -351,10 +351,11 @@ describe('the close-time editor', () => {
     expect(screen.queryByText('No cutoff')).not.toBeInTheDocument();
     fireEvent.blur(editorInput());
     expect(screen.getByText('No cutoff')).toBeInTheDocument();
-    expect(editorInput()).toHaveClass('is-empty');
+    expect(editorInput()).toHaveClass('closes-input');
+    expect(editorInput()).toHaveAttribute('data-empty', 'true');
     fireEvent.change(editorInput(), { target: { value: toLocalInputValue(Date.now() + HOUR) } });
     expect(screen.queryByText('No cutoff')).not.toBeInTheDocument();
-    expect(editorInput()).not.toHaveClass('is-empty');
+    expect(editorInput()).not.toHaveAttribute('data-empty');
   });
 
   test('Pick the winner closes an open editor and the settle picker comes up as before', async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { parseCloses } from './model';
+import { closesInputValue, parseCloses } from './model';
 
 // The creator's close-time controls on an open bet (Stop voting and the
 // close-time editor on the tally). Kept apart from Create's close-time field.
@@ -28,16 +28,13 @@ export const CLOSE_TIME_COPY = {
   saveFailed: 'Couldn’t save the close time. Try again.',
 };
 
-const pad = (n) => String(n).padStart(2, '0');
-
 // Epoch ms as a datetime-local value in local time ("2026-11-30T17:00"), or
 // '' for no time.
 export function toLocalInputValue(ms) {
   if (ms == null || ms === '' || !Number.isFinite(Number(ms))) return '';
   const date = new Date(Number(ms));
   if (Number.isNaN(date.getTime())) return '';
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-    + `T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return closesInputValue(date.getTime());
 }
 
 // A datetime-local value checked for the editor: { closesAt } for a time
