@@ -1653,3 +1653,305 @@ describe('a friend’s cold first load', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Could not open this bet.');
   });
 });
+
+describe('a pick or rename that came in after the close time', () => {
+  const voter = { uid: 'anon-1', isAnonymous: true, providerData: [{ providerId: 'anonymous' }] };
+  const LATE = 'Picks closed before yours went in.';
+  const late = () => Object.assign(new Error(LATE), { code: 'picks-closed' });
+  const refused = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
+  // This phone's clock still has a minute to go; the server has passed it.
+  const closingBet = { ...openBet, closesAt: Date.now() + 60 * 1000 };
+
+  // The late line, where it must be: right under the closed heading, before
+  // the bars, announced as a status in plain ink (not the error style).
+  // The note sits in an always-mounted live region (the wrapper), which is
+  // the one announcing it; the note itself has no role.
+  const expectLateUnderHeading = () => {
+    const note = screen.getByText(LATE);
+    expect(note).toHaveClass('late-pick-note');
+    expect(note).not.toHaveClass('form-error');
+    expect(note).not.toHaveAttribute('role');
+    expect(note).not.toHaveAttribute('aria-live');
+    const region = note.parentElement;
+    expect(region).toHaveClass('late-pick-status');
+    expect(region).toHaveAttribute('role', 'status');
+    expect(region).toHaveAttribute('aria-live', 'polite');
+    const heading = screen.getByText('Picks are closed. The final call is coming.');
+    expect(heading.nextElementSibling).toBe(region);
+    expect(region.nextElementSibling).toHaveClass('bars');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    return note;
+  };
+
+  beforeEach(() => {
+    useIdentity.mockReturnValue(voter);
+    renameVote.mockReset();
+    // jsdom has no scrollIntoView.
+    Element.prototype.scrollIntoView = jest.fn();
+  });
+
+  afterEach(() => {
+    castVote.mockImplementation(async () => {});
+    renameVote.mockImplementation(async () => {});
+    delete Element.prototype.scrollIntoView;
+  });
+
+  test('a late pick shows the line and the closed state, with no retry', async () => {
+    subscribeBet.mockImplementation((_code, onChange) => { onChange(closingBet); return () => {}; });
+    castVote.mockImplementation(async () => { throw late(); });
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+
+    await screen.findByText(LATE);
+    const note = expectLateUnderHeading();
+    // Scrolled into view, smoothly when motion is allowed (jsdom: no matchMedia).
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(Element.prototype.scrollIntoView.mock.contexts[0]).toBe(note);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+    expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'No' })).not.toBeInTheDocument();
+    // The pill says Closed, though this phone's clock still has a minute.
+    expect(document.querySelector('.bet-card-top .status')).toHaveTextContent('Closed');
+    expect(document.querySelector('.bet-card-top .status')).toHaveClass('closed');
+    expect(screen.queryByRole('heading', { name: 'What’s your call?' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/try again|another go/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/saving was blocked/i)).not.toBeInTheDocument();
+    expect(castVote).toHaveBeenCalledTimes(1);
+  });
+
+  test('the live region is there, empty and out of the layout, whenever picks are closed', async () => {
+    subscribeBet.mockImplementation((_code, onChange) => { onChange({ ...openBet, closesAt: 1 }); return () => {}; });
+    renderAt('/b/abc123', <VoteScreen />);
+    const heading = await screen.findByText('Picks are closed. The final call is coming.');
+    const region = heading.nextElementSibling;
+    expect(region).toHaveClass('late-pick-status');
+    expect(region).toHaveAttribute('role', 'status');
+    expect(region).toHaveAttribute('aria-live', 'polite');
+    expect(region).toBeEmptyDOMElement();
+    expect(region.nextElementSibling).toHaveClass('bars');
+    // Empty, it takes no space (phone.css).
+    const css = fs.readFileSync(path.join(__dirname, 'phone.css'), 'utf8');
+    expect(css).toMatch(/\.phone \.late-pick-status:empty \{[^}]*position: absolute;[^}]*height: 1px;[^}]*\}/);
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  test('on a late refusal the region mounts empty first, then the note goes in', async () => {
+    subscribeBet.mockImplementation((_code, onChange) => { onChange(closingBet); return () => {}; });
+    castVote.mockImplementation(async () => { throw late(); });
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+    const heading = await screen.findByText('Picks are closed. The final call is coming.');
+    const region = heading.nextElementSibling;
+    expect(region).toHaveClass('late-pick-status');
+    expect(region).toBeEmptyDOMElement();
+    const note = await screen.findByText(LATE);
+    // The same region, now holding the note.
+    expect(heading.nextElementSibling).toBe(region);
+    expect(note.parentElement).toBe(region);
+    expect(Element.prototype.scrollIntoView.mock.contexts[0]).toBe(note);
+  });
+
+  test('with reduced motion the late line scrolls into view without animation', async () => {
+    const previous = window.matchMedia;
+    window.matchMedia = jest.fn((query) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+    }));
+    try {
+      subscribeBet.mockImplementation((_code, onChange) => { onChange(closingBet); return () => {}; });
+      castVote.mockImplementation(async () => { throw late(); });
+      renderAt('/b/abc123', <VoteScreen />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+      await screen.findByText(LATE);
+      expectLateUnderHeading();
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ behavior: 'auto', block: 'center' });
+    } finally {
+      window.matchMedia = previous;
+    }
+  });
+
+  test('without scrollIntoView (older engines) the late line still shows', async () => {
+    delete Element.prototype.scrollIntoView;
+    subscribeBet.mockImplementation((_code, onChange) => { onChange(closingBet); return () => {}; });
+    castVote.mockImplementation(async () => { throw late(); });
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+    await screen.findByText(LATE);
+    expectLateUnderHeading();
+  });
+
+  test.each([
+    ['no close time', openBet],
+    ['a close time far ahead', { ...openBet, closesAt: Date.now() + 60 * 60 * 1000 }],
+  ])('any other refused pick (%s) keeps the blocked line and the choices', async (_label, bet) => {
+    subscribeBet.mockImplementation((_code, onChange) => { onChange(bet); return () => {}; });
+    castVote.mockImplementation(async () => { throw refused(); });
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+
+    const blocked = await screen.findByRole('alert');
+    expect(blocked).toHaveTextContent('Saving was blocked. Try again in a moment.');
+    // Its old place and style: the error line after the choices.
+    expect(blocked).toHaveClass('form-error');
+    expect(blocked.closest('.voted-in')).toBeNull();
+    expect(document.querySelector('.choices').compareDocumentPosition(blocked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector('.late-pick-note')).toBeNull();
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+    expect(screen.queryByText(LATE)).not.toBeInTheDocument();
+    expect(screen.queryByText('Picks are closed. The final call is coming.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeEnabled();
+  });
+
+  test('a late rename shows the line, closes the name form, and keeps the pick', async () => {
+    const picked = { ...closingBet, votes: [{ voterId: 'anon-1', name: 'Sam', optionId: 'a' }] };
+    subscribeBet.mockImplementation((_code, onChange) => { onChange(picked); return () => {}; });
+    renameVote.mockImplementation(async () => { throw late(); });
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: NAME_EDIT_COPY.editLabel('Sam') }));
+    const input = screen.getByRole('textbox', { name: NAME_EDIT_COPY.label });
+    await userEvent.clear(input);
+    await userEvent.type(input, 'John');
+    await userEvent.click(screen.getByRole('button', { name: NAME_EDIT_COPY.save }));
+
+    // No closed heading for a voter who already picked, so the line keeps
+    // the error spot and style.
+    const line = await screen.findByRole('alert');
+    expect(line).toHaveTextContent(LATE);
+    expect(line).toHaveClass('form-error');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(document.querySelector('.late-pick-note')).toBeNull();
+    expect(screen.queryByText('Picks are closed. The final call is coming.')).not.toBeInTheDocument();
+    expect(screen.queryByText(NAME_EDIT_COPY.saveError)).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: NAME_EDIT_COPY.label })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit your name/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/you’re on/i)).toHaveTextContent('Yes');
+    expect(screen.queryByText(/try again|another go/i)).not.toBeInTheDocument();
+  });
+
+  test('Stop voting while the page is open: a pick that loses the race shows the line and the closed state', async () => {
+    let publish = () => {};
+    subscribeBet.mockImplementation((_code, onChange) => {
+      publish = (bet) => act(() => onChange(bet));
+      onChange(openBet);
+      return () => {};
+    });
+    // The creator's clock is 30s ahead of this phone's: their "now" is still
+    // ahead here, so the page stays open until the server refuses the pick.
+    castVote.mockImplementation(async () => { throw late(); });
+    renderAt('/b/abc123', <VoteScreen />);
+    await screen.findByRole('button', { name: 'Yes' });
+    publish({ ...openBet, closesAt: Date.now() + 30 * 1000 });
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+
+    await screen.findByText(LATE);
+    expectLateUnderHeading();
+    expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/try again|another go/i)).not.toBeInTheDocument();
+  });
+
+  test('Stop voting flips an open page to closed at the cutoff with no new snapshot', () => {
+    jest.useFakeTimers();
+    try {
+      subscribeBet.mockImplementation((_code, onChange) => {
+        onChange({ ...openBet, closesAt: Date.now() + 2000 });
+        return () => {};
+      });
+      renderAt('/b/abc123', <VoteScreen />);
+      act(() => { jest.advanceTimersByTime(500); });
+      expect(screen.getByRole('button', { name: 'Yes' })).toBeInTheDocument();
+      expect(screen.queryByText('Picks are closed. The final call is coming.')).not.toBeInTheDocument();
+      act(() => { jest.advanceTimersByTime(1600); });
+      expect(screen.getByText('Picks are closed. The final call is coming.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+      expect(screen.queryByText(LATE)).not.toBeInTheDocument();
+      expect(castVote).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  describe('after a late refusal, a later snapshot', () => {
+    let publish;
+    const CLOSED = 'Picks are closed. The final call is coming.';
+    // The page goes late-closed against a close time a minute out by this
+    // phone's clock.
+    const goLate = async () => {
+      subscribeBet.mockImplementation((_code, onChange) => {
+        publish = (bet) => act(() => onChange(bet));
+        onChange(closingBet);
+        return () => {};
+      });
+      castVote.mockImplementation(async () => { throw late(); });
+      renderAt('/b/abc123', <VoteScreen />);
+      await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+      await screen.findByText(LATE);
+      expect(screen.getByText(CLOSED)).toBeInTheDocument();
+    };
+    const expectOpenAgain = () => {
+      expect(screen.queryByText(CLOSED)).not.toBeInTheDocument();
+      expect(screen.queryByText(LATE)).not.toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'What’s your call?' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Yes' })).toBeEnabled();
+      expect(document.querySelector('.bet-card-top .status')).toHaveTextContent('Open');
+    };
+    const expectStillClosed = () => {
+      expect(screen.getByText(CLOSED)).toBeInTheDocument();
+      expect(screen.getByText(LATE)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+      expect(document.querySelector('.bet-card-top .status')).toHaveTextContent('Closed');
+    };
+
+    test('reopened (close time moved an hour out) clears the closed state and the line', async () => {
+      await goLate();
+      publish({ ...closingBet, closesAt: Date.now() + 60 * 60 * 1000 });
+      expectOpenAgain();
+    });
+
+    test('close time removed clears it too', async () => {
+      await goLate();
+      publish({ ...closingBet, closesAt: null });
+      expectOpenAgain();
+    });
+
+    test('a Stop voting snapshot (close time about now) landing after the refusal keeps it closed', async () => {
+      await goLate();
+      publish({ ...closingBet, closesAt: Date.now() + 5 * 1000 });
+      expectStillClosed();
+      // Remembered: the creator removing the close time after that reopens.
+      publish({ ...closingBet, closesAt: null });
+      expectOpenAgain();
+    });
+
+    test('an unrelated snapshot (a new pick) keeps it closed', async () => {
+      await goLate();
+      publish({ ...closingBet, votes: [{ voterId: 'anon-7', name: 'Lee', optionId: 'b' }] });
+      expectStillClosed();
+    });
+
+    test('a settled snapshot shows the result, not the choices', async () => {
+      await goLate();
+      publish({ ...closingBet, closesAt: null, status: 'closed', winnerId: 'a' });
+      expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+      expect(screen.queryByText(LATE)).not.toBeInTheDocument();
+    });
+  });
+
+  test('any other refused rename keeps the name form and its own error', async () => {
+    const picked = { ...openBet, votes: [{ voterId: 'anon-1', name: 'Sam', optionId: 'a' }] };
+    subscribeBet.mockImplementation((_code, onChange) => { onChange(picked); return () => {}; });
+    renameVote.mockImplementation(async () => { throw refused(); });
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: NAME_EDIT_COPY.editLabel('Sam') }));
+    const input = screen.getByRole('textbox', { name: NAME_EDIT_COPY.label });
+    await userEvent.clear(input);
+    await userEvent.type(input, 'John');
+    await userEvent.click(screen.getByRole('button', { name: NAME_EDIT_COPY.save }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(NAME_EDIT_COPY.saveError);
+    expect(screen.queryByText(LATE)).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: NAME_EDIT_COPY.label })).toBeInTheDocument();
+  });
+});

@@ -194,6 +194,24 @@ test('money line, over-under, and prop keep their detail fields', () => {
   expect(screen.queryByRole('button', { name: /remove option/i })).not.toBeInTheDocument();
 });
 
+test('a prop shows Add option until it has ten options', async () => {
+  renderForm('/new/prop');
+  const addOption = () => screen.queryByRole('button', { name: /add option/i });
+  for (let count = 2; count < 10; count += 1) {
+    expect(screen.getAllByLabelText(/^option \d+$/i)).toHaveLength(count);
+    expect(addOption()).toBeInTheDocument();
+    await userEvent.click(addOption());
+  }
+  expect(screen.getAllByLabelText(/^option \d+$/i)).toHaveLength(10);
+  expect(screen.getByLabelText(/^option 10$/i)).toBeInTheDocument();
+  expect(addOption()).not.toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /remove option/i })).toHaveLength(10);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Remove option 10' }));
+  expect(screen.getAllByLabelText(/^option \d+$/i)).toHaveLength(9);
+  expect(addOption()).toBeInTheDocument();
+});
+
 test('an early Next shows the draft error and blocks an incomplete prop or line', async () => {
   const { unmount } = renderForm('/new/money-line');
   await userEvent.click(screen.getByRole('button', { name: 'Next' }));
@@ -218,7 +236,8 @@ test('an early Next shows the draft error and blocks an incomplete prop or line'
   expect(screen.getByRole('button', { name: 'Next' })).not.toHaveAttribute('aria-disabled', 'true');
   await userEvent.click(screen.getByRole('button', { name: /add option/i }));
   expect(screen.getByRole('textbox', { name: /^option 4$/i })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /add option/i })).not.toBeInTheDocument();
+  // Four is no longer the cap (PROP_MAX_OPTIONS is 10).
+  expect(screen.getByRole('button', { name: /add option/i })).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: /remove option 4/i }));
   expect(screen.queryByRole('textbox', { name: /^option 4$/i })).not.toBeInTheDocument();
 });

@@ -89,6 +89,16 @@ const saved = (uid, optionId = 'a', name = 'Lee') => ({
   voterId: uid, name, optionId, at: Timestamp.fromMillis(1000),
 });
 
+// The most options the app makes (PROP_MAX_OPTIONS in src/phone/model.js).
+const TEN_IDS = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9'];
+const propBet = (code, ids) => ({
+  ...openBet, code, type: 'prop', typeLabel: 'Prop', options: ids.map((id) => ({ id, label: id })), votes: [],
+});
+// Close times around now. The emulator's request.time is the real clock.
+const HOUR = 60 * 60 * 1000;
+const past = () => Date.now() - HOUR;
+const future = () => Date.now() + HOUR;
+
 beforeAll(async () => {
   setLogLevel('error');
   testEnv = await initializeTestEnvironment({
@@ -124,6 +134,8 @@ beforeEach(async () => {
       options: ['p0', 'p1', 'p2', 'p3'].map((id) => ({ id, label: id })),
       votes: [],
     },
+    'bets/nine': propBet('nine', TEN_IDS.slice(0, 9)),
+    'bets/ten': propBet('ten', TEN_IDS),
   });
 });
 
@@ -157,6 +169,29 @@ describe('vote docs: the owner', () => {
       await assertSucceeds(anon('anon-3').doc('bets/four/votes/anon-3').set(pick('anon-3', id)));
     }
     await assertFails(anon('anon-3').doc('bets/four/votes/anon-3').set(pick('anon-3', 'p4')));
+  });
+
+  test('may vote on every side of a nine-option bet, and nothing past p8', async () => {
+    for (const id of TEN_IDS.slice(0, 9)) {
+      await assertSucceeds(anon('anon-4').doc('bets/nine/votes/anon-4').set(pick('anon-4', id)));
+    }
+    await assertFails(anon('anon-3').doc('bets/nine/votes/anon-3').set(pick('anon-3', 'p9')));
+  });
+
+  test('may vote on every side of the ten-option bets the app makes, up to p9 (index 9)', async () => {
+    await assertSucceeds(anon('anon-3').doc('bets/ten/votes/anon-3').set(pick('anon-3', 'p9')));
+    expect(await read('bets/ten/votes/anon-3')).toMatchObject({ optionId: 'p9' });
+    for (const id of TEN_IDS) {
+      await assertSucceeds(anon('anon-4').doc('bets/ten/votes/anon-4').set(pick('anon-4', id)));
+    }
+    await assertFails(anon('anon-3').doc('bets/ten/votes/anon-3').set(pick('anon-3', 'p10')));
+  });
+
+  test('an 11th option (index 10) is never a side, even if a bet lists it', async () => {
+    const ids = [...TEN_IDS, 'p10'];
+    await seed({ 'bets/eleven': propBet('eleven', ids) });
+    await assertSucceeds(anon('anon-3').doc('bets/eleven/votes/anon-3').set(pick('anon-3', 'p9')));
+    await assertFails(anon('anon-3').doc('bets/eleven/votes/anon-3').set(pick('anon-3', 'p10')));
   });
 
   test('cannot delete their own pick', async () => {
@@ -322,6 +357,12 @@ describe('legacy votes array (phase 1)', () => {
     await assertFails(db.doc('bets/abc123').update({ votes: [...openBet.votes, lee, { ...lee, at: 4 }] }));
   });
 
+  test('an older build appends a pick on option p9 of a ten-option bet, not p10', async () => {
+    const db = anon('anon-2');
+    await assertFails(db.doc('bets/ten').update({ votes: [{ ...lee, optionId: 'p10' }] }));
+    await assertSucceeds(db.doc('bets/ten').update({ votes: [{ ...lee, optionId: 'p9' }] }));
+  });
+
   test('no appends on closed or called-off bets', async () => {
     for (const code of ['settled', 'off', 'offstatus', 'closed']) {
       await assertFails(anon('anon-2').doc(`bets/${code}`).update({ votes: [...openBet.votes, lee] }));
@@ -397,5 +438,116 @@ describe('settling still works with vote docs', () => {
   test('the creator settles, and votes close with it', async () => {
     await assertSucceeds(creator().doc('bets/abc123').update({ ...settleFields, settledAt: FieldValue.serverTimestamp() }));
     await assertFails(anon('anon-2').doc('bets/abc123/votes/anon-2').update({ name: 'Late' }));
+  });
+
+  test('the creator settles a ten-option bet on p9', async () => {
+    await seed({ 'bets/ten/votes/anon-2': saved('anon-2', 'p9') });
+    await assertSucceeds(creator().doc('bets/ten').update({
+      ...settleFields,
+      winnerId: 'p9',
+      settledAt: FieldValue.serverTimestamp(),
+      settlement: { ...settleFields.settlement, optionId: 'p9' },
+    }));
+    await assertFails(anon('anon-2').doc('bets/ten/votes/anon-2').update({ name: 'Late' }));
+  });
+});
+
+describe('close time (closesAt)', () => {
+  const lee = { voterId: 'anon-2', name: 'Lee', optionId: 'b', at: 3 };
+  const castOn = (code, uid = 'anon-3', side = 'a') => anon(uid).doc(`bets/${code}/votes/${uid}`).set(pick(uid, side));
+  const appendOn = (code) => anon('anon-2').doc(`bets/${code}`).update({ votes: [...openBet.votes, lee] });
+
+  beforeEach(async () => {
+    await seed({
+      'bets/soon': { ...openBet, code: 'soon', closesAt: future() },
+      'bets/soon/votes/anon-2': saved('anon-2', 'b'),
+      'bets/late': { ...openBet, code: 'late', closesAt: past() },
+      'bets/late/votes/anon-2': saved('anon-2', 'b'),
+    });
+  });
+
+  test('vote doc create: allowed before the close time, denied after', async () => {
+    await assertSucceeds(castOn('soon'));
+    await assertFails(castOn('late'));
+  });
+
+  test('vote doc update: side change and rename allowed before, denied after', async () => {
+    await assertSucceeds(anon('anon-2').doc('bets/soon/votes/anon-2').set(pick('anon-2', 'a')));
+    await assertSucceeds(anon('anon-2').doc('bets/soon/votes/anon-2').update({ name: 'Leo' }));
+    await assertFails(anon('anon-2').doc('bets/late/votes/anon-2').set(pick('anon-2', 'a')));
+    await assertFails(anon('anon-2').doc('bets/late/votes/anon-2').update({ name: 'Leo' }));
+    expect(await read('bets/late/votes/anon-2')).toMatchObject({ optionId: 'b', name: 'Lee' });
+  });
+
+  test('legacy append: allowed before the close time, denied after', async () => {
+    await assertSucceeds(appendOn('soon'));
+    await assertFails(appendOn('late'));
+  });
+
+  test('once the creator stops voting (closesAt set to now), picks are refused', async () => {
+    await assertSucceeds(castOn('soon', 'anon-4'));
+    await assertSucceeds(creator().doc('bets/soon').update({ closesAt: Date.now() }));
+    await assertFails(castOn('soon', 'anon-5'));
+    await assertFails(anon('anon-4').doc('bets/soon/votes/anon-4').set(pick('anon-4', 'b')));
+    await assertFails(appendOn('soon'));
+  });
+
+  test('a bet with no close time (null, missing or 0) takes picks as before', async () => {
+    const { closesAt, ...noKey } = openBet;
+    await seed({
+      'bets/nokey': { ...noKey, code: 'nokey' },
+      'bets/zero': { ...openBet, code: 'zero', closesAt: 0 },
+    });
+    for (const code of ['abc123', 'nokey', 'zero']) {
+      await assertSucceeds(castOn(code));
+      await assertSucceeds(appendOn(code));
+    }
+  });
+
+  test('a Timestamp close time is enforced the same way', async () => {
+    await seed({
+      'bets/tsSoon': { ...openBet, code: 'tsSoon', closesAt: Timestamp.fromMillis(future()) },
+      'bets/tsLate': { ...openBet, code: 'tsLate', closesAt: Timestamp.fromMillis(past()) },
+    });
+    await assertSucceeds(castOn('tsSoon'));
+    await assertFails(castOn('tsLate'));
+    await assertFails(appendOn('tsLate'));
+  });
+
+  test('the creator still edits the close time after it: reopen, remove, stop voting', async () => {
+    await assertSucceeds(creator().doc('bets/late').update({ closesAt: future() }));
+    await assertSucceeds(castOn('late'));
+    await assertSucceeds(creator().doc('bets/late').update({ closesAt: Date.now() }));
+    await assertFails(castOn('late', 'anon-4'));
+    await assertSucceeds(creator().doc('bets/late').update({ closesAt: null }));
+    await assertSucceeds(castOn('late', 'anon-4'));
+    await assertSucceeds(creator().doc('bets/late').update({ closesAt: past(), stake: 'pizza' }));
+    await assertFails(otherPhone().doc('bets/late').update({ closesAt: future() }));
+    await assertFails(anon('anon-2').doc('bets/late').update({ closesAt: future() }));
+  });
+
+  test('the creator settles after the close time, and can undo within the window', async () => {
+    await assertSucceeds(creator().doc('bets/late').update({ ...settleFields, settledAt: FieldValue.serverTimestamp() }));
+    await assertSucceeds(creator().doc('bets/late').update({
+      status: 'open', winnerId: null, settledAt: FieldValue.delete(), settlement: FieldValue.delete(),
+    }));
+    expect(await read('bets/late')).toMatchObject({ status: 'open', winnerId: null });
+  });
+
+  test('the creator calls off after the close time', async () => {
+    await assertSucceeds(creator().doc('bets/late').update({
+      status: 'closed', calledOff: true, settledAt: FieldValue.serverTimestamp(),
+    }));
+  });
+
+  test('the creator runs it back from a bet past its close time, and deletes it', async () => {
+    await assertSucceeds(creator().doc('bets/late2').set({
+      ...openBet, code: 'late2', votes: [], closesAt: future(), rematchOf: { code: 'late' },
+    }));
+    const db = creator();
+    const batch = db.batch();
+    batch.delete(db.doc('bets/late/votes/anon-2'));
+    batch.delete(db.doc('bets/late'));
+    await assertSucceeds(batch.commit());
   });
 });

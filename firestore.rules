@@ -116,7 +116,8 @@ service cloud.firestore {
     // does: a current bet lists its options; a CRA-era bet with a type and a
     // detail doc id has fixed sides (Money Line, Over Under) or one per prop
     // option in its PropBets doc. Rules have no loops, so a listed bet's
-    // options are checked one index at a time; the app makes at most 4.
+    // options are checked one index at a time; the app makes at most 10
+    // (PROP_MAX_OPTIONS in src/phone/model.js).
     function optionAt(options, i, id) {
       return options.size() > i && options[i].get('id', null) == id;
     }
@@ -125,7 +126,8 @@ service cloud.firestore {
       return options is list && (optionAt(options, 0, id) || optionAt(options, 1, id)
         || optionAt(options, 2, id) || optionAt(options, 3, id)
         || optionAt(options, 4, id) || optionAt(options, 5, id)
-        || optionAt(options, 6, id) || optionAt(options, 7, id));
+        || optionAt(options, 6, id) || optionAt(options, 7, id)
+        || optionAt(options, 8, id) || optionAt(options, 9, id));
     }
 
     function propOption(betID, id) {
@@ -147,6 +149,32 @@ service cloud.firestore {
               && bet.get('type', '') is string && bet.get('type', '') != '')
             ? legacyOption(bet, id)
             : listedOption(bet.get('options', null), id));
+    }
+
+    // Picks stop at the bet's close time, like isClosed in
+    // src/phone/betStatus.js. closesAt is epoch ms (parseCloses in
+    // src/phone/model.js); a Timestamp is compared as one. No close time (null,
+    // missing, 0 or any other type) means no cutoff, as in the app. Settle,
+    // call off, undo, delete and the creator's edits don't check it.
+    function beforeClose(bet) {
+      let closesAt = bet.get('closesAt', null);
+      return (closesAt is number && closesAt > 0)
+        ? request.time.toMillis() < closesAt
+        : (closesAt is timestamp ? request.time < closesAt : true);
+    }
+
+    // The shapes a creator may write (createBet, saveBet; newBetDoc's
+    // betFieldsError in src/phone/newBet.js checks the same): options a list
+    // of at most 10 (PROP_MAX_OPTIONS; Money Line and Over-Under have 2), and
+    // closesAt missing, null or epoch ms above 0. Missing options are allowed,
+    // as before.
+    function validOptions(data) {
+      return !('options' in data) || (data.options is list && data.options.size() <= 10);
+    }
+
+    function validClosesAt(data) {
+      return data.get('closesAt', null) == null
+        || (data.closesAt is number && data.closesAt > 0);
     }
 
     // A name on a pick: a string of at most nameMax() characters.
@@ -214,24 +242,32 @@ service cloud.firestore {
         && request.resource.data.get('status', 'open') == 'open'
         && request.resource.data.get('winnerId', null) == null
         && !request.resource.data.keys().hasAny(['settledAt', 'settlement', 'calledOff'])
-        && request.resource.data.get('votes', []) == [];
+        && request.resource.data.get('votes', []) == []
+        && validOptions(request.resource.data)
+        && validClosesAt(request.resource.data);
 
       // castVote from older builds (phase 1, docs/VOTE-SECURITY.md): any
       // signed-in user (voters use anonymous auth) may append their own pick
       // to the legacy votes list on an open bet, and change nothing else.
       // Replacing or renaming an entry already there is refused; current
       // builds write bets/{code}/votes/{uid} instead. isOpen refuses a
-      // called-off bet by either marker (calledOff true, status 'called-off').
+      // called-off bet by either marker (calledOff true, status 'called-off'),
+      // and beforeClose a bet past its closesAt.
       allow update: if request.auth != null
         && isOpen(resource.data)
+        && beforeClose(resource.data)
         && changedKeys().hasOnly(['votes'])
         && appendsOwnVote(resource.data);
 
       // saveBet: the creator edits their own open bet. Result fields
-      // (including calledOff), votes and the creator stay untouched.
+      // (including calledOff), votes and the creator stay untouched. options
+      // and closesAt are checked only when this write changes them, so an
+      // older bet with another shape still takes unrelated edits.
       allow update: if isBetCreator(resource.data)
         && isOpen(resource.data)
-        && !changedKeys().hasAny(resultFields().concat(lockedFields()).concat(['votes']));
+        && !changedKeys().hasAny(resultFields().concat(lockedFields()).concat(['votes']))
+        && (!changedKeys().hasAny(['options']) || validOptions(request.resource.data))
+        && (!changedKeys().hasAny(['closesAt']) || validClosesAt(request.resource.data));
 
       // settleBet: only the creator closes & settles a bet that is neither
       // settled nor called off. The write closes the bet (status 'closed')
@@ -283,7 +319,8 @@ service cloud.firestore {
 
       // One voter's pick (docs/VOTE-SECURITY.md). The doc id is the voter's
       // auth uid, and only that user writes it, only while the bet is open
-      // (isOpen: not closed, not called off). A voter may change sides
+      // (isOpen: not closed, not called off) and before its close time
+      // (beforeClose). A voter may change sides
       // (castVote, which stamps a new server time) or only their name
       // (renameVote, same side and time). Voters never delete a pick.
       match /votes/{uid} {
@@ -298,12 +335,14 @@ service cloud.firestore {
         allow create: if request.auth != null
           && request.auth.uid == uid
           && isOpen(bet())
+          && beforeClose(bet())
           && validVoteDoc(bet(), uid)
           && request.resource.data.at == request.time;
 
         allow update: if request.auth != null
           && request.auth.uid == uid
           && isOpen(bet())
+          && beforeClose(bet())
           && validVoteDoc(bet(), uid)
           && (request.resource.data.at == request.time
             || (request.resource.data.at == resource.data.at

@@ -2345,6 +2345,8 @@ html[data-arrive='home'] .landing-body.screen-fade {
   font-weight: 700;
   min-height: 64px;
   padding: 14px 18px;
+  /* Keeps a wrapped label off the radio circle (the ::after). */
+  gap: 14px;
   background: #fbfcf7;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -2375,6 +2377,24 @@ html[data-arrive='home'] .landing-body.screen-fade {
 }
 .youre-on svg {
   color: var(--accent);
+}
+/* The live region for that line: always mounted with the closed heading,
+   out of the layout while empty. */
+.phone .late-pick-status:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* Why a pick didn't count, right under the closed heading: plain ink, not
+   an error. */
+.phone .late-pick-note {
+  margin: -12px 0 24px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
 }
 .bar-row {
   padding: 17px 18px;
