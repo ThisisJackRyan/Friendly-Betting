@@ -12,6 +12,8 @@ export const CLOSE_TIME_COPY = {
   stopFailed: 'Couldn’t stop voting. Try again.',
   set: 'Set close time',
   change: 'Change close time',
+  // The visible text of Change next to Picks close; change is its name.
+  changeShort: 'Change',
   label: 'Closes',
   save: 'Save close time',
   saving: 'Saving…',

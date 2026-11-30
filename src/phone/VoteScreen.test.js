@@ -140,7 +140,7 @@ test('the creator can close and settle from the tally', async () => {
   const share = screen.getByRole('button', { name: 'Text the crew' });
   const close = screen.getByRole('button', { name: 'Pick the winner' });
   expect(share).toHaveClass('cta', 'press');
-  expect(close).toHaveClass('cta', 'press');
+  expect(close).toHaveClass('secondary', 'press');
   expect(share.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await userEvent.click(close);
   await userEvent.click(screen.getByRole('button', { name: 'No' }));

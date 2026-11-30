@@ -4046,9 +4046,9 @@ html[data-arrive='home'] .landing-body.screen-fade {
   }
 }
 
-/* The creator's tally actions: Pick the winner, Stop voting while picks are
-   open, then one row of quiet links (close time, Call off) and the
-   close-time editor (CloseTimeEditor) under it. */
+/* The creator's tally actions: Pick the winner (outlined under Text the
+   crew while picks are open, the green one once they stop), then one row of
+   quiet links: Stop voting or Reopen voting, and Call off. */
 .tally-creator-actions {
   display: flex;
   flex-direction: column;
@@ -4070,7 +4070,6 @@ html[data-arrive='home'] .landing-body.screen-fade {
 .tally-creator-actions > .secondary:focus-visible {
   box-shadow: inset 0 0 0 1.5px var(--accent), var(--focus);
 }
-.secondary.tally-stop-voting:disabled { opacity: 0.55; }
 .tally-link-row {
   display: flex;
   align-items: center;
@@ -4086,12 +4085,44 @@ html[data-arrive='home'] .landing-body.screen-fade {
   font-weight: 600;
 }
 .tally-link-row .tally-call-off { margin-left: auto; }
+.tally-link-row .text-link:disabled { opacity: 0.5; }
+/* Set close time, or Change after Picks close, inline in the meta line under
+   the question. A 44px tap area without growing the line. */
+.closes .text-link.close-time-toggle {
+  position: relative;
+  display: inline;
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: inherit;
+  font-weight: 700;
+  line-height: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.closes .text-link.close-time-toggle::after {
+  content: '';
+  position: absolute;
+  left: -8px;
+  right: -8px;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
 .text-link.close-time-toggle:disabled { opacity: 0.5; }
+/* The close-time editor (CloseTimeEditor), right under the meta line. */
 .close-time-editor {
-  padding: 22px;
+  /* Less at the bottom: Cancel's own 56px tap area is the bottom space. */
+  padding: 22px 22px 8px;
+  margin-bottom: 14px;
   background: #f5f7ef;
   border-radius: 16px;
 }
+.close-time-editor:focus { outline: none; }
+.close-time-editor:focus-visible { box-shadow: var(--focus); }
+.close-time-editor .text-link.close-time-cancel { color: var(--muted); }
 .close-time-editor .field { margin-bottom: 12px; }
 .close-time-editor .form-error { margin: 0 0 12px; }
 /* datetime-local has no placeholder: an overlay shows No cutoff while the

@@ -149,6 +149,12 @@ const TallyScreen = () => {
   const [stopVoting, setStopVoting] = useState({ open: false, busy: false, error: '' });
   const stopTrigger = useRef(null);
   const pickWinnerButton = useRef(null);
+  // The close-time editor opens under the meta line, from Set close time or
+  // Change there, or from Reopen voting in the link row once picks stopped.
+  const [closeEditor, setCloseEditor] = useState(false);
+  const closeTimeTrigger = useRef(null);
+  const reopenTrigger = useRef(null);
+  const refocusCloseTime = useRef(false);
   const resultRef = useRef(null);
   const inviteButton = useRef(null);
   // Where focus goes once an ad's thank-you has closed: back to Text the
@@ -327,6 +333,18 @@ const TallyScreen = () => {
     setBet((current) => (current ? { ...current, closesAt } : current));
   };
 
+  // After a save or Cancel, focus goes back to whichever link now stands for
+  // the close time (see the effect below).
+  const closeCloseEditor = () => {
+    refocusCloseTime.current = true;
+    setCloseEditor(false);
+  };
+
+  const startSettling = () => {
+    setCloseEditor(false);
+    setSettling(true);
+  };
+
   const inviteText = () => formatInvite({
     title: questionOf(bet),
     stake: bet.stake,
@@ -372,6 +390,12 @@ const TallyScreen = () => {
   // on any bet that isn't finished (a future time reopens stopped picks).
   const canStopVoting = canCallOff && votingOpen(bet);
   useCloseTick(bet?.closesAt);
+  const editingCloseTime = closeEditor && canCallOff && !settling;
+  useEffect(() => {
+    if (!refocusCloseTime.current || editingCloseTime) return;
+    refocusCloseTime.current = false;
+    (closeTimeTrigger.current || reopenTrigger.current)?.focus();
+  });
   const result = settlementOf(bet);
   const settled = buildReveal({ bet, viewerId: user?.uid });
   const reveal = minElapsed && bet !== undefined;
@@ -455,9 +479,44 @@ const TallyScreen = () => {
             </div>
             <h2 className="question-xl">{questionOf(bet)}</h2>
             <div className="vote-meta">
-              {bet.closesAt && votingOpen(bet) ? <p className="closes">Picks close {formatCloses(bet.closesAt)}</p> : null}
+              {bet.closesAt && votingOpen(bet) ? (
+                <p className="closes">
+                  Picks close {formatCloses(bet.closesAt)}
+                  {canStopVoting && !settling && !editingCloseTime && (
+                    <>
+                      {' '}
+                      <button
+                        ref={closeTimeTrigger}
+                        type="button"
+                        className="text-link close-time-toggle"
+                        aria-label={CLOSE_TIME_COPY.change}
+                        disabled={locked}
+                        onClick={() => setCloseEditor(true)}
+                      >
+                        {CLOSE_TIME_COPY.changeShort}
+                      </button>
+                    </>
+                  )}
+                </p>
+              ) : null}
+              {!bet.closesAt && canStopVoting && !settling && !editingCloseTime && (
+                <p className="closes">
+                  <button
+                    ref={closeTimeTrigger}
+                    type="button"
+                    className="text-link close-time-toggle"
+                    disabled={locked}
+                    onClick={() => setCloseEditor(true)}
+                  >
+                    {CLOSE_TIME_COPY.set}
+                  </button>
+                </p>
+              )}
               {!settled && !votingOpen(bet) && <p className="closes">{canSettle ? CLOSED_LINE_CREATOR : CLOSED_LINE}</p>}
             </div>
+            {editingCloseTime && (
+              <CloseTimeEditor bet={bet} code={betId} disabled={locked} onSaved={showClosesAt} onClose={closeCloseEditor} />
+            )}
             <BetFacts bet={bet} />
             <hr className="meta-rule" />
             {settled ? (
@@ -504,22 +563,39 @@ const TallyScreen = () => {
             </div>}
             {canSettle && !settling && (
               <div className="tally-creator-actions">
-                <button ref={pickWinnerButton} type="button" className="cta press tally-pick-winner" onClick={() => setSettling(true)}>
+                {/* Under Text the crew while picks are open; the one green button once they stop. */}
+                <button
+                  ref={pickWinnerButton}
+                  type="button"
+                  className={votingOpen(bet) ? 'secondary press tally-pick-winner' : 'cta press tally-pick-winner'}
+                  onClick={startSettling}
+                >
                   {PICK_WINNER_LABEL}
                 </button>
-                {canStopVoting && (
-                  <button
-                    ref={stopTrigger}
-                    type="button"
-                    className="secondary press tally-stop-voting"
-                    disabled={locked}
-                    onClick={() => setStopVoting({ open: true, busy: false, error: '' })}
-                  >
-                    {CLOSE_TIME_COPY.stop}
-                  </button>
-                )}
                 {canCallOff && (
-                  <CloseTimeEditor bet={bet} code={betId} disabled={locked} onSaved={showClosesAt}>
+                  <div className="tally-link-row">
+                    {canStopVoting && (
+                      <button
+                        ref={stopTrigger}
+                        type="button"
+                        className="text-link tally-stop-voting"
+                        disabled={locked}
+                        onClick={() => setStopVoting({ open: true, busy: false, error: '' })}
+                      >
+                        {CLOSE_TIME_COPY.stop}
+                      </button>
+                    )}
+                    {!canStopVoting && !editingCloseTime && (
+                      <button
+                        ref={reopenTrigger}
+                        type="button"
+                        className="text-link close-time-toggle"
+                        disabled={locked}
+                        onClick={() => setCloseEditor(true)}
+                      >
+                        {CLOSE_TIME_COPY.reopen}
+                      </button>
+                    )}
                     <button
                       ref={callOffTrigger}
                       type="button"
@@ -529,7 +605,7 @@ const TallyScreen = () => {
                     >
                       Call off
                     </button>
-                  </CloseTimeEditor>
+                  </div>
                 )}
               </div>
             )}

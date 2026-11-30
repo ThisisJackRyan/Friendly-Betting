@@ -132,7 +132,7 @@ test('auth changes re-check the creator: logged out, then creator, then another 
   expect(closeButton()).not.toBeInTheDocument();
 
   await signIn(creator);
-  expect(closeButton()).toHaveClass('cta', 'press');
+  expect(closeButton()).toHaveClass('secondary', 'press');
 
   await signIn(otherPhone);
   expect(closeButton()).not.toBeInTheDocument();
