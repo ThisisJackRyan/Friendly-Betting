@@ -10,6 +10,10 @@ const {
   initializeTestEnvironment,
 } = require('@firebase/rules-unit-testing');
 const { setLogLevel } = require('firebase/firestore');
+const firebase = require('firebase/compat/app');
+require('firebase/compat/firestore');
+
+const { Timestamp } = firebase.firestore;
 
 const PROJECT_ID = 'demo-friendly-betting';
 
@@ -696,6 +700,11 @@ describe('bet shape: options and closesAt', () => {
     ['a bool', true],
   ])('create: closesAt %s denied', async (_label, closesAt) => {
     await assertFails(create({ ...fresh, closesAt }));
+  });
+
+  test('create: a Timestamp closesAt is denied (validClosesAt takes epoch ms only)', async () => {
+    await assertFails(create({ ...fresh, closesAt: Timestamp.fromMillis(Date.now() + HOUR) }));
+    await assertSucceeds(create({ ...fresh, closesAt: Date.now() + HOUR }));
   });
 
   test('creator edit: closesAt to now, the future or null allowed; negative, 0 or a string denied', async () => {
