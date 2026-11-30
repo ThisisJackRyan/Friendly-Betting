@@ -23,6 +23,7 @@ async function mockRematch(page, { uid = 'jack', patch } = {}) {
   await page.route('**/src/phone/identity.js*', (route) => route.fulfill({
     contentType: 'application/javascript',
     body: `const user = ${JSON.stringify(user)};
+      export const refreshIdentity = () => {}; export const watchIdentity = () => () => {};
       export const useIdentity = () => user;
       export const useSignedInUser = () => user;
       export const savedName = () => 'Jack';
