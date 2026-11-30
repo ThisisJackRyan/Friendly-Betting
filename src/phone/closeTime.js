@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isFinished } from './betStatus';
 import { closesInputValue, parseCloses } from './model';
 
 // The creator's close-time controls on an open bet (Stop voting and the
@@ -46,6 +47,18 @@ export function validateFutureCloses(value, now = Date.now()) {
   if (closesAt == null) return { closesAt: null, error: CLOSE_TIME_COPY.invalidError };
   if (closesAt <= now) return { closesAt: null, error: CLOSE_TIME_COPY.pastError };
   return { closesAt, error: '' };
+}
+
+const MINUTE_MS = 60 * 1000;
+
+// True when a bet's close time passed on its own rather than by Stop voting.
+// Create and this editor store a datetime-local value (no seconds), so a set
+// close time always lands on a whole minute; Stop voting stores Date.now(),
+// which almost never does. A finished bet never counts.
+export function closedOnSchedule(bet, now = Date.now()) {
+  if (!bet || isFinished(bet)) return false;
+  const at = bet.closesAt;
+  return typeof at === 'number' && at > 0 && at <= now && at % MINUTE_MS === 0;
 }
 
 // setTimeout's longest delay; a later close time waits in steps.

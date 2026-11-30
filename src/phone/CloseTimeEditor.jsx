@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { saveBet } from './api';
 import { closesInputValue, friendlyError, votingOpen } from './model';
-import { CLOSE_TIME_COPY, toLocalInputValue, validateFutureCloses } from './closeTime';
+import { CLOSE_TIME_COPY, closedOnSchedule, toLocalInputValue, validateFutureCloses } from './closeTime';
 
 // Phones get the empty field to tap, not focus in it: iOS would pop the date
 // wheel straight away. Guarded for jsdom and the server, which have no
@@ -29,6 +29,9 @@ const CloseTimeEditor = ({ bet, code, disabled = false, onSaved, onClose }) => {
   const live = votingOpen(bet);
   const hasFutureTime = Boolean(bet?.closesAt) && live;
   const [reopen] = useState(!live);
+  // A close time that passed on its own can be removed too, which reopens
+  // voting; a bet ended by Stop voting only reopens with a new time.
+  const [pastSchedule] = useState(() => !live && closedOnSchedule(bet));
   const [value, setValue] = useState(() => (hasFutureTime ? toLocalInputValue(bet.closesAt) : ''));
   const [focused, setFocused] = useState(false);
   const [error, setError] = useState('');
@@ -112,7 +115,7 @@ const CloseTimeEditor = ({ bet, code, disabled = false, onSaved, onClose }) => {
       <button type="button" className="cta press" disabled={busy || disabled} onClick={save}>
         {saveLabel}
       </button>
-      {hasFutureTime && !reopen && (
+      {(reopen ? pastSchedule : hasFutureTime) && (
         <button type="button" className="text-link" disabled={busy || disabled} onClick={() => write(null)}>
           {CLOSE_TIME_COPY.clear}
         </button>
