@@ -2345,11 +2345,6 @@ html[data-arrive='home'] .landing-body.screen-fade {
   letter-spacing: -0.5px;
   font-weight: 800;
 }
-.pick-heading p {
-  font-size: 12px;
-  margin-top: 6px;
-  color: var(--muted);
-}
 .choices {
   gap: 12px;
 }
@@ -3441,6 +3436,29 @@ html[data-arrive='home'] .landing-body.screen-fade {
 .name-edit-actions { display: flex; align-items: center; gap: 12px; }
 .name-edit-actions .secondary { margin-top: 0; min-height: 44px; flex: 1; }
 .name-edit .form-error { margin: 0; }
+/* A field's own error, pulled up under its input. The status wrapper is
+   always mounted so screen readers hear the note appear; empty, it is out of
+   flow so it takes no space (not even a flex gap). */
+.field-status:empty { position: absolute; }
+.field + .field-status:not(:empty) { margin: -14px 0 18px; }
+.name-edit .field + .field-status:not(:empty) { margin: -24px 0 0; }
+.field-status > .field-error {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+/* A voter name left blank: the box takes the note's red, focused or not.
+   Direct child only, so inputs nested in other fields keep their styling. */
+.vote-screen .field > input[aria-invalid='true'],
+.vote-screen .field > input[aria-invalid='true']:focus {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 2px var(--danger),
+    0 0 0 4px rgba(166, 67, 63, 0.18);
+}
+.vote-screen .field > input[aria-invalid='true']:not(:focus) {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
 
 /* Pro: the badge after a member's own name. */
 .pro-badge {
