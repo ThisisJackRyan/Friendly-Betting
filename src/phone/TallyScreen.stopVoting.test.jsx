@@ -537,7 +537,12 @@ describe('the closed line', () => {
 
 describe('Reopen voting', () => {
   const editorInput = () => screen.getByLabelText('Closes', { selector: 'input' });
-  const stopped = () => ({ ...openBet, closesAt: Date.now() - HOUR });
+  // Stop voting stores Date.now(): kept off the whole minute so it never
+  // reads as a set close time. A set close time lands on a whole minute.
+  const offMinute = (ms) => ms - (ms % 60000) + 1234;
+  const onMinute = (ms) => ms - (ms % 60000);
+  const stopped = () => ({ ...openBet, closesAt: offMinute(Date.now() - HOUR) });
+  const timedOut = () => ({ ...openBet, closesAt: onMinute(Date.now() - HOUR) });
   beforeEach(() => setWide(true));
 
   test('opens the editor empty, with Reopen voting and no Remove close time', async () => {
@@ -551,6 +556,27 @@ describe('Reopen voting', () => {
     expect(button('Save close time')).not.toBeInTheDocument();
     expect(button('Remove close time')).not.toBeInTheDocument();
     expect(button('Cancel')).toBeInTheDocument();
+  });
+
+  test('a close time that passed on its own also offers Remove close time', async () => {
+    mockLive.bet = timedOut();
+    let finish;
+    saveBet.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    await renderScreen();
+    await signIn(creator);
+    expect(screen.getByText(CREATOR_CLOSED_LINE)).toBeInTheDocument();
+    await userEvent.click(button('Reopen voting'));
+    expect(editorInput()).toHaveValue('');
+    expect(button('Reopen voting')).toHaveClass('cta');
+    await userEvent.click(button('Remove close time'));
+    expect(saveBet).toHaveBeenCalledTimes(1);
+    expect(saveBet).toHaveBeenCalledWith('abc123', { closesAt: null });
+    await act(async () => finish('abc123'));
+    expect(screen.queryByRole('group', { name: 'Closes' })).not.toBeInTheDocument();
+    expect(screen.queryByText(CREATOR_CLOSED_LINE)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Picks close /)).not.toBeInTheDocument();
+    expect(button('Stop voting')).toBeInTheDocument();
+    expect(button('Reopen voting')).not.toBeInTheDocument();
   });
 
   test('a past time or an empty value is refused, with nothing written', async () => {

@@ -880,6 +880,30 @@ describe('your own pick counts once castVote saves it', () => {
     expect(screen.queryByText(/you’re on/i)).not.toBeInTheDocument();
   });
 
+  test('a failed pick shows its error once, under the choices and above the footnote', async () => {
+    await vote();
+    await act(async () => settle.reject(new Error('Saving was blocked. Try again in a moment.')));
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts).toHaveLength(1);
+    const [alert] = alerts;
+    expect(alert).toHaveTextContent('Saving was blocked. Try again in a moment.');
+    const choices = document.querySelector('.choices');
+    const footnote = screen.getByText('One pick. No account needed.');
+    expect(choices.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(alert.compareDocumentPosition(footnote) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('the error stays, once, when the bet closes under it', async () => {
+    await vote();
+    await act(async () => settle.reject(new Error('Saving was blocked. Try again in a moment.')));
+    await push({ ...openBet, closesAt: Date.now() - 1000 });
+    expect(screen.getByText('Picks are closed. The final call is coming.')).toBeInTheDocument();
+    expect(document.querySelector('.choices')).not.toBeInTheDocument();
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toHaveTextContent('Saving was blocked. Try again in a moment.');
+  });
+
   test('a snapshot error or offline miss keeps your pick and the last tally', async () => {
     await vote();
     await push({ ...openBet, votes: [{ voterId: 'kim', name: 'Kim', optionId: 'b' }] });
