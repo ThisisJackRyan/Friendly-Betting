@@ -88,7 +88,7 @@ for (const inNotch of [false, true]) {
     page.on('pageerror', (error) => errors.push(error.message));
     const inset = inNotch ? await notch(page) : { top: 0, right: 0 };
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Good times. Better stakes.' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /A little rivalry/ })).toBeVisible();
     const close = await openHouseAd(page);
     await expect(close).toBeFocused();
     await expectOnScreen(page, close, inset);

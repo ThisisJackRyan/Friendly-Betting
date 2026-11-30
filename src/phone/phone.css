@@ -1332,12 +1332,6 @@ button:focus-visible {
   margin: 0 auto;
   padding: 36px;
 }
-.home-heading h1 {
-  font-size: 27px;
-  font-weight: 800;
-  letter-spacing: -1px;
-  line-height: 1.3;
-}
 .home-hero {
   display: grid;
   grid-template-columns: 1.15fr 1fr;
@@ -1367,7 +1361,7 @@ button:focus-visible {
   position: relative;
   z-index: 1;
 }
-.phone h2.landing-title {
+.phone h1.landing-title {
   margin: 24px 0 0;
   font-size: clamp(35px, 3.65vw, 58px);
   line-height: 1.14;
@@ -2025,10 +2019,7 @@ html[data-arrive='home'] .landing-body.screen-fade {
   font-size: 12px;
 }
 .phone .bets-heading h1.screen-title {
-  margin: 4px 0 10px;
-}
-.bets-heading .intro-copy {
-  font-size: 12px;
+  margin: 4px 0;
 }
 .bet-stats {
   display: grid;
@@ -2640,7 +2631,7 @@ html[data-arrive='home'] .landing-body.screen-fade {
   .landing-copy {
     padding: 36px;
   }
-  .phone h2.landing-title {
+  .phone h1.landing-title {
     font-size: 46px;
   }
   .example-scene {
@@ -2726,10 +2717,6 @@ html[data-arrive='home'] .landing-body.screen-fade {
     gap: 28px;
     padding: 24px 20px;
   }
-  .home-heading h1 {
-    font-size: 23px;
-    letter-spacing: -0.8px;
-  }
   .home-hero {
     grid-template-columns: 1fr;
     min-height: 0;
@@ -2738,7 +2725,7 @@ html[data-arrive='home'] .landing-body.screen-fade {
   .landing-copy {
     padding: 29px 25px 0;
   }
-  .phone h2.landing-title {
+  .phone h1.landing-title {
     font-size: clamp(29px, 8.4vw, 50px);
     letter-spacing: -1.6px;
     margin-top: 19px;
@@ -2997,7 +2984,7 @@ html[data-arrive='home'] .landing-body.screen-fade {
     padding-left: 20px;
     padding-right: 20px;
   }
-  .phone h2.landing-title {
+  .phone h1.landing-title {
     font-size: 27px;
   }
   .phone .hero-footnote {
@@ -3006,9 +2993,6 @@ html[data-arrive='home'] .landing-body.screen-fade {
   .example-scene {
     padding-left: 25px;
     padding-right: 25px;
-  }
-  .home-heading h1 {
-    font-size: 21px;
   }
   .starter-card {
     padding-right: 15px;

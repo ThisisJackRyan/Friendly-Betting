@@ -135,6 +135,65 @@ test('searches questions, stakes, and types and can recover from no results', as
   expect(screen.getByText('Total points tonight?')).toBeInTheDocument();
 });
 
+describe('the heading and an empty list', () => {
+  const overview = () => screen.queryByLabelText('Bet overview');
+  const filters = () => screen.queryByRole('group', { name: 'Filter bets by status' });
+  const searchbox = () => screen.queryByRole('searchbox', { name: 'Search bets' });
+
+  test('the heading has no subline', () => {
+    render(<MyBetsList user={user} />);
+    expect(screen.getByRole('heading', { name: 'My bets' })).toBeInTheDocument();
+    expect(screen.queryByText(/told you so/i)).not.toBeInTheDocument();
+    expect(document.querySelector('.bets-heading .intro-copy')).toBeNull();
+  });
+
+  test('with zero bets only the heading and No bets yet show', () => {
+    subscribeMyBets.mockImplementation((_uid, publish) => { publish([]); return () => {}; });
+    render(<MyBetsList user={user} />);
+    expect(screen.getByRole('heading', { name: 'My bets' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /New bet/ })).toHaveAttribute('href', '/new');
+    expect(overview()).not.toBeInTheDocument();
+    expect(filters()).not.toBeInTheDocument();
+    expect(searchbox()).not.toBeInTheDocument();
+    expect(document.querySelector('.bets-toolbar')).toBeNull();
+    expect(screen.getByText('No bets yet')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Create a bet/ })).toHaveAttribute('href', '/new');
+  });
+
+  test('with at least one bet the stats, filters, and search show', () => {
+    render(<MyBetsList user={user} />);
+    expect(overview()).toBeInTheDocument();
+    expect(filters()).toBeInTheDocument();
+    expect(searchbox()).toBeInTheDocument();
+    expect(screen.queryByText('No bets yet')).not.toBeInTheDocument();
+  });
+
+  test('a search with no results keeps the stats, filters, and search', async () => {
+    render(<MyBetsList user={user} />);
+    await userEvent.type(searchbox(), 'missing');
+    expect(screen.getByText('No matching bets')).toBeInTheDocument();
+    expect(screen.queryByText('No bets yet')).not.toBeInTheDocument();
+    expect(overview()).toBeInTheDocument();
+    expect(filters()).toBeInTheDocument();
+    expect(searchbox()).toHaveValue('missing');
+  });
+
+  test('bets going to zero shows No bets yet, even from Friends, and resets filter and search', async () => {
+    render(<MyBetsList user={user} />);
+    await userEvent.type(searchbox(), 'coffee');
+    await userEvent.click(within(filters()).getByRole('button', { name: /^Friends/ }));
+    await act(async () => publishBets([]));
+    expect(screen.getByText('No bets yet')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Head to head' })).not.toBeInTheDocument();
+    expect(filters()).not.toBeInTheDocument();
+    await act(async () => publishBets(bets));
+    expect(within(filters()).getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(searchbox()).toHaveValue('');
+    expect(screen.getByText('Who wins game night?')).toBeInTheDocument();
+    expect(screen.getByText('Will Alex break 90?')).toBeInTheDocument();
+  });
+});
+
 test('a load error does not misrepresent the account as having no bets', () => {
   subscribeMyBets.mockImplementation((_uid, publish) => {
     publish(null, new Error('offline'));

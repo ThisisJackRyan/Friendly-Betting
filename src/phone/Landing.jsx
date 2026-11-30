@@ -41,16 +41,13 @@ const Landing = ({ quiet = false }) => {
       ref={bodyRef}
       className={quiet || pinPhoneTabs ? 'scroll landing-body' : 'scroll landing-body screen-fade'}
     >
-      <div className="home-heading">
-        <h1>Good times. Better stakes.</h1>
-      </div>
       <section className="home-hero" aria-labelledby="hero-title">
         <div className="landing-copy">
-          <h2 id="hero-title" className="landing-title">
+          <h1 id="hero-title" className="landing-title">
             A little rivalry.
             <br />
             <span>A lot of good times.</span>
-          </h2>
+          </h1>
           <p className="landing-sub">
             Turn “I bet you” into something official.
             <br className="desktop-break" /> Make a bet, text your friends, and let it play out.
