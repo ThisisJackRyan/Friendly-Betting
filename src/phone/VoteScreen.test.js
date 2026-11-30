@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import VoteScreen, { RENAME_RECONCILE_MS, RENAME_WAIT_MS } from './VoteScreen';
 import TallyScreen from './TallyScreen';
@@ -15,6 +15,13 @@ import { saveResultText } from './resultTexts';
 import { RESULT_TEXT_COPY } from './resultTextCopy';
 import { PHONE_INVALID_ERROR, PHONE_OFFLINE_ERROR, phoneError } from './creatorSession';
 import { CACHE_MISS_GRACE_MS } from './useLiveBet';
+
+// Every screen here waits behind the loader's 450ms hold (useMinHold) before
+// its buttons show; under full-suite load that plus rendering can pass the
+// default 1000ms findBy/waitFor wait. A test with a few such waits then needs
+// more than Jest's 5s. Both for this file only.
+configure({ asyncUtilTimeout: 3000 });
+jest.setTimeout(15000);
 
 jest.mock('next/navigation');
 jest.mock('next/link');
@@ -1045,7 +1052,9 @@ describe('the winner card follows the viewer', () => {
 
   async function drawnCard() {
     expect(await screen.findByRole('button', { name: 'Share as image' })).toBeInTheDocument();
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
+    // Drawn when the page is idle (whenIdle), so wait for the draw rather than
+    // a fixed time, which a loaded machine can outlast.
+    await waitFor(() => expect(renderWinnerCard).toHaveBeenCalled());
     expect(renderWinnerCard).toHaveBeenCalledTimes(1);
     const [[drawnBet, viewerId]] = renderWinnerCard.mock.calls;
     return { viewerId, text: winnerCardText(drawnBet, viewerId) };
@@ -1768,7 +1777,13 @@ describe('a pick or rename that came in after the close time', () => {
   const late = () => Object.assign(new Error(LATE), { code: 'picks-closed' });
   const refused = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
   // This phone's clock still has a minute to go; the server has passed it.
-  const closingBet = { ...openBet, closesAt: Date.now() + 60 * 1000 };
+  // Made fresh for each test: one built when the file loads has passed its
+  // close time by the time later tests run (the file takes over a minute
+  // under load), and the page then opens already closed.
+  let closingBet;
+  beforeEach(() => {
+    closingBet = { ...openBet, closesAt: Date.now() + 60 * 1000 };
+  });
 
   // The late line, where it must be: right under the closed heading, before
   // the bars, announced as a status in plain ink (not the error style).
