@@ -195,6 +195,7 @@ async function fixtures(page, { user, name, bet, bets = null, settled = false, s
   await page.route('**/src/phone/identity.js*', (route) => route.fulfill({
     contentType: 'application/javascript',
     body: `const user = ${JSON.stringify(user)};
+      export const refreshIdentity = () => {};
       export const watchIdentity = (cb) => { cb(user); return () => {}; };
       export const useIdentity = () => user;
       export const useSignedInUser = () => user;
