@@ -7,8 +7,8 @@ const source = await readFile(`${root}app/icon.svg`);
 const icon = (size) => sharp(source).resize(size, size).png().toBuffer();
 const canvas = (width, height, background) => sharp({ create: { width, height, channels: 4, background } });
 
-await canvas(1024, 1024, '#007a45')
-  .composite([{ input: await icon(1024) }]).flatten({ background: '#007a45' })
+const appIcon = await canvas(1024, 1024, '#007a45').composite([{ input: await icon(1024) }]).png().toBuffer();
+await sharp(appIcon).flatten({ background: '#007a45' }).removeAlpha()
   .png().toFile(`${root}ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png`);
 
 const splash = await canvas(2732, 2732, '#f6f7f2')
