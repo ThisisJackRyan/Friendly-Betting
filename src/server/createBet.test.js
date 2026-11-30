@@ -54,6 +54,23 @@ describe('creatorFields', () => {
     expect(() => creatorFields({ ...fields, createdByID: 'someone-else' }, 'creator-1')).toThrow(expect.objectContaining({ code: 'forbidden' }));
   });
 
+  test.each([
+    ['11 options', { options: Array.from({ length: 11 }, (_, index) => ({ id: `p${index}`, label: `${index}` })) }],
+    ['options that are not a list', { options: 'a,b' }],
+    ['a negative closesAt', { closesAt: -1 }],
+    ['a closesAt of 0', { closesAt: 0 }],
+    ['a string closesAt', { closesAt: '2026-12-01T17:00' }],
+  ])('refuses %s, as the create rule does', (_label, patch) => {
+    expect(() => creatorFields({ ...fields, ...patch }, 'creator-1')).toThrow(expect.objectContaining({ code: 'invalid-bet' }));
+  });
+
+  test('takes 10 options and a null or future closesAt', () => {
+    const ten = Array.from({ length: 10 }, (_, index) => ({ id: `p${index}`, label: `${index}` }));
+    expect(creatorFields({ ...fields, options: ten }, 'creator-1').options).toHaveLength(10);
+    expect(creatorFields({ ...fields, closesAt: null }, 'creator-1').closesAt).toBeNull();
+    expect(creatorFields({ ...fields, closesAt: NOW + 3600000 }, 'creator-1').closesAt).toBe(NOW + 3600000);
+  });
+
   test.each([undefined, null, 'bet', 7, [fields]])('refuses %p as fields', (value) => {
     expect(() => creatorFields(value, 'creator-1')).toThrow(expect.objectContaining({ code: 'invalid-bet' }));
   });

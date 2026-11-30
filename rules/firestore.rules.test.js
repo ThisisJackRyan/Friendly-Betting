@@ -10,6 +10,10 @@ const {
   initializeTestEnvironment,
 } = require('@firebase/rules-unit-testing');
 const { setLogLevel } = require('firebase/firestore');
+const firebase = require('firebase/compat/app');
+require('firebase/compat/firestore');
+
+const { Timestamp } = firebase.firestore;
 
 const PROJECT_ID = 'demo-friendly-betting';
 
@@ -649,5 +653,95 @@ describe('account deletion tombstones', () => {
     }
     await testEnv.clearFirestore();
     await assertFails(creator().doc(own).set({ at: 3 }));
+  });
+});
+
+// validOptions and validClosesAt: options at most 10 (PROP_MAX_OPTIONS),
+// closesAt missing, null or epoch ms above 0. On a creator edit they apply
+// only when the write changes that key.
+describe('bet shape: options and closesAt', () => {
+  const ids = (count) => Array.from({ length: count }, (_, index) => ({ id: `p${index}`, label: `Option ${index + 1}` }));
+  const fresh = { ...openBet, code: 'new1', votes: [] };
+  const prop = (count) => ({ ...fresh, type: 'prop', typeLabel: 'Prop', options: ids(count) });
+  const create = (data) => creator().doc('bets/new1').set(data);
+  const HOUR = 60 * 60 * 1000;
+
+  test('create: 10 options allowed, 11 denied; Money Line and Over-Under keep their 2', async () => {
+    await assertSucceeds(create(prop(10)));
+    await testEnv.clearFirestore();
+    await assertFails(create(prop(11)));
+    await assertSucceeds(create(fresh));
+    await testEnv.clearFirestore();
+    await assertSucceeds(create({
+      ...fresh, type: 'over-under', typeLabel: 'Over-Under', line: 13.5,
+      options: [{ id: 'over', label: 'Over' }, { id: 'under', label: 'Under' }],
+    }));
+  });
+
+  test('create: options must be a list when present; a bet without options still saves', async () => {
+    await assertFails(create({ ...fresh, options: 'a,b' }));
+    const { options, ...noOptions } = fresh;
+    await assertSucceeds(create(noOptions));
+  });
+
+  test('create: closesAt null, missing or a future number allowed', async () => {
+    await assertSucceeds(create({ ...fresh, closesAt: null }));
+    await testEnv.clearFirestore();
+    const { closesAt, ...noClose } = fresh;
+    await assertSucceeds(create(noClose));
+    await testEnv.clearFirestore();
+    await assertSucceeds(create({ ...fresh, closesAt: Date.now() + HOUR }));
+  });
+
+  test.each([
+    ['negative', -5],
+    ['0', 0],
+    ['a string', '2026-12-01T17:00'],
+    ['a bool', true],
+  ])('create: closesAt %s denied', async (_label, closesAt) => {
+    await assertFails(create({ ...fresh, closesAt }));
+  });
+
+  test('create: a Timestamp closesAt is denied (validClosesAt takes epoch ms only)', async () => {
+    await assertFails(create({ ...fresh, closesAt: Timestamp.fromMillis(Date.now() + HOUR) }));
+    await assertSucceeds(create({ ...fresh, closesAt: Date.now() + HOUR }));
+  });
+
+  test('creator edit: closesAt to now, the future or null allowed; negative, 0 or a string denied', async () => {
+    const db = creator();
+    await assertSucceeds(db.doc('bets/abc123').update({ closesAt: Date.now() }));
+    await assertSucceeds(db.doc('bets/abc123').update({ closesAt: Date.now() + HOUR }));
+    await assertSucceeds(db.doc('bets/abc123').update({ closesAt: null }));
+    await assertFails(db.doc('bets/abc123').update({ closesAt: -1 }));
+    await assertFails(db.doc('bets/abc123').update({ closesAt: 0 }));
+    await assertFails(db.doc('bets/abc123').update({ closesAt: 'tomorrow' }));
+  });
+
+  test('creator edit: options up to 10 allowed, growing to 11 denied', async () => {
+    await seed({ 'bets/prop10': { ...prop(10), code: 'prop10', votes: [] } });
+    const db = creator();
+    await assertSucceeds(db.doc('bets/abc123').update({ options: ids(10) }));
+    await assertFails(db.doc('bets/abc123').update({ options: ids(11) }));
+    await assertFails(db.doc('bets/prop10').update({ options: ids(11) }));
+    await assertFails(db.doc('bets/abc123').update({ options: 'a,b' }));
+  });
+
+  test('an older bet with an odd closesAt or too many options still takes unrelated edits and settles', async () => {
+    await seed({
+      'bets/oddclose': { ...openBet, code: 'oddclose', closesAt: '2026-12-01T17:00' },
+      'bets/oddzero': { ...openBet, code: 'oddzero', closesAt: 0 },
+      'bets/wide': { ...prop(12), code: 'wide', votes: [] },
+    });
+    const db = creator();
+    for (const code of ['oddclose', 'oddzero', 'wide']) {
+      await assertSucceeds(db.doc(`bets/${code}`).update({ question: 'Still on?', stake: 'pizza' }));
+    }
+    await assertSucceeds(db.doc('bets/oddclose').update(settleFields));
+    await assertSucceeds(db.doc('bets/wide').update({ ...settleFields, winnerId: 'p0' }));
+    // An edit that resends the old odd closesAt unchanged passes; changing
+    // it must give a valid one.
+    await assertSucceeds(creator().doc('bets/oddzero').update({ closesAt: 0, question: 'Again?' }));
+    await assertFails(creator().doc('bets/oddzero').update({ closesAt: -1 }));
+    await assertSucceeds(creator().doc('bets/oddzero').update({ closesAt: Date.now() + HOUR }));
   });
 });

@@ -27,8 +27,11 @@
 // off, f8-called-off.png, and Account on My bets at 390px wide: the sheet,
 // account-sheet.png, its Log out? confirm, account-logout-confirm.png, and
 // the Delete account page, account-delete-page.png, and the same sheet with
-// push on so its Notifications row shows, account-sheet-push.png) only go to
-// --copy-to.
+// push on so its Notifications row shows, account-sheet-push.png, and a prop
+// at the ten-option cap at 320, 375 and 1280 wide: props10-vote-<width>.png,
+// props10-tally-<width>.png, props10-settle-<width>.png and the settled reveal,
+// props10-winner-card-<width>.png, with its winner card PNG,
+// props10-winner-card.png) only go to --copy-to.
 // A shot's `viewport` overrides the default 393x852.
 //
 // SCREENSHOTS_BASE points at an app preview already running elsewhere, for
@@ -130,6 +133,39 @@ const LONG_CARD_BET = {
   ],
 };
 
+// A prop at the ten-option cap (PROP_MAX_OPTIONS) with long labels and
+// picks on every side, for the props10-* layout shots. Maya picks p9, the
+// side the settled shots close on.
+const PROPS10_LABELS = [
+  'Before Monday 5pm at the dentist',
+  'During breakfast with the whole family',
+  'On the drive home from the lake house',
+  'Halfway through the second movie tonight',
+  'At the gym, right after leg day ends',
+  'Sometime Tuesday while walking the dog',
+  'In the group chat before anyone wakes',
+  'On a postcard mailed from somewhere warm',
+  'At the barbecue in front of everybody',
+  'Never, he keeps the secret all year long',
+];
+const PROPS10_BET = {
+  ...OPEN_BET,
+  type: 'prop',
+  typeLabel: 'Prop',
+  question: 'When does Sam finally tell everyone the big news?',
+  stake: 'Loser buys pizza',
+  options: PROPS10_LABELS.map((label, index) => ({ id: `p${index}`, label })),
+  votes: [
+    ['jack', 'Jack', 0], ['jake', 'Jake', 1], ['tyler', 'Tyler', 1], ['kim', 'Kim', 2],
+    ['lee', 'Lee', 3], ['ana', 'Ana', 3], ['ravi', 'Ravi', 3], ['zoe', 'Zoe', 4],
+    ['omar', 'Omar', 5], ['sam', 'Sam', 6], ['nia', 'Nia', 7], ['eli', 'Eli', 8], ['ivy', 'Ivy', 8],
+    ['maya', 'Maya', 9], ['bart', 'Bartholomew Maximilian Fitzgerald-Worthington', 9],
+  ].map(([voterId, name, index]) => ({ voterId, name, optionId: `p${index}` })),
+};
+// Taller than a phone so every option and the content under it fit in one shot.
+const PROPS10_WIDTHS = [[320, 1900], [375, 1900], [1280, 1700]];
+const PROPS10_VOTE_BET = { ...PROPS10_BET, votes: PROPS10_BET.votes.filter((vote) => vote.voterId !== 'maya') };
+
 // Taps Share as image with no share sheet (Chromium on Linux has none) and
 // returns the PNG it downloads.
 async function winnerCardPng(page) {
@@ -201,7 +237,8 @@ async function fixtures(page, { user, name, bet, bets = null, settled = false, s
       export const useSignedInUser = () => user;
       export const savedName = () => ${JSON.stringify(name)};
       export const rememberName = () => {};
-      export const creatorName = () => 'Jack';`,
+      export const creatorName = () => 'Jack';
+      export const refreshIdentity = () => {};`,
   }));
   await page.route('**/src/phone/api.js*', (route) => route.fulfill({
     contentType: 'application/javascript',
@@ -818,6 +855,74 @@ const SHOTS = [
     name: 'Jake',
     bet: LONG_CARD_BET,
     settled: true,
+    async run(page) {
+      await page.goto(`/b/${CODE}`);
+      await page.getByRole('button', { name: 'Share as image', exact: true }).waitFor();
+    },
+    capture: winnerCardPng,
+  },
+  ...PROPS10_WIDTHS.flatMap(([width, height]) => [
+    {
+      file: `props10-vote-${width}.png`,
+      docs: false,
+      viewport: { width, height },
+      user: MAYA,
+      name: 'Maya',
+      bet: PROPS10_VOTE_BET,
+      async run(page) {
+        await page.goto(`/b/${CODE}`);
+        await page.getByRole('heading', { name: 'What’s your call?' }).waitFor();
+      },
+    },
+    {
+      file: `props10-tally-${width}.png`,
+      docs: false,
+      viewport: { width, height },
+      user: JACK,
+      bet: PROPS10_BET,
+      async run(page) {
+        await page.goto(`/t/${CODE}`);
+        await page.getByText('Updated live').waitFor();
+        await showBars(page);
+      },
+    },
+    {
+      file: `props10-settle-${width}.png`,
+      docs: false,
+      viewport: { width, height },
+      user: JACK,
+      bet: PROPS10_BET,
+      async run(page) {
+        await page.goto(`/t/${CODE}`);
+        await page.getByText('Updated live').waitFor();
+        await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
+        await page.getByRole('button', { name: PROPS10_LABELS[9], exact: true }).click();
+        await page.getByRole('button', { name: 'Settle & notify', exact: true }).waitFor();
+        await showBars(page, '.settle');
+      },
+    },
+    {
+      file: `props10-winner-card-${width}.png`,
+      docs: false,
+      viewport: { width, height },
+      user: MAYA,
+      name: 'Maya',
+      bet: PROPS10_BET,
+      settled: 'p9',
+      async run(page) {
+        await page.goto(`/b/${CODE}`);
+        await page.getByRole('button', { name: 'Share as image', exact: true }).waitFor();
+        await showBars(page, '.reveal');
+      },
+    },
+  ]),
+  {
+    file: 'props10-winner-card.png',
+    docs: false,
+    user: MAYA,
+    name: 'Maya',
+    bet: PROPS10_BET,
+    settled: 'p9',
     async run(page) {
       await page.goto(`/b/${CODE}`);
       await page.getByRole('button', { name: 'Share as image', exact: true }).waitFor();

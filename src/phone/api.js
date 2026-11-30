@@ -13,9 +13,9 @@ import {
 } from 'firebase/firestore';
 import { app, auth, db } from '../Config/firebase-config';
 import { getCollectionName } from '../Config/base';
-import { isCalledOff, isFinished, isSettled, votingOpen } from './betStatus';
+import { CLOSE_SKEW_MS, closesAtMs, isCalledOff, isFinished, isSettled, votingOpen } from './betStatus';
 import { isBetCreator, isCreator } from './creatorSession';
-import { makeCode, newBetDoc } from './newBet';
+import { betFieldsError, makeCode, newBetDoc } from './newBet';
 import { proPaywallEnabled } from './proConfig';
 import { CREATE_ERROR_COPY, isCreateNetworkError } from './createErrors';
 import { buildSettlement } from './settlement';
@@ -117,6 +117,9 @@ async function landedHere(fields, identity) {
 // on), so a hang can't block later creates, the same bet's retry included,
 // until the page is reloaded.
 export async function createBet(fields) {
+  // What the rules (and the server route) would refuse, refused here first.
+  const invalid = betFieldsError(fields);
+  if (invalid) throw invalid;
   if (isOffline()) throw createNetworkError('offline');
   const key = createKey(fields);
   const prior = stalledCreate;
@@ -258,6 +261,9 @@ async function createBetOnServer(fields, signal) {
 
 export async function saveBet(existingCode, fields) {
   if (existingCode) {
+    // An edit's options and closesAt, checked like the rules check them.
+    const invalid = betFieldsError(fields);
+    if (invalid) throw invalid;
     const ref = doc(db, 'bets', existingCode);
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
@@ -680,19 +686,42 @@ export async function hydrateBet(bet, readDoc = getDoc) {
   };
 }
 
-// The checks every pick runs inside its transaction, before writing.
-async function readOpenBet(tx, code) {
+// A pick or rename that reached the bet after its close time. The rules
+// (beforeClose in firestore.rules) refuse it with a plain permission-denied,
+// so it is told apart by the close time on the bet doc the transaction read:
+// at or past now, or within CLOSE_SKEW_MS of it, since the phone's clock may
+// be behind the server's. Other refusals keep their own error.
+export const PICKS_CLOSED = 'Picks closed before yours went in.';
+export { CLOSE_SKEW_MS };
+
+function picksClosedError() {
+  return Object.assign(new Error(PICKS_CLOSED), { code: 'picks-closed' });
+}
+
+// `err` as a picks-closed error when it is a refusal of a write to `bet`
+// (as last read) whose close time has come, give or take the skew.
+function lateRefusal(err, bet, now = Date.now()) {
+  const closesAt = closesAtMs(bet);
+  if (isDenied(err) && closesAt != null && closesAt - now <= CLOSE_SKEW_MS) return picksClosedError();
+  return err;
+}
+
+// The checks every pick runs inside its transaction, before writing. `seen`
+// keeps the bet as read, for lateRefusal.
+async function readOpenBet(tx, code, seen) {
   const snap = await tx.get(doc(db, 'bets', code));
   if (!snap.exists()) throw new Error('This bet is gone.');
   const data = snap.data();
-  // The rules refuse closed and called-off bets too; this says so first.
-  if (!votingOpen(data)) throw new Error('This bet is closed.');
+  if (seen) seen.bet = data;
+  // The rules refuse closed and called-off bets too; this says so first. Past
+  // its close time by this phone's clock, the pick was late.
+  if (!votingOpen(data)) throw isFinished(data) ? new Error('This bet is closed.') : picksClosedError();
   return data;
 }
 
 // readOpenBet, plus a signed-in voter and one of the bet's sides.
-async function readPickBet(tx, code, pick) {
-  const data = await readOpenBet(tx, code);
+async function readPickBet(tx, code, pick, seen) {
+  const data = await readOpenBet(tx, code, seen);
   if (!pick.voterId) throw new Error('Still connecting. Try your pick again.');
   const full = await hydrateBet(data, (legacyRef) => tx.get(legacyRef));
   if (!full.options.some((option) => option.id === pick.optionId)) {
@@ -710,8 +739,12 @@ async function readPickBet(tx, code, pick) {
 // the server to tell the creator, after the commit; a side change does not.
 export async function castVote(code, vote) {
   const pick = { voterId: vote.voterId, name: cleanName(vote.name), optionId: vote.optionId };
+  const seen = {};
+  const legacy = () => castLegacyVote(code, pick, seen).catch((err) => {
+    throw lateRefusal(err, seen.bet);
+  });
   if (voteDocsDenied) {
-    const first = await castLegacyVote(code, pick);
+    const first = await legacy();
     rememberBet(pick.voterId, code);
     if (first) notifyAfterFirstPick(code);
     return;
@@ -719,7 +752,7 @@ export async function castVote(code, vote) {
   let first = false;
   try {
     await runTransaction(db, async (tx) => {
-      const data = await readPickBet(tx, code, pick);
+      const data = await readPickBet(tx, code, pick, seen);
       // A denied read of the voter's own doc is a sure sign of the old rules;
       // the catch below takes the array path.
       const own = await tx.get(voteRef(code, pick.voterId));
@@ -729,7 +762,9 @@ export async function castVote(code, vote) {
     });
   } catch (err) {
     if (!isDenied(err)) throw err;
-    first = await castLegacyVote(code, pick);
+    // Rules with per-voter docs refuse the array write for a late pick too,
+    // so the fallback fails and lateRefusal names it.
+    first = await legacy();
     noteVoteDocsDenied();
   }
   rememberBet(pick.voterId, code);
@@ -747,11 +782,11 @@ function isFirstPick(data, votes, voterId) {
 // castVote's write for rules without per-voter docs: the voter's entry in the
 // bet's `votes` array, replaced and moved to the end. Resolves to whether it
 // was the voter's first pick (see isFirstPick).
-async function castLegacyVote(code, pick) {
+async function castLegacyVote(code, pick, seen) {
   const ref = doc(db, 'bets', code);
   let first = false;
   await runTransaction(db, async (tx) => {
-    const data = await readPickBet(tx, code, pick);
+    const data = await readPickBet(tx, code, pick, seen);
     const votes = Array.isArray(data.votes) ? data.votes : [];
     first = isFirstPick(data, votes, pick.voterId);
     const next = votes.filter((item) => item.voterId !== pick.voterId);
@@ -771,13 +806,17 @@ async function castLegacyVote(code, pick) {
 // also takes the live snapshot as the confirmation.
 export async function renameVote(code, voterId, name) {
   const trimmed = cleanName(name);
+  const seen = {};
+  const legacy = () => renameLegacyVote(code, voterId, trimmed, seen).catch((err) => {
+    throw lateRefusal(err, seen.bet);
+  });
   if (voteDocsDenied) {
-    await renameLegacyVote(code, voterId, trimmed);
+    await legacy();
     return;
   }
   try {
     await runTransaction(db, async (tx) => {
-      const data = await readOpenBet(tx, code);
+      const data = await readOpenBet(tx, code, seen);
       if (!voterId) throw new Error('Your pick isn’t in yet.');
       const ref = voteRef(code, voterId);
       // A denied read of the voter's own doc is a sure sign of the old rules.
@@ -796,7 +835,7 @@ export async function renameVote(code, voterId, name) {
     });
   } catch (err) {
     if (!isDenied(err)) throw err;
-    await renameLegacyVote(code, voterId, trimmed);
+    await legacy();
     noteVoteDocsDenied();
   }
 }
@@ -821,10 +860,10 @@ export async function readVoteName(code, voterId) {
   return merged ? merged.name ?? '' : null;
 }
 
-async function renameLegacyVote(code, voterId, trimmed) {
+async function renameLegacyVote(code, voterId, trimmed, seen) {
   const ref = doc(db, 'bets', code);
   await runTransaction(db, async (tx) => {
-    const data = await readOpenBet(tx, code);
+    const data = await readOpenBet(tx, code, seen);
     const votes = Array.isArray(data.votes) ? data.votes : [];
     if (!voterId || !votes.some((item) => item.voterId === voterId)) {
       throw new Error('Your pick isn’t in yet.');
