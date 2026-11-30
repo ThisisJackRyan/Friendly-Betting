@@ -2345,11 +2345,6 @@ html[data-arrive='home'] .landing-body.screen-fade {
   letter-spacing: -0.5px;
   font-weight: 800;
 }
-.pick-heading p {
-  font-size: 12px;
-  margin-top: 6px;
-  color: var(--muted);
-}
 .choices {
   gap: 12px;
 }
@@ -3448,6 +3443,18 @@ html[data-arrive='home'] .landing-body.screen-fade {
   font-size: 13px;
 }
 .name-edit .field + .field-error { margin: -24px 0 0; }
+/* A voter name left blank: the box takes the note's red, focused or not.
+   Direct child only, so inputs nested in other fields keep their styling. */
+.vote-screen .field > input[aria-invalid='true'],
+.vote-screen .field > input[aria-invalid='true']:focus {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 2px var(--danger),
+    0 0 0 4px rgba(166, 67, 63, 0.18);
+}
+.vote-screen .field > input[aria-invalid='true']:not(:focus) {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
 
 /* Pro: the badge after a member's own name. */
 .pro-badge {

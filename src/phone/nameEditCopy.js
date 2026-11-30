@@ -1,5 +1,5 @@
 // The voter's name field on the vote page, before and after picking.
-export const NAME_PLACEHOLDER = 'ex: John';
+export const NAME_PLACEHOLDER = 'First name is fine';
 
 // Under the name input when a side is tapped, or a name save is tried, with
 // the name blank. Placeholder copy pending UX review. Plain ASCII only.

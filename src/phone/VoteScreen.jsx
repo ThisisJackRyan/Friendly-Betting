@@ -59,7 +59,7 @@ const VoteScreen = () => {
   const { bet, failed } = useLiveBet(code);
   const [error, setError] = useState('');
   const [name, setName] = useState('');
-  // A side was tapped with the name blank; cleared once a name is typed.
+  // A side was tapped with the name blank; cleared on any edit to the name.
   const [nameMissing, setNameMissing] = useState(false);
   const [pendingId, setPendingId] = useState(null);
   // The pick just cast, counted in the tally until a snapshot records it.
@@ -323,7 +323,6 @@ const VoteScreen = () => {
               <>
                 <div className="pick-heading">
                   <h2>What’s your call?</h2>
-                  <p>Pick a side. Make it official.</p>
                 </div>
                 <label className="field" htmlFor="voter-name">
                   <span className="field-label">Your name</span>
@@ -339,7 +338,7 @@ const VoteScreen = () => {
                     aria-describedby={nameMissing ? NAME_ERROR_ID : undefined}
                     onChange={(event) => {
                       setName(event.target.value);
-                      if (cleanName(event.target.value)) setNameMissing(false);
+                      setNameMissing(false);
                     }}
                   />
                 </label>

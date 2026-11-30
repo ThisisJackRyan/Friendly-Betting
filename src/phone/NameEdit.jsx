@@ -115,7 +115,7 @@ export default function NameEdit({ current = '', onSave }) {
           aria-describedby={nameMissing ? missingId : undefined}
           onChange={(event) => {
             setValue(event.target.value);
-            if (cleanName(event.target.value)) setNameMissing(false);
+            setNameMissing(false);
           }}
           onKeyDown={(event) => {
             if (event.key === 'Escape' && !saving) close();

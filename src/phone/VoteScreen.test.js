@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import VoteScreen from './VoteScreen';
 import TallyScreen from './TallyScreen';
 import { castVote, renameVote, settleBet, subscribeBet } from './api';
-import { NAME_EDIT_COPY, NAME_REQUIRED } from './nameEditCopy';
+import { NAME_EDIT_COPY, NAME_PLACEHOLDER, NAME_REQUIRED } from './nameEditCopy';
 import { rememberName, useIdentity } from './identity';
 import { shareMessage } from './share';
 import { navigation } from 'next/navigation';
@@ -110,7 +110,10 @@ test('a shared link opens the vote screen and records a one-tap choice', async (
   expect(await screen.findByText('Maya')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Who is late' })).toBeInTheDocument();
   expect(screen.queryByText(/place bet/i)).not.toBeInTheDocument();
-  expect(screen.getByLabelText(/your name/i)).toHaveAttribute('placeholder', 'ex: John');
+  expect(NAME_PLACEHOLDER).toBe('First name is fine');
+  expect(screen.getByLabelText(/your name/i)).toHaveAttribute('placeholder', 'First name is fine');
+  expect(screen.getByRole('heading', { name: 'What’s your call?' })).toBeInTheDocument();
+  expect(screen.queryByText('Pick a side. Make it official.')).not.toBeInTheDocument();
 
   await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
   expect(castVote).toHaveBeenCalledWith('abc123', {
@@ -1087,7 +1090,7 @@ describe('adding or editing a name after picking', () => {
     await userEvent.click(add);
     const input = screen.getByRole('textbox', { name: NAME_EDIT_COPY.label });
     expect(input).toHaveValue('');
-    expect(input).toHaveAttribute('placeholder', 'ex: John');
+    expect(input).toHaveAttribute('placeholder', 'First name is fine');
     expect(input).toHaveFocus();
     await userEvent.type(input, '  John ');
     await userEvent.click(screen.getByRole('button', { name: NAME_EDIT_COPY.save }));
@@ -1130,9 +1133,17 @@ describe('adding or editing a name after picking', () => {
     expect(screen.getByRole('button', { name: 'No' })).toBeEnabled();
     expect(screen.queryByText(/you’re on/i)).not.toBeInTheDocument();
 
-    // A space alone keeps the prompt; a real name clears it.
+    // Any keystroke clears the red state and the note, even a lone space.
     await userEvent.type(field, ' ');
+    expect(screen.queryByText(NAME_REQUIRED)).not.toBeInTheDocument();
+    expect(field).not.toHaveAttribute('aria-invalid');
+    expect(field).not.toHaveAttribute('aria-describedby');
+    // Tapping a side with it still blank brings the prompt back.
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(castVote).not.toHaveBeenCalled();
     expect(screen.getByText(NAME_REQUIRED)).toBeInTheDocument();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAttribute('aria-describedby', 'voter-name-error');
     await userEvent.type(field, ' Jo ');
     expect(screen.queryByText(NAME_REQUIRED)).not.toBeInTheDocument();
     expect(field).not.toHaveAttribute('aria-invalid');
@@ -1176,6 +1187,20 @@ describe('adding or editing a name after picking', () => {
     // Enter submits the same form and is blocked the same way.
     await userEvent.type(input, '{Enter}');
     expect(renameVote).not.toHaveBeenCalled();
+
+    // A single typed character, even a space, clears the red state and note.
+    await userEvent.type(input, ' ');
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(input).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByText(NAME_REQUIRED)).not.toBeInTheDocument();
+    // Save with it still blank shows the prompt again.
+    await userEvent.click(screen.getByRole('button', { name: NAME_EDIT_COPY.save }));
+    expect(renameVote).not.toHaveBeenCalled();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription(NAME_REQUIRED);
+    await userEvent.type(input, 'x');
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText(NAME_REQUIRED)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: NAME_EDIT_COPY.cancel }));
     expect(screen.queryByText(NAME_REQUIRED)).not.toBeInTheDocument();
