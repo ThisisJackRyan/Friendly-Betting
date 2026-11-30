@@ -22,7 +22,6 @@ export function isFinished(bet) {
   return bet?.status === 'closed' || isCalledOff(bet);
 }
 
-// No more picks: finished, or past its close time.
 // How far a phone's clock may be off from the server's when judging a close
 // time: a refused pick within this of closesAt counts as late (api.js), and
 // a late page reopens only for a close time further out than this
@@ -36,6 +35,7 @@ export function closesAtMs(bet) {
   return typeof value?.toMillis === 'function' ? value.toMillis() : null;
 }
 
+// No more picks: finished, or past its close time.
 export function isClosed(bet, now = Date.now()) {
   if (!bet) return true;
   if (isFinished(bet)) return true;

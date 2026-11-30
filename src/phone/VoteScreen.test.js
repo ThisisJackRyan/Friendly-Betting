@@ -1463,14 +1463,21 @@ describe('a pick or rename that came in after the close time', () => {
 
   // The late line, where it must be: right under the closed heading, before
   // the bars, announced as a status in plain ink (not the error style).
+  // The note sits in an always-mounted live region (the wrapper), which is
+  // the one announcing it; the note itself has no role.
   const expectLateUnderHeading = () => {
     const note = screen.getByText(LATE);
-    expect(note).toHaveAttribute('role', 'status');
     expect(note).toHaveClass('late-pick-note');
     expect(note).not.toHaveClass('form-error');
+    expect(note).not.toHaveAttribute('role');
+    expect(note).not.toHaveAttribute('aria-live');
+    const region = note.parentElement;
+    expect(region).toHaveClass('late-pick-status');
+    expect(region).toHaveAttribute('role', 'status');
+    expect(region).toHaveAttribute('aria-live', 'polite');
     const heading = screen.getByText('Picks are closed. The final call is coming.');
-    expect(heading.nextElementSibling).toBe(note);
-    expect(note.nextElementSibling).toHaveClass('bars');
+    expect(heading.nextElementSibling).toBe(region);
+    expect(region.nextElementSibling).toHaveClass('bars');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     return note;
   };
@@ -1509,6 +1516,38 @@ describe('a pick or rename that came in after the close time', () => {
     expect(screen.queryByText(/try again|another go/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/saving was blocked/i)).not.toBeInTheDocument();
     expect(castVote).toHaveBeenCalledTimes(1);
+  });
+
+  test('the live region is there, empty and out of the layout, whenever picks are closed', async () => {
+    subscribeBet.mockImplementation((_code, onChange) => { onChange({ ...openBet, closesAt: 1 }); return () => {}; });
+    renderAt('/b/abc123', <VoteScreen />);
+    const heading = await screen.findByText('Picks are closed. The final call is coming.');
+    const region = heading.nextElementSibling;
+    expect(region).toHaveClass('late-pick-status');
+    expect(region).toHaveAttribute('role', 'status');
+    expect(region).toHaveAttribute('aria-live', 'polite');
+    expect(region).toBeEmptyDOMElement();
+    expect(region.nextElementSibling).toHaveClass('bars');
+    // Empty, it takes no space (phone.css).
+    const css = fs.readFileSync(path.join(__dirname, 'phone.css'), 'utf8');
+    expect(css).toMatch(/\.phone \.late-pick-status:empty \{[^}]*position: absolute;[^}]*height: 1px;[^}]*\}/);
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  test('on a late refusal the region mounts empty first, then the note goes in', async () => {
+    subscribeBet.mockImplementation((_code, onChange) => { onChange(closingBet); return () => {}; });
+    castVote.mockImplementation(async () => { throw late(); });
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+    const heading = await screen.findByText('Picks are closed. The final call is coming.');
+    const region = heading.nextElementSibling;
+    expect(region).toHaveClass('late-pick-status');
+    expect(region).toBeEmptyDOMElement();
+    const note = await screen.findByText(LATE);
+    // The same region, now holding the note.
+    expect(heading.nextElementSibling).toBe(region);
+    expect(note.parentElement).toBe(region);
+    expect(Element.prototype.scrollIntoView.mock.contexts[0]).toBe(note);
   });
 
   test('with reduced motion the late line scrolls into view without animation', async () => {

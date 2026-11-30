@@ -39,6 +39,11 @@ import { NAME_PLACEHOLDER } from './nameEditCopy';
 import { cleanName, NAME_MAX } from './votes';
 
 const LOAD_ERROR = 'Could not open this bet.';
+// How long after the closed block (and its empty live region) mounts the
+// late-pick note goes in, so assistive tech has the region before its text
+// arrives and announces it.
+export const LATE_NOTE_DELAY_MS = 100;
+
 // How long a name save may show Saving… before the form gives up and shows
 // the save error. A later success still lands.
 export const RENAME_WAIT_MS = 10000;
@@ -77,6 +82,9 @@ const VoteScreen = () => {
   // Why, in words (PICKS_CLOSED in api.js), shown with the closed state.
   const [lateNote, setLateNote] = useState('');
   const lateNoteRef = useRef(null);
+  // The note as put into the live region, after LATE_NOTE_DELAY_MS: { text, key }.
+  const [lateShown, setLateShown] = useState(null);
+  const lateKey = useRef(0);
   // The close time the page had when it went late-closed, and since then.
   const lateFrom = useRef(null);
   const betRef = useRef(bet);
@@ -180,10 +188,22 @@ const VoteScreen = () => {
   const lateUnderHeading = Boolean(lateNote) && closedShown;
   const lateInErrorSpot = Boolean(lateNote) && !closedShown && !settled;
   useEffect(() => {
+    if (!lateUnderHeading) {
+      setLateShown(null);
+      return undefined;
+    }
+    // A fresh key each time, so a repeat of the same line is announced again.
+    const timer = setTimeout(() => {
+      lateKey.current += 1;
+      setLateShown({ text: lateNote, key: lateKey.current });
+    }, LATE_NOTE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [lateUnderHeading, lateNote]);
+  useEffect(() => {
     const node = lateNoteRef.current;
-    if (!lateUnderHeading || typeof node?.scrollIntoView !== 'function') return;
+    if (!lateShown || typeof node?.scrollIntoView !== 'function') return;
     node.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
-  }, [lateUnderHeading]);
+  }, [lateShown]);
 
   const final = Boolean(settled);
   useEffect(() => {
@@ -416,11 +436,15 @@ const VoteScreen = () => {
                   <FiSlash className="state-icon" size={16} aria-hidden="true" />
                   Picks are closed. The final call is coming.
                 </p>
-                {lateUnderHeading && (
-                  <p className="late-pick-note" role="status" ref={lateNoteRef}>
-                    {lateNote}
-                  </p>
-                )}
+                {/* Always here with the closed block, empty and taking no space
+                    until a late refusal's note goes in. */}
+                <div className="late-pick-status" role="status" aria-live="polite">
+                  {lateShown && (
+                    <p key={lateShown.key} className="late-pick-note" ref={lateNoteRef}>
+                      {lateShown.text}
+                    </p>
+                  )}
+                </div>
                 <Bars bet={bet} />
                 <Link className="text-link" href={`/t/${bet.id || code}`}>
                   See the picks
