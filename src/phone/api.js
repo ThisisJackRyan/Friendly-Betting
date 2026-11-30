@@ -3,6 +3,7 @@ import {
   deleteField,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   onSnapshot,
   query,
@@ -24,29 +25,68 @@ import { requestBetPush, requestPickPush } from './betPush';
 import { timestampMs, UNDO_RULES_WINDOW_MS } from './undoSettle.js';
 import { cleanName, mergeVotes, voteFromDoc, withVotes } from './votes';
 
-async function createBetHere(fields) {
+// Writes bets/{identity.code} once. The code and createdAt are picked once
+// per bet (pendingIdentity), not per attempt: Firestore retries a transaction
+// whose commit failed on the network even when the commit landed, and that
+// retry, like a retry of the same bet, then finds our own doc. That is the
+// save, not a collision. Only someone else's doc moves us to a new code.
+async function createBetHere(fields, identity) {
   let lastError = null;
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const code = makeCode();
+    const { code, createdAt } = identity;
     const ref = doc(db, 'bets', code);
     try {
       await runTransaction(db, async (tx) => {
         const snap = await tx.get(ref);
         if (snap.exists()) {
+          if (isOwnBet(snap.data(), fields, createdAt)) return;
           const collision = new Error('collision');
           collision.code = 'collision';
           throw collision;
         }
-        tx.set(ref, newBetDoc(fields, code));
+        tx.set(ref, newBetDoc(fields, code, createdAt));
       });
       return code;
     } catch (err) {
       lastError = err;
-      if (err?.code === 'collision' || err?.message === 'collision') continue;
+      if (err?.code === 'collision' || err?.message === 'collision') {
+        identity.code = makeCode();
+        identity.createdAt = Date.now();
+        continue;
+      }
       throw err;
     }
   }
   throw lastError || new Error(CREATE_ERROR_COPY.failed);
+}
+
+function isOwnBet(data, fields, createdAt) {
+  return Boolean(data) && data.createdByID === fields?.createdByID && data.createdAt === createdAt;
+}
+
+// The code and createdAt of the client create in progress, kept until it
+// succeeds so a retry of the same bet (createKey: the same fields, close time
+// included) writes the same doc.
+let pendingIdentity = null;
+
+function createIdentity(key) {
+  if (!pendingIdentity || pendingIdentity.key !== key) {
+    pendingIdentity = { key, code: makeCode(), createdAt: Date.now() };
+  }
+  return pendingIdentity;
+}
+
+function createSucceeded(key, code) {
+  if (pendingIdentity?.key === key) pendingIdentity = null;
+  return code;
+}
+
+// After a client create timed out or hit the network: did it land anyway?
+// One server read, capped at CREATE_RECONCILE_MS; a failed or hung read is a no.
+async function landedHere(fields, identity) {
+  const { code, createdAt } = identity;
+  const read = await settleWithin(getDocFromServer(doc(db, 'bets', code)), CREATE_RECONCILE_MS);
+  return Boolean(read.ok && read.value?.exists() && isOwnBet(read.value.data(), fields, createdAt));
 }
 
 // With the paywall on, every new bet (Create and Run it back) goes through
@@ -61,14 +101,21 @@ async function createBetHere(fields) {
 // CREATE_TIMEOUT_MS when the write hangs. Offline, a Firestore transaction
 // otherwise retries for ~35s and then rejects with "Connection failed.".
 //
+// Paywall off, a write that timed out or hit a network error may have landed:
+// before failing, bets/{code} is read from the server (capped at
+// CREATE_RECONCILE_MS), and if it is ours the save succeeded. The code and
+// createdAt are kept for the same bet (createKey) until it saves, so its
+// retry writes the same doc or finds it there: never a second bet.
+//
 // A save that timed out may still land. Only a retry of the same bet
-// (createKey) waits for it, so the same bet is never made twice: if it
-// landed, that's the bet. A create with other fields starts at once and never
-// waits on a hung save; if the earlier save lands late anyway (a retry with
-// different fields, or no retry at all), it is a separate bet in My bets.
-// After CREATE_STALL_CAP_MS from the save's start the stalled save is dropped
-// (and its POST /api/bets aborted, paywall on), so a hang can't block later
-// creates, the same bet's retry included, until the page is reloaded.
+// (createKey: the same fields, close time included) waits for it: if it
+// landed, that's the bet. A create with other fields, a changed close time
+// alone included, is a new bet: it starts at once and never waits on a hung
+// save; if the earlier save lands late anyway (a retry with different fields,
+// or no retry at all), it is a separate bet in My bets. After CREATE_STALL_CAP_MS from the save's
+// start the stalled save is dropped (and its POST /api/bets aborted, paywall
+// on), so a hang can't block later creates, the same bet's retry included,
+// until the page is reloaded.
 export async function createBet(fields) {
   if (isOffline()) throw createNetworkError('offline');
   const key = createKey(fields);
@@ -78,21 +125,27 @@ export async function createBet(fields) {
     const earlier = await settleWithin(prior.promise, wait);
     if (earlier.pending && Date.now() < prior.dropAt) throw createNetworkError('timeout');
     dropStall(prior);
-    if (earlier.ok) return earlier.value;
+    if (earlier.ok) return createSucceeded(key, earlier.value);
   }
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const startedAt = Date.now();
-  const run = proPaywallEnabled() ? createBetOnServer(fields, controller?.signal) : createBetHere(fields);
+  const identity = proPaywallEnabled() ? null : createIdentity(key);
+  const run = identity ? createBetHere(fields, identity) : createBetOnServer(fields, controller?.signal);
   const outcome = await settleWithin(run, CREATE_TIMEOUT_MS);
   if (outcome.pending) {
     const entry = { key, promise: run, dropAt: startedAt + CREATE_STALL_CAP_MS, controller, timer: null };
     entry.timer = setTimeout(() => dropStall(entry), Math.max(0, entry.dropAt - Date.now()));
     stalledCreate = entry;
+    if (identity && await landedHere(fields, identity)) {
+      dropStall(entry);
+      return createSucceeded(key, identity.code);
+    }
     throw createNetworkError('timeout');
   }
-  if (outcome.ok) return outcome.value;
+  if (outcome.ok) return createSucceeded(key, outcome.value);
   const err = outcome.error;
   if (isCreateNetworkError(err) || isOffline()) {
+    if (identity && await landedHere(fields, identity)) return createSucceeded(key, identity.code);
     throw createNetworkError(isCreateNetworkError(err) ? err.code : 'offline', err);
   }
   throw err;
@@ -109,6 +162,10 @@ export const CREATE_TIMEOUT_MS = 12000;
 // so if it lands after the cap it is a separate bet.
 export const CREATE_STALL_CAP_MS = 60000;
 
+// How long the check for a client save that may have landed can take, so the
+// error shows within CREATE_TIMEOUT_MS + CREATE_RECONCILE_MS.
+export const CREATE_RECONCILE_MS = 4000;
+
 // The last save that timed out, while it might still land:
 // { key, promise, dropAt, controller, timer }.
 let stalledCreate = null;
@@ -124,14 +181,14 @@ function dropStall(entry) {
 export function __resetCreateForTests() {
   if (stalledCreate) clearTimeout(stalledCreate.timer);
   stalledCreate = null;
+  pendingIdentity = null;
 }
 
-// The same bet, give or take its close time (Run it back's moves with the
-// clock). That holds for Create too: a retry with only closesAt changed is
-// still the same bet.
+// The same bet means the same fields, close time included. A retry with
+// only closesAt changed is a new bet: it gets its own code and createdAt and
+// never waits on or reuses the earlier save.
 function createKey(fields) {
-  const { closesAt, ...rest } = fields || {};
-  return JSON.stringify(rest);
+  return JSON.stringify(fields || {});
 }
 
 // { ok: true, value } or { ok: false, error } if the promise settles within
@@ -742,6 +799,26 @@ export async function renameVote(code, voterId, name) {
     await renameLegacyVote(code, voterId, trimmed);
     noteVoteDocsDenied();
   }
+}
+
+// The name on the voter's pick as the server has it now, merged as renameVote
+// reads it (the voter's doc, unless the rules deny vote docs, and the bet's
+// `votes` array); null when there is no pick. Skips the cache, so VoteScreen
+// can tell whether a rename that timed out or hit the network landed.
+export async function readVoteName(code, voterId) {
+  if (!voterId) return null;
+  const ownRead = voteDocsDenied
+    ? Promise.resolve(null)
+    : getDocFromServer(voteRef(code, voterId)).catch((err) => {
+      if (!isDenied(err)) throw err;
+      noteVoteDocsDenied();
+      return null;
+    });
+  const [own, bet] = await Promise.all([ownRead, getDocFromServer(doc(db, 'bets', code))]);
+  const mine = own?.exists() ? voteFromDoc(voterId, own.data()) : null;
+  const votes = bet.exists() ? bet.data().votes : [];
+  const merged = mergeVotes(votes, mine ? [mine] : []).filter((item) => item.voterId === voterId).pop();
+  return merged ? merged.name ?? '' : null;
 }
 
 async function renameLegacyVote(code, voterId, trimmed) {

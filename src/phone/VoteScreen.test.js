@@ -2,9 +2,9 @@ import fs from 'fs';
 import path from 'path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import VoteScreen from './VoteScreen';
+import VoteScreen, { RENAME_RECONCILE_MS, RENAME_WAIT_MS } from './VoteScreen';
 import TallyScreen from './TallyScreen';
-import { castVote, renameVote, settleBet, subscribeBet } from './api';
+import { castVote, readVoteName, renameVote, settleBet, subscribeBet } from './api';
 import { NAME_EDIT_COPY, NAME_PLACEHOLDER, NAME_REQUIRED } from './nameEditCopy';
 import { rememberName, useIdentity } from './identity';
 import { shareMessage } from './share';
@@ -45,6 +45,7 @@ jest.mock('./api', () => ({
   hydrateBet: async (bet) => bet,
   castVote: jest.fn(async () => {}),
   renameVote: jest.fn(async () => {}),
+  readVoteName: jest.fn(async () => null),
   settleBet: jest.fn(async () => {}),
 }));
 
@@ -1406,6 +1407,8 @@ describe('adding or editing a name after picking', () => {
       jest.useFakeTimers();
       user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
       rememberName.mockClear();
+      readVoteName.mockReset();
+      readVoteName.mockImplementation(async () => 'Sam');
       current = pickedAs('Sam');
     });
 
@@ -1541,6 +1544,87 @@ describe('adding or editing a name after picking', () => {
         lands[0]();
       });
       expect(rememberName.mock.calls).toEqual([['Jo']]);
+    });
+
+    describe('the server is checked before a slow or dropped save fails', () => {
+      const dropped = () => Object.assign(new Error('Connection failed.'), { code: 'unavailable' });
+
+      test('timed out, and the server has the new name: the form closes with no error', async () => {
+        renameVote.mockImplementation(() => new Promise(() => {}));
+        readVoteName.mockImplementation(async () => 'John');
+        await saveAs('John');
+        await act(async () => {
+          jest.advanceTimersByTime(RENAME_WAIT_MS);
+        });
+        expect(readVoteName).toHaveBeenCalledWith('abc123', 'anon-1');
+        expect(screen.getByRole('button', { name: NAME_EDIT_COPY.editLabel('John') })).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(rememberName).toHaveBeenCalledWith('John');
+      });
+
+      test('timed out, and the server still has the old name: the save error, Save enabled', async () => {
+        renameVote.mockImplementation(() => new Promise(() => {}));
+        const input = await saveAs('John');
+        await act(async () => {
+          jest.advanceTimersByTime(RENAME_WAIT_MS);
+        });
+        expect(readVoteName).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('alert')).toHaveTextContent(NAME_EDIT_COPY.saveError);
+        expect(screen.getByRole('button', { name: NAME_EDIT_COPY.save })).toBeEnabled();
+        expect(input).toHaveValue('John');
+        expect(rememberName).not.toHaveBeenCalled();
+      });
+
+      test('a network error, and the server has the new name: a success', async () => {
+        renameVote.mockImplementation(async () => {
+          throw dropped();
+        });
+        readVoteName.mockImplementation(async () => 'John');
+        await saveAs('John');
+        await act(async () => {});
+        expect(screen.getByRole('button', { name: NAME_EDIT_COPY.editLabel('John') })).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(rememberName).toHaveBeenCalledWith('John');
+      });
+
+      test('a network error, and the server check fails: the save error', async () => {
+        renameVote.mockImplementation(async () => {
+          throw dropped();
+        });
+        readVoteName.mockImplementation(async () => {
+          throw dropped();
+        });
+        await saveAs('John');
+        await act(async () => {});
+        expect(screen.getByRole('alert')).toHaveTextContent(NAME_EDIT_COPY.saveError);
+        expect(screen.getByRole('button', { name: NAME_EDIT_COPY.save })).toBeEnabled();
+      });
+
+      test('a refused save is not checked', async () => {
+        renameVote.mockImplementation(async () => {
+          throw Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
+        });
+        await saveAs('John');
+        await act(async () => {});
+        expect(screen.getByRole('alert')).toHaveTextContent(NAME_EDIT_COPY.saveError);
+        expect(readVoteName).not.toHaveBeenCalled();
+      });
+
+      test('a hung save and a hung check: Saving… ends by RENAME_WAIT_MS + RENAME_RECONCILE_MS', async () => {
+        renameVote.mockImplementation(() => new Promise(() => {}));
+        readVoteName.mockImplementation(() => new Promise(() => {}));
+        await saveAs('John');
+        await act(async () => {
+          jest.advanceTimersByTime(RENAME_WAIT_MS + RENAME_RECONCILE_MS - 1);
+        });
+        expect(screen.getByRole('button', { name: NAME_EDIT_COPY.saving })).toBeDisabled();
+        await act(async () => {
+          jest.advanceTimersByTime(1);
+        });
+        expect(screen.getByRole('alert')).toHaveTextContent(NAME_EDIT_COPY.saveError);
+        expect(screen.getByRole('button', { name: NAME_EDIT_COPY.save })).toBeEnabled();
+        expect(rememberName).not.toHaveBeenCalled();
+      });
     });
 
     test('leaving the page mid-save clears the save timer', async () => {
