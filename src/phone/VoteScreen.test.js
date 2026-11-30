@@ -1481,6 +1481,9 @@ describe('a pick or rename that came in after the close time', () => {
     expect(screen.getByText('Picks are closed. The final call is coming.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'No' })).not.toBeInTheDocument();
+    // The pill says Closed, though this phone's clock still has a minute.
+    expect(document.querySelector('.bet-card-top .status')).toHaveTextContent('Closed');
+    expect(document.querySelector('.bet-card-top .status')).toHaveClass('closed');
     expect(screen.queryByRole('heading', { name: 'What’s your call?' })).not.toBeInTheDocument();
     expect(screen.queryByText(/try again|another go/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/saving was blocked/i)).not.toBeInTheDocument();
@@ -1520,6 +1523,49 @@ describe('a pick or rename that came in after the close time', () => {
     expect(screen.queryByRole('button', { name: /edit your name/i })).not.toBeInTheDocument();
     expect(screen.getByText(/you’re on/i)).toHaveTextContent('Yes');
     expect(screen.queryByText(/try again|another go/i)).not.toBeInTheDocument();
+  });
+
+  test('Stop voting while the page is open: a pick that loses the race shows the line and the closed state', async () => {
+    let publish = () => {};
+    subscribeBet.mockImplementation((_code, onChange) => {
+      publish = (bet) => act(() => onChange(bet));
+      onChange(openBet);
+      return () => {};
+    });
+    // The creator's clock is 30s ahead of this phone's: their "now" is still
+    // ahead here, so the page stays open until the server refuses the pick.
+    castVote.mockImplementation(async () => { throw late(); });
+    renderAt('/b/abc123', <VoteScreen />);
+    await screen.findByRole('button', { name: 'Yes' });
+    publish({ ...openBet, closesAt: Date.now() + 30 * 1000 });
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(LATE);
+    expect(screen.getByText('Picks are closed. The final call is coming.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/try again|another go/i)).not.toBeInTheDocument();
+  });
+
+  test('Stop voting flips an open page to closed at the cutoff with no new snapshot', () => {
+    jest.useFakeTimers();
+    try {
+      subscribeBet.mockImplementation((_code, onChange) => {
+        onChange({ ...openBet, closesAt: Date.now() + 2000 });
+        return () => {};
+      });
+      renderAt('/b/abc123', <VoteScreen />);
+      act(() => { jest.advanceTimersByTime(500); });
+      expect(screen.getByRole('button', { name: 'Yes' })).toBeInTheDocument();
+      expect(screen.queryByText('Picks are closed. The final call is coming.')).not.toBeInTheDocument();
+      act(() => { jest.advanceTimersByTime(1600); });
+      expect(screen.getByText('Picks are closed. The final call is coming.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+      expect(screen.queryByText(LATE)).not.toBeInTheDocument();
+      expect(castVote).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('any other refused rename keeps the name form and its own error', async () => {

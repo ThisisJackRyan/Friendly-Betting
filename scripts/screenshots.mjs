@@ -893,7 +893,7 @@ const SHOTS = [
       async run(page) {
         await page.goto(`/t/${CODE}`);
         await page.getByText('Updated live').waitFor();
-        await page.getByRole('button', { name: 'Close & settle', exact: true }).click();
+        await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
         await page.getByRole('button', { name: PROPS10_LABELS[9], exact: true }).click();
         await page.getByRole('button', { name: 'Settle & notify', exact: true }).waitFor();
         await showBars(page, '.settle');
