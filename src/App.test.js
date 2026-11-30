@@ -147,6 +147,10 @@ test('my bets is a tab with an empty state', () => {
       screen.getByText('Start one and text it to your group.', { exact: true }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/every good rivalry starts somewhere/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/told you so/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Bet overview')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Filter bets by status' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox', { name: 'Search bets' })).not.toBeInTheDocument();
     // Account (Log out, Delete account) is behind the header's person icon.
     expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
     const header = document.querySelector('.app-header');

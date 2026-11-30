@@ -2019,10 +2019,7 @@ html[data-arrive='home'] .landing-body.screen-fade {
   font-size: 12px;
 }
 .phone .bets-heading h1.screen-title {
-  margin: 4px 0 10px;
-}
-.bets-heading .intro-copy {
-  font-size: 12px;
+  margin: 4px 0;
 }
 .bet-stats {
   display: grid;

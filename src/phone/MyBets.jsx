@@ -256,6 +256,18 @@ export function MyBetsList({ user }) {
     },
     [bets, removing, uid],
   );
+  // No bets at all (not a filter or search with no results): only the heading
+  // and the No bets yet card show.
+  const noBets = Array.isArray(shown) && shown.length === 0;
+
+  // With no bets, a Friends view or a search left over would hide bets that
+  // come back, so both reset.
+  useEffect(() => {
+    if (!noBets) return;
+    setFilter('All');
+    setSearch('');
+  }, [noBets]);
+
   const friends = useMemo(() => friendStats(shown, uid), [shown, uid]);
   const counts = { All: shown?.length || 0, Open: 0, Closed: 0, Settled: 0, Friends: friends.length };
   (shown || []).forEach((bet) => {
@@ -283,7 +295,6 @@ export function MyBetsList({ user }) {
                 </h1>
                 <GoProLink chip />
               </div>
-              <p className="intro-copy">The picks, the stakes, and the “told you so” moments.</p>
             </div>
             <Link className="cta press" href="/new">
               <FiPlus size={18} aria-hidden="true" />
@@ -305,72 +316,74 @@ export function MyBetsList({ user }) {
             </div>
           ) : (
             <>
-              <div className="bet-stats" aria-label="Bet overview">
-                <div>
-                  <span>Total bets</span>
-                  <strong>{counts.All}</strong>
-                  <p>A little friendly competition</p>
-                </div>
-                <div>
-                  <span>
-                    <i className="live-dot" />
-                    Open for picks
-                  </span>
-                  <strong>{counts.Open}</strong>
-                  <p>The crew is picking sides</p>
-                </div>
-                <div>
-                  <span>Settled</span>
-                  <strong>{counts.Settled}</strong>
-                  <p>Bragging rights delivered</p>
-                </div>
-              </div>
-              <div className="bets-toolbar">
-                <div className="bet-filters" role="group" aria-label="Filter bets by status">
-                  {FILTERS.map((status) => {
-                    const locked = status === 'Friends' && friendsLocked;
-                    return (
-                      <button
-                        key={status}
-                        type="button"
-                        aria-pressed={filter === status}
-                        onClick={(event) => {
-                          if (!locked) {
-                            setFilter(status);
-                            return;
-                          }
-                          proTrigger.current = event.currentTarget;
-                          setProSheet(true);
-                        }}
-                      >
-                        {status}
-                        <span>{counts[status]}</span>
-                        {locked && <ProChip />}
-                      </button>
-                    );
-                  })}
-                </div>
-                {filter !== 'Friends' && (
-                  <label className="bet-search">
-                    <FiSearch aria-hidden="true" />
-                    <input
-                      type="search"
-                      aria-label="Search bets"
-                      placeholder="Find a bet…"
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                    />
-                    {search && (
-                      <button type="button" aria-label="Clear search" onClick={() => setSearch('')}>
-                        <FiX aria-hidden="true" />
-                      </button>
+              {!noBets && (
+                <>
+                  <div className="bet-stats" aria-label="Bet overview">
+                    <div>
+                      <span>Total bets</span>
+                      <strong>{counts.All}</strong>
+                      <p>A little friendly competition</p>
+                    </div>
+                    <div>
+                      <span>
+                        <i className="live-dot" />
+                        Open for picks
+                      </span>
+                      <strong>{counts.Open}</strong>
+                      <p>The crew is picking sides</p>
+                    </div>
+                    <div>
+                      <span>Settled</span>
+                      <strong>{counts.Settled}</strong>
+                      <p>Bragging rights delivered</p>
+                    </div>
+                  </div>
+                  <div className="bets-toolbar">
+                    <div className="bet-filters" role="group" aria-label="Filter bets by status">
+                      {FILTERS.map((status) => {
+                        const locked = status === 'Friends' && friendsLocked;
+                        return (
+                          <button
+                            key={status}
+                            type="button"
+                            aria-pressed={filter === status}
+                            onClick={(event) => {
+                              if (!locked) {
+                                setFilter(status);
+                                return;
+                              }
+                              proTrigger.current = event.currentTarget;
+                              setProSheet(true);
+                            }}
+                          >
+                            {status}
+                            <span>{counts[status]}</span>
+                            {locked && <ProChip />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {filter !== 'Friends' && (
+                      <label className="bet-search">
+                        <FiSearch aria-hidden="true" />
+                        <input
+                          type="search"
+                          aria-label="Search bets"
+                          placeholder="Find a bet…"
+                          value={search}
+                          onChange={(event) => setSearch(event.target.value)}
+                        />
+                        {search && (
+                          <button type="button" aria-label="Clear search" onClick={() => setSearch('')}>
+                            <FiX aria-hidden="true" />
+                          </button>
+                        )}
+                      </label>
                     )}
-                  </label>
-                )}
-              </div>
-              {filter === 'Friends' ? (
-                <FriendsView friends={friends} />
-              ) : shown.length === 0 ? (
+                  </div>
+                </>
+              )}
+              {noBets ? (
                 <div className="empty bets-empty">
                   <span className="empty-mark" aria-hidden="true">
                     <FiPlus size={28} />
@@ -382,6 +395,8 @@ export function MyBetsList({ user }) {
                     <FiArrowUpRight aria-hidden="true" />
                   </Link>
                 </div>
+              ) : filter === 'Friends' ? (
+                <FriendsView friends={friends} />
               ) : visible.length === 0 ? (
                 <div className="empty bets-empty">
                   <span className="empty-mark">
