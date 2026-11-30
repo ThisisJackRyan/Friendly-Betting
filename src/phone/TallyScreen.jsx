@@ -5,7 +5,7 @@ import Link from '../platform/Link';
 import { useParams, useRouter } from '../platform/navigation';
 import { FiChevronLeft, FiShare2 } from 'react-icons/fi';
 import { BetFacts } from './ProductUI';
-import { callOffBet, settleBet, undoSettle } from './api';
+import { callOffBet, saveBet, settleBet, undoSettle } from './api';
 import { useLiveBet } from './useLiveBet';
 import { canSettleBet, isBetCreator } from './creatorSession';
 import { isFinished } from './betStatus';
@@ -44,6 +44,8 @@ import { useInviteShare } from '../ads/useInviteShare';
 import { useSettleAd } from '../ads/useSettleAd';
 import { focusIsFree } from '../ads/AdThanks';
 import { useProBadge } from './useEntitlement';
+import CloseTimeEditor from './CloseTimeEditor';
+import { CLOSE_TIME_COPY, useCloseTick } from './closeTime';
 
 const INVITE_LABEL = 'Text the crew';
 
@@ -52,6 +54,14 @@ const LOAD_ERROR = 'Couldn’t load the crew’s picks. Try again in a bit.';
 // The Call off confirm. The reveal after keeps REVEAL_COPY.calledOffSub.
 const CALL_OFF_COPY = 'Nobody wins this one.';
 const CALL_OFF_FAILED = 'Couldn\u2019t call off this bet. Try again.';
+
+// The settle entry point.
+const PICK_WINNER_LABEL = 'Pick the winner';
+
+// Under the question once picks are closed and the bet isn't settled: the
+// creator's own next step, or what everyone else is waiting on.
+const CLOSED_LINE = 'Picks are closed. The final call is coming.';
+const CLOSED_LINE_CREATOR = 'Picks are closed. Pick the winner when you know.';
 
 const UNDO_TOO_LATE = 'Too late to undo.';
 const UNDO_FAILED = 'Couldn\u2019t undo that. Try again.';
@@ -64,6 +74,12 @@ function undoErrorCopy(err, expired) {
   if (expired || err?.message === UNDO_TOO_LATE) return UNDO_TOO_LATE;
   if (err?.code === 'permission-denied') return UNDO_FAILED;
   return friendlyError(err, UNDO_FAILED);
+}
+
+// Stop voting's own line for a rules refusal, as Call off does.
+function stopErrorCopy(err) {
+  if (err?.code === 'permission-denied') return CLOSE_TIME_COPY.stopFailed;
+  return friendlyError(err, CLOSE_TIME_COPY.stopFailed);
 }
 
 // Call off's own line for a rules refusal, not the generic save one.
@@ -130,6 +146,15 @@ const TallyScreen = () => {
   const [undoError, setUndoError] = useState('');
   const [callOff, setCallOff] = useState({ open: false, busy: false, error: '' });
   const callOffTrigger = useRef(null);
+  const [stopVoting, setStopVoting] = useState({ open: false, busy: false, error: '' });
+  const stopTrigger = useRef(null);
+  const pickWinnerButton = useRef(null);
+  // The close-time editor opens under the meta line, from Set close time or
+  // Change there, or from Reopen voting in the link row once picks stopped.
+  const [closeEditor, setCloseEditor] = useState(false);
+  const closeTimeTrigger = useRef(null);
+  const reopenTrigger = useRef(null);
+  const refocusCloseTime = useRef(false);
   const resultRef = useRef(null);
   const inviteButton = useRef(null);
   // Where focus goes once an ad's thank-you has closed: back to Text the
@@ -280,6 +305,46 @@ const TallyScreen = () => {
     }
   };
 
+  // Kept voting open: back to the Stop voting button.
+  const closeStopVoting = () => {
+    setStopVoting({ open: false, busy: false, error: '' });
+    stopTrigger.current?.focus();
+  };
+
+  // Ends picks now by moving closesAt to this moment. The bet stays open for
+  // the creator to pick the winner or call it off.
+  const confirmStopVoting = async () => {
+    if (stopVoting.busy) return;
+    setStopVoting({ open: true, busy: true, error: '' });
+    const closesAt = Date.now();
+    try {
+      await saveBet(betId, { closesAt });
+      showClosesAt(closesAt);
+      setStopVoting({ open: false, busy: false, error: '' });
+      // Stop voting is gone now; the next move is picking the winner.
+      pickWinnerButton.current?.focus();
+    } catch (err) {
+      setStopVoting({ open: true, busy: false, error: stopErrorCopy(err) });
+    }
+  };
+
+  // A saved close time shows right away; the snapshot brings the same value.
+  const showClosesAt = (closesAt) => {
+    setBet((current) => (current ? { ...current, closesAt } : current));
+  };
+
+  // After a save or Cancel, focus goes back to whichever link now stands for
+  // the close time (see the effect below).
+  const closeCloseEditor = () => {
+    refocusCloseTime.current = true;
+    setCloseEditor(false);
+  };
+
+  const startSettling = () => {
+    setCloseEditor(false);
+    setSettling(true);
+  };
+
   const inviteText = () => formatInvite({
     title: questionOf(bet),
     stake: bet.stake,
@@ -321,6 +386,16 @@ const TallyScreen = () => {
   const canSettle = canSettleBet(user, bet);
   // Only an open bet can be called off; a settle can only be undone.
   const canCallOff = canSettle && !isFinished(bet);
+  // Picks can be stopped only while they are open; the close time can be set
+  // on any bet that isn't finished (a future time reopens stopped picks).
+  const canStopVoting = canCallOff && votingOpen(bet);
+  useCloseTick(bet?.closesAt);
+  const editingCloseTime = closeEditor && canCallOff && !settling;
+  useEffect(() => {
+    if (!refocusCloseTime.current || editingCloseTime) return;
+    refocusCloseTime.current = false;
+    (closeTimeTrigger.current || reopenTrigger.current)?.focus();
+  });
   const result = settlementOf(bet);
   const settled = buildReveal({ bet, viewerId: user?.uid });
   const reveal = minElapsed && bet !== undefined;
@@ -404,9 +479,44 @@ const TallyScreen = () => {
             </div>
             <h2 className="question-xl">{questionOf(bet)}</h2>
             <div className="vote-meta">
-              {bet.closesAt && votingOpen(bet) ? <p className="closes">Picks close {formatCloses(bet.closesAt)}</p> : null}
-              {!settled && !votingOpen(bet) && <p className="closes">Picks are closed. The final call is coming.</p>}
+              {bet.closesAt && votingOpen(bet) ? (
+                <p className="closes">
+                  Picks close {formatCloses(bet.closesAt)}
+                  {canStopVoting && !settling && !editingCloseTime && (
+                    <>
+                      {' '}
+                      <button
+                        ref={closeTimeTrigger}
+                        type="button"
+                        className="text-link close-time-toggle"
+                        aria-label={CLOSE_TIME_COPY.change}
+                        disabled={locked}
+                        onClick={() => setCloseEditor(true)}
+                      >
+                        {CLOSE_TIME_COPY.changeShort}
+                      </button>
+                    </>
+                  )}
+                </p>
+              ) : null}
+              {!bet.closesAt && canStopVoting && !settling && !editingCloseTime && (
+                <p className="closes">
+                  <button
+                    ref={closeTimeTrigger}
+                    type="button"
+                    className="text-link close-time-toggle"
+                    disabled={locked}
+                    onClick={() => setCloseEditor(true)}
+                  >
+                    {CLOSE_TIME_COPY.set}
+                  </button>
+                </p>
+              )}
+              {!settled && !votingOpen(bet) && <p className="closes">{canSettle ? CLOSED_LINE_CREATOR : CLOSED_LINE}</p>}
             </div>
+            {editingCloseTime && (
+              <CloseTimeEditor bet={bet} code={betId} disabled={locked} onSaved={showClosesAt} onClose={closeCloseEditor} />
+            )}
             <BetFacts bet={bet} />
             <hr className="meta-rule" />
             {settled ? (
@@ -452,20 +562,52 @@ const TallyScreen = () => {
               )}
             </div>}
             {canSettle && !settling && (
-              <button type="button" className="danger press" onClick={() => setSettling(true)}>
-                Close & settle
-              </button>
-            )}
-            {canCallOff && !settling && (
-              <button
-                ref={callOffTrigger}
-                type="button"
-                className="text-link tally-call-off"
-                disabled={locked}
-                onClick={() => setCallOff({ open: true, busy: false, error: '' })}
-              >
-                Call off
-              </button>
+              <div className="tally-creator-actions">
+                {/* Under Text the crew while picks are open; the one green button once they stop. */}
+                <button
+                  ref={pickWinnerButton}
+                  type="button"
+                  className={votingOpen(bet) ? 'secondary press tally-pick-winner' : 'cta press tally-pick-winner'}
+                  onClick={startSettling}
+                >
+                  {PICK_WINNER_LABEL}
+                </button>
+                {canCallOff && (
+                  <div className="tally-link-row">
+                    {canStopVoting && (
+                      <button
+                        ref={stopTrigger}
+                        type="button"
+                        className="text-link tally-stop-voting"
+                        disabled={locked}
+                        onClick={() => setStopVoting({ open: true, busy: false, error: '' })}
+                      >
+                        {CLOSE_TIME_COPY.stop}
+                      </button>
+                    )}
+                    {!canStopVoting && !editingCloseTime && (
+                      <button
+                        ref={reopenTrigger}
+                        type="button"
+                        className="text-link close-time-toggle"
+                        disabled={locked}
+                        onClick={() => setCloseEditor(true)}
+                      >
+                        {CLOSE_TIME_COPY.reopen}
+                      </button>
+                    )}
+                    <button
+                      ref={callOffTrigger}
+                      type="button"
+                      className="text-link tally-call-off"
+                      disabled={locked}
+                      onClick={() => setCallOff({ open: true, busy: false, error: '' })}
+                    >
+                      Call off
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
             {canSettle && settling && (
               <SettlePicker bet={bet} voterId={user?.uid} saving={saving} onPick={confirmSettle} onCancel={() => setSettling(false)} />
@@ -484,6 +626,18 @@ const TallyScreen = () => {
           error={callOff.error}
           onConfirm={confirmCallOff}
           onCancel={closeCallOff}
+        />
+      )}
+      {stopVoting.open && (
+        <ConfirmDialog
+          title={CLOSE_TIME_COPY.stopTitle}
+          copy={CLOSE_TIME_COPY.stopCopy}
+          confirmLabel={CLOSE_TIME_COPY.stop}
+          busyLabel={CLOSE_TIME_COPY.stopBusy}
+          busy={stopVoting.busy}
+          error={stopVoting.error}
+          onConfirm={confirmStopVoting}
+          onCancel={closeStopVoting}
         />
       )}
       {invite.thanks}
