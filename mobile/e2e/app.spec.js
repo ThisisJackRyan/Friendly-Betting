@@ -9,7 +9,7 @@ test('shared mobile home, create slides, stake and creator gate', async ({ page 
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Good times. Better stakes.' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /A little rivalry/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('home.png'), animations: 'disabled', scale: 'css' });
   await page.getByRole('link', { name: 'Start a bet', exact: true }).click();
@@ -97,7 +97,7 @@ test('browser back walks the create steps and keeps the draft', async ({ page })
   await expect(page.getByRole('button', { name: /Money Line/ })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/127\.0\.0\.1:5173\/$/);
-  await expect(page.getByRole('heading', { name: 'Good times. Better stakes.' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /A little rivalry/ })).toBeVisible();
 
   // A refresh on a step hash starts Create over cleanly.
   await page.goto('/new/prop#step-3');
@@ -248,7 +248,7 @@ test('making a bet lands on its live tally, opens the share sheet once, and back
   // Back (the iOS swipe and Android back use the same history) skips Create.
   await page.goBack();
   await expect(page).toHaveURL(/127\.0\.0\.1:5173\/$/);
-  await expect(page.getByRole('heading', { name: 'Good times. Better stakes.' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /A little rivalry/ })).toBeVisible();
   // Forward returns to the tally, again with no sheet.
   await page.goForward();
   await expect(page).toHaveURL(/\/t\/crew123$/);
@@ -294,7 +294,7 @@ test('a walk back the WebView drops still opens the tally, and back goes home', 
   // The spent steps are still behind the tally: back skips them to home.
   await page.goBack();
   await expect(page).toHaveURL(/127\.0\.0\.1:5173\/$/);
-  await expect(page.getByRole('heading', { name: 'Good times. Better stakes.' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /A little rivalry/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -310,7 +310,7 @@ test('a walk back that lands after the fallback leaves the tally up, and back go
 
   await page.goBack();
   await expect(page).toHaveURL(/127\.0\.0\.1:5173\/$/);
-  await expect(page.getByRole('heading', { name: 'Good times. Better stakes.' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /A little rivalry/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -849,7 +849,7 @@ test('a tally opened from My bets backs out to My bets, and Home from Create unw
   expect(homeColors.link).not.toBe(homeColors.accent);
   await createHome.click();
   await expect(page).toHaveURL(/127\.0\.0\.1:5173\/$/);
-  await expect(page.getByRole('heading', { name: 'Good times. Better stakes.' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /A little rivalry/ })).toBeVisible();
   expect(await appIndex(page)).toBe(0);
   await page.goBack();
   await expect(page).not.toHaveURL(/127\.0\.0\.1:5173\/(?:bets|new.*)$/);
