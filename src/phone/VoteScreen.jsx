@@ -68,6 +68,10 @@ const VoteScreen = () => {
   const [saving, setSaving] = useState(false);
   // A name just saved on the voter's pick, shown until a snapshot has it.
   const [renamed, setRenamed] = useState(null);
+  // A pick or rename refused for coming in after the close time
+  // (picks-closed in api.js): the bet reads as closed here from then on, even
+  // when this phone's clock is a little behind the server's.
+  const [lateClosed, setLateClosed] = useState(false);
   const minElapsed = useMinHold(code);
   const alive = useRef(true);
   // The name save waiting on a snapshot to confirm it, if any.
@@ -86,6 +90,7 @@ const VoteScreen = () => {
     setOptimistic(null);
     setSavedPick(null);
     setRenamed(null);
+    setLateClosed(false);
   }, [code]);
 
   const recorded = hasVote(bet, optimistic);
@@ -125,7 +130,7 @@ const VoteScreen = () => {
   const tally = withName(withOptimisticVote(bet, optimistic), user?.uid, renamed);
   const selectedId = pendingId || existing?.optionId || null;
   const selected = (bet?.options || []).find((option) => option.id === selectedId);
-  const open = bet ? votingOpen(bet) : false;
+  const open = bet ? votingOpen(bet) && !lateClosed : false;
   const showVoted = Boolean(selected);
   const reveal = minElapsed && bet !== undefined;
   const settled = buildReveal({ bet, viewerId: user?.uid });
@@ -182,6 +187,7 @@ const VoteScreen = () => {
       setPendingId(null);
       setOptimistic(null);
       setSavedPick(null);
+      if (err?.code === 'picks-closed') setLateClosed(true);
       setError(friendlyError(err, 'Your pick didn’t stick. Give it another go.'));
     } finally {
       setSaving(false);
@@ -219,6 +225,12 @@ const VoteScreen = () => {
       if (!timedOut) release();
       if (err) {
         if (alive.current) setRenamed(null);
+        // Late: the name form closes with the rest of the pick controls, so
+        // the page says why.
+        if (err.code === 'picks-closed' && alive.current) {
+          setLateClosed(true);
+          setError(err.message);
+        }
         reject(err);
         return;
       }

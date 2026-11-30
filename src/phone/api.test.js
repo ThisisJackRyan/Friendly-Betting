@@ -2,7 +2,7 @@ import { deleteDoc, getDocs, onSnapshot, runTransaction, writeBatch } from 'fire
 import { getDocs as liteGetDocs, getFirestore as liteGetFirestore } from 'firebase/firestore/lite';
 import { app, auth } from '../Config/firebase-config';
 import {
-  __resetCreateForTests, __resetLiveBetsForTests, __resetVoteRulesForTests, CREATE_STALL_CAP_MS, CREATE_TIMEOUT_MS, STALE_BET_FRESH_READ_MS, callOffBet, castVote, deleteBet, readVoteDocs, renameVote, saveBet, settleBet, subscribeBet,
+  __resetCreateForTests, __resetLiveBetsForTests, __resetVoteRulesForTests, CLOSE_SKEW_MS, CREATE_STALL_CAP_MS, PICKS_CLOSED, CREATE_TIMEOUT_MS, STALE_BET_FRESH_READ_MS, callOffBet, castVote, deleteBet, readVoteDocs, renameVote, saveBet, settleBet, subscribeBet,
   subscribeMyBets, undoSettle,
 } from './api';
 import { rememberBet } from './notificationStore';
@@ -1906,5 +1906,104 @@ describe('creating a bet', () => {
         expect(global.fetch).not.toHaveBeenCalled();
       });
     });
+  });
+});
+
+describe('a pick or rename after the close time', () => {
+  // The rules (beforeClose) refuse the write at the commit: nothing lands.
+  const refuseAtCommit = () => runTransaction.mockImplementation(async (_db, run) => {
+    const before = stored;
+    await run(tx);
+    stored = before;
+    throw denied();
+  });
+  const pick = { voterId: 'maya', name: 'Maya', optionId: 'a' };
+
+  test('copy and skew', () => {
+    expect(PICKS_CLOSED).toBe('Picks closed before yours went in.');
+    expect(CLOSE_SKEW_MS).toBe(2 * 60 * 1000);
+  });
+
+  test('a refused pick on a bet closing within the skew is picks-closed (vote doc and array fallback)', async () => {
+    stored = { ...stored, closesAt: Date.now() + 60 * 1000 };
+    refuseAtCommit();
+    await expect(castVote('abc123', pick)).rejects.toMatchObject({ code: 'picks-closed', message: PICKS_CLOSED });
+    expect(runTransaction).toHaveBeenCalledTimes(2);
+    expect(rememberBet).not.toHaveBeenCalled();
+    expect(requestPickPush).not.toHaveBeenCalled();
+    expect(stored.votes).toHaveLength(2);
+    // The failed fallback teaches nothing: the next pick tries the vote doc first.
+    runTransaction.mockClear();
+    await expect(castVote('abc123', pick)).rejects.toMatchObject({ code: 'picks-closed' });
+    expect(runTransaction).toHaveBeenCalledTimes(2);
+  });
+
+  test('a refused pick on a bet whose close time has passed by the server is picks-closed', async () => {
+    stored = { ...stored, closesAt: Date.now() + 1000 };
+    refuseAtCommit();
+    await expect(castVote('abc123', pick)).rejects.toThrow(PICKS_CLOSED);
+  });
+
+  test('a Timestamp close time counts the same way', async () => {
+    const closesAt = Date.now() + 30 * 1000;
+    stored = { ...stored, closesAt: { seconds: Math.floor(closesAt / 1000), nanoseconds: 0 } };
+    // JSON copies drop methods, so give each read its own toMillis.
+    const realGet = tx.get.getMockImplementation();
+    tx.get.mockImplementation(async (ref) => {
+      const snap = await realGet(ref);
+      if (isVoteRef(ref)) return snap;
+      const data = snap.data();
+      return { exists: () => true, data: () => ({ ...data, closesAt: { ...data.closesAt, toMillis: () => closesAt } }) };
+    });
+    refuseAtCommit();
+    await expect(castVote('abc123', pick)).rejects.toThrow(PICKS_CLOSED);
+  });
+
+  test('past the close time by this phone\'s clock, the pick stops before writing', async () => {
+    stored = { ...stored, closesAt: Date.now() - 1000 };
+    await expect(castVote('abc123', pick)).rejects.toMatchObject({ code: 'picks-closed', message: PICKS_CLOSED });
+    expect(tx.set).not.toHaveBeenCalled();
+    expect(tx.update).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['no close time', {}],
+    ['a null close time', { closesAt: null }],
+    ['a close time far ahead', { closesAt: Date.now() + 60 * 60 * 1000 }],
+  ])('a refused pick on a bet with %s stays a plain refusal', async (_label, patch) => {
+    stored = { ...stored, ...patch };
+    refuseAtCommit();
+    await expect(castVote('abc123', pick)).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+
+  test('a settled or called-off bet still says This bet is closed.', async () => {
+    stored = { ...stored, closesAt: Date.now() - 1000, calledOff: true };
+    await expect(castVote('abc123', pick)).rejects.toThrow('This bet is closed.');
+  });
+
+  test('a refused rename on a bet closing within the skew is picks-closed', async () => {
+    voteDocs.jack = { voterId: 'jack', name: 'Jack', optionId: 'a', at: { seconds: 1, nanoseconds: 0 } };
+    stored = { ...stored, closesAt: Date.now() + 60 * 1000 };
+    refuseAtCommit();
+    await expect(renameVote('abc123', 'jack', 'John')).rejects.toMatchObject({ code: 'picks-closed', message: PICKS_CLOSED });
+    expect(voteDocs.jack.name).toBe('Jack');
+  });
+
+  test('a refused rename with a close time far ahead stays a plain refusal', async () => {
+    voteDocs.jack = { voterId: 'jack', name: 'Jack', optionId: 'a', at: { seconds: 1, nanoseconds: 0 } };
+    stored = { ...stored, closesAt: Date.now() + 60 * 60 * 1000 };
+    refuseAtCommit();
+    await expect(renameVote('abc123', 'jack', 'John')).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+
+  test('once the session uses the array (old rules), a late refusal there is picks-closed too', async () => {
+    voteRules = false;
+    await castVote('abc123', { voterId: 'lee', name: 'Lee', optionId: 'b' });
+    stored = { ...stored, closesAt: Date.now() + 60 * 1000 };
+    refuseAtCommit();
+    runTransaction.mockClear();
+    await expect(castVote('abc123', pick)).rejects.toThrow(PICKS_CLOSED);
+    expect(runTransaction).toHaveBeenCalledTimes(1);
+    await expect(renameVote('abc123', 'lee', 'Leo')).rejects.toThrow(PICKS_CLOSED);
   });
 });

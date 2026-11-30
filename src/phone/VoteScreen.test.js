@@ -1452,3 +1452,89 @@ describe('a friend’s cold first load', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Could not open this bet.');
   });
 });
+
+describe('a pick or rename that came in after the close time', () => {
+  const voter = { uid: 'anon-1', isAnonymous: true, providerData: [{ providerId: 'anonymous' }] };
+  const LATE = 'Picks closed before yours went in.';
+  const late = () => Object.assign(new Error(LATE), { code: 'picks-closed' });
+  const refused = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
+  // This phone's clock still has a minute to go; the server has passed it.
+  const closingBet = { ...openBet, closesAt: Date.now() + 60 * 1000 };
+
+  beforeEach(() => {
+    useIdentity.mockReturnValue(voter);
+    renameVote.mockReset();
+  });
+
+  afterEach(() => {
+    castVote.mockImplementation(async () => {});
+    renameVote.mockImplementation(async () => {});
+  });
+
+  test('a late pick shows the line and the closed state, with no retry', async () => {
+    subscribeBet.mockImplementation((_code, onChange) => { onChange(closingBet); return () => {}; });
+    castVote.mockImplementation(async () => { throw late(); });
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(LATE);
+    expect(screen.getByText('Picks are closed. The final call is coming.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'No' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'What’s your call?' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/try again|another go/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/saving was blocked/i)).not.toBeInTheDocument();
+    expect(castVote).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ['no close time', openBet],
+    ['a close time far ahead', { ...openBet, closesAt: Date.now() + 60 * 60 * 1000 }],
+  ])('any other refused pick (%s) keeps the blocked line and the choices', async (_label, bet) => {
+    subscribeBet.mockImplementation((_code, onChange) => { onChange(bet); return () => {}; });
+    castVote.mockImplementation(async () => { throw refused(); });
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Saving was blocked. Try again in a moment.');
+    expect(screen.queryByText(LATE)).not.toBeInTheDocument();
+    expect(screen.queryByText('Picks are closed. The final call is coming.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeEnabled();
+  });
+
+  test('a late rename shows the line, closes the name form, and keeps the pick', async () => {
+    const picked = { ...closingBet, votes: [{ voterId: 'anon-1', name: 'Sam', optionId: 'a' }] };
+    subscribeBet.mockImplementation((_code, onChange) => { onChange(picked); return () => {}; });
+    renameVote.mockImplementation(async () => { throw late(); });
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: NAME_EDIT_COPY.editLabel('Sam') }));
+    const input = screen.getByRole('textbox', { name: NAME_EDIT_COPY.label });
+    await userEvent.clear(input);
+    await userEvent.type(input, 'John');
+    await userEvent.click(screen.getByRole('button', { name: NAME_EDIT_COPY.save }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(LATE);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.queryByText(NAME_EDIT_COPY.saveError)).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: NAME_EDIT_COPY.label })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit your name/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/you’re on/i)).toHaveTextContent('Yes');
+    expect(screen.queryByText(/try again|another go/i)).not.toBeInTheDocument();
+  });
+
+  test('any other refused rename keeps the name form and its own error', async () => {
+    const picked = { ...openBet, votes: [{ voterId: 'anon-1', name: 'Sam', optionId: 'a' }] };
+    subscribeBet.mockImplementation((_code, onChange) => { onChange(picked); return () => {}; });
+    renameVote.mockImplementation(async () => { throw refused(); });
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: NAME_EDIT_COPY.editLabel('Sam') }));
+    const input = screen.getByRole('textbox', { name: NAME_EDIT_COPY.label });
+    await userEvent.clear(input);
+    await userEvent.type(input, 'John');
+    await userEvent.click(screen.getByRole('button', { name: NAME_EDIT_COPY.save }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(NAME_EDIT_COPY.saveError);
+    expect(screen.queryByText(LATE)).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: NAME_EDIT_COPY.label })).toBeInTheDocument();
+  });
+});

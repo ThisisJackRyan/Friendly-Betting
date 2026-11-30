@@ -13,7 +13,7 @@ export const TYPE_META = {
   },
   prop: {
     label: 'Prop',
-    hint: '2–10 options',
+    hint: '2 to 10 options',
   },
 };
 

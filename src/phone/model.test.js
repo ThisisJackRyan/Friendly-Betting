@@ -37,7 +37,7 @@ test('props take up to ten options', () => {
   const labels = (count) => Array.from({ length: count }, (_, index) => `Option ${index + 1}`);
   const ids = (count) => Array.from({ length: count }, (_, index) => `p${index}`);
   expect(PROP_MAX_OPTIONS).toBe(10);
-  expect(TYPE_META.prop.hint).toBe('2–10 options');
+  expect(TYPE_META.prop.hint).toBe('2 to 10 options');
 
   for (const count of [7, 8, 9, 10]) {
     const draft = buildDraft('prop', { question: 'When?', propOptions: labels(count) });
