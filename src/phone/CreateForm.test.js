@@ -399,6 +399,108 @@ describe('close time', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(await screen.findByRole('heading', { name: 'Phone' })).toBeInTheDocument();
   });
+
+  const removeButton = () => screen.queryByRole('button', { name: 'Remove close time' });
+  const cancelButton = () => screen.queryByRole('button', { name: 'Cancel' });
+
+  test('Remove close time shows only once a time is set', async () => {
+    renderForm('/new/money-line');
+    await goToStake('Who is late');
+    expect(removeButton()).not.toBeInTheDocument();
+    fireEvent.change(closesInput(), { target: { value: '2026-12-01T18:30' } });
+    expect(removeButton()).toBeInTheDocument();
+    // Outside the label, so a tap on it never opens the picker again.
+    expect(removeButton().closest('label')).toBeNull();
+  });
+
+  test('Remove close time empties the field and the bet has no close time', async () => {
+    renderForm('/new/money-line');
+    await goToStake('Who is late');
+    const before = closesInput();
+    fireEvent.change(before, { target: { value: '2026-12-01T18:30' } });
+    await userEvent.click(removeButton());
+
+    // A new input (iOS can keep the old one's value), empty again.
+    const input = closesInput();
+    expect(input).not.toBe(before);
+    expect(input).toHaveValue('');
+    expect(input).toHaveAttribute('data-empty', 'true');
+    expect(input).not.toHaveFocus();
+    expect(placeholder()).toHaveTextContent('No cutoff');
+    expect(removeButton()).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    expect(saveBet.mock.calls[0][1].closesAt).toBeNull();
+  });
+
+  test('Remove close time also clears a past time and its error', async () => {
+    renderForm('/new/money-line');
+    await goToStake('Who is late');
+    fireEvent.change(closesInput(), { target: { value: '2026-11-28T09:00' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(PAST_MSG);
+
+    await userEvent.click(removeButton());
+    expect(screen.queryByText(PAST_MSG)).not.toBeInTheDocument();
+    expect(closesInput()).not.toHaveAttribute('aria-invalid');
+    await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    expect(saveBet.mock.calls[0][1].closesAt).toBeNull();
+  });
+
+  test('opening the empty field and leaving it sets no close time', async () => {
+    renderForm('/new/money-line');
+    await goToStake('Who is late');
+    fireEvent.focus(closesInput());
+    fireEvent.blur(closesInput());
+    expect(cancelButton()).not.toBeInTheDocument();
+    expect(removeButton()).not.toBeInTheDocument();
+    expect(placeholder()).toHaveTextContent('No cutoff');
+    await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    expect(saveBet.mock.calls[0][1].closesAt).toBeNull();
+  });
+
+  test('Cancel while picking drops the picked time and the bet has no close time', async () => {
+    renderForm('/new/money-line');
+    await goToStake('Who is late');
+    expect(cancelButton()).not.toBeInTheDocument();
+    const before = closesInput();
+    fireEvent.focus(before);
+    expect(cancelButton()).toBeInTheDocument();
+    expect(cancelButton().closest('label')).toBeNull();
+    // The picker fills in a time (as iOS does) before the creator backs out.
+    fireEvent.change(before, { target: { value: '2026-12-01T18:30' } });
+    fireEvent.click(cancelButton());
+
+    const input = closesInput();
+    expect(input).not.toBe(before);
+    expect(input).toHaveValue('');
+    expect(input).toHaveAttribute('data-empty', 'true');
+    expect(placeholder()).toHaveTextContent('No cutoff');
+    expect(cancelButton()).not.toBeInTheDocument();
+    expect(removeButton()).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    expect(saveBet.mock.calls[0][1].closesAt).toBeNull();
+  });
+
+  test('Cancel while changing a set time keeps the time from before', async () => {
+    renderForm('/new/money-line');
+    await goToStake('Who is late');
+    fireEvent.change(closesInput(), { target: { value: '2026-11-29T12:01' } });
+    fireEvent.focus(closesInput());
+    fireEvent.change(closesInput(), { target: { value: '2026-12-05T09:00' } });
+    fireEvent.click(cancelButton());
+    expect(closesInput()).toHaveValue('2026-11-29T12:01');
+    expect(removeButton()).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    expect(saveBet.mock.calls[0][1].closesAt).toBe(new Date(2026, 10, 29, 12, 1).getTime());
+  });
 });
 
 test('Text friends saves once, then replaces Create with the live tally', async () => {

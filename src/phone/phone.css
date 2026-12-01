@@ -1939,6 +1939,17 @@ html[data-arrive='home'] .landing-body.screen-fade {
 .closes-input:focus + .closes-placeholder {
   visibility: hidden;
 }
+/* Create's Cancel and Remove close time, right under the field: pulled up
+   into the field's bottom margin, a 44px tap area, left aligned. */
+.closes-field { min-width: 0; }
+.closes-field .text-link {
+  width: auto;
+  min-height: 44px;
+  margin: -18px 0 8px;
+  padding: 0 4px;
+  justify-content: flex-start;
+}
+.closes-field .text-link.close-time-cancel { color: var(--muted); }
 .cta-bar {
   padding: 18px 28px calc(20px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);

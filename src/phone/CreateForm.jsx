@@ -21,6 +21,7 @@ import { armHomeArrival, prefersReducedMotion, SLIDE_MS } from './createMotion';
 import { AUTH_COPY, CREATE_STEP, adjacentCreateStep, isCreator } from './creatorSession';
 import { creatorName, useIdentity } from './identity';
 import { buildDraft, closesHasPassed, closesInputValue, DEFAULT_CLOSES, parseCloses, PROP_MAX_OPTIONS, TYPE_META } from './model';
+import { CLOSE_TIME_COPY } from './closeTime';
 import { CREATE_ERROR_ACTION, createSaveError } from './createErrors';
 import { refreshEntitlement } from './useEntitlement';
 import CreateSaveError from './CreateSaveError';
@@ -186,6 +187,22 @@ const CreateForm = () => {
     const next = { ...current, [key]: typeof value === 'function' ? value(current[key]) : value };
     fieldsRef.current = next;
     setFields(next);
+  };
+
+  // The close time lives in state, not in the native field: iOS has no Clear
+  // in its picker and can ignore value = '' on a datetime-local input. Cancel
+  // (while the field is focused) puts back the time from before the picker
+  // opened, and Remove close time sets it to none. Both blur the field and
+  // remount it with a new key, so iOS draws a fresh input for the state.
+  const [closesKey, setClosesKey] = useState(0);
+  const [closesFocused, setClosesFocused] = useState(false);
+  const closesBeforeRef = useRef(DEFAULT_CLOSES);
+  const closesInputRef = useRef(null);
+  const resetCloses = (value) => {
+    closesInputRef.current?.blur();
+    setClosesFocused(false);
+    setField('closes', value);
+    setClosesKey((key) => key + 1);
   };
 
   useLayoutEffect(() => {
@@ -673,29 +690,58 @@ const CreateForm = () => {
                 onChange={(event) => setField('stake', event.target.value)}
               />
             </label>
-            <label className="field" htmlFor="closes">
-              <span className="field-label">
-                Closes <span className="optional">optional</span>
-              </span>
-              <span className="closes-control">
-                <input
-                  id="closes"
-                  className="closes-input"
-                  type="datetime-local"
-                  value={closes}
-                  min={closesInputValue(Date.now())}
-                  data-empty={closes ? undefined : 'true'}
-                  aria-invalid={closesInvalid ? true : undefined}
-                  aria-describedby={closesInvalid ? CLOSES_ERROR_ID : undefined}
-                  onChange={(event) => setField('closes', event.target.value)}
-                />
-                {closes ? null : (
-                  <span className="closes-placeholder" aria-hidden="true">
-                    {COPY.closesPlaceholder}
-                  </span>
-                )}
-              </span>
-            </label>
+            {/* Cancel and Remove sit outside the label: a tap inside it would
+                go to the input and open the picker again. */}
+            <div className="closes-field">
+              <label className="field" htmlFor="closes">
+                <span className="field-label">
+                  Closes <span className="optional">optional</span>
+                </span>
+                <span className="closes-control">
+                  <input
+                    key={closesKey}
+                    ref={closesInputRef}
+                    id="closes"
+                    className="closes-input"
+                    type="datetime-local"
+                    value={closes}
+                    min={closesInputValue(Date.now())}
+                    data-empty={closes ? undefined : 'true'}
+                    aria-invalid={closesInvalid ? true : undefined}
+                    aria-describedby={closesInvalid ? CLOSES_ERROR_ID : undefined}
+                    onFocus={() => {
+                      closesBeforeRef.current = fieldsRef.current.closes;
+                      setClosesFocused(true);
+                    }}
+                    onBlur={() => setClosesFocused(false)}
+                    onChange={(event) => setField('closes', event.target.value)}
+                  />
+                  {closes ? null : (
+                    <span className="closes-placeholder" aria-hidden="true">
+                      {COPY.closesPlaceholder}
+                    </span>
+                  )}
+                </span>
+              </label>
+              {closesFocused ? (
+                <button
+                  type="button"
+                  className="text-link close-time-cancel"
+                  // Keeps focus in the field, so its blur does not take this
+                  // button away before the tap lands.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => resetCloses(closesBeforeRef.current)}
+                >
+                  {CLOSE_TIME_COPY.cancel}
+                </button>
+              ) : (
+                closes && (
+                  <button type="button" className="text-link" onClick={() => resetCloses(DEFAULT_CLOSES)}>
+                    {CLOSE_TIME_COPY.clear}
+                  </button>
+                )
+              )}
+            </div>
           </div>
         </>
       );
