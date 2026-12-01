@@ -19,7 +19,9 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-Core loop: Create → the live tally `/t/[code]` (share sheet opens once, Text the crew) → open the `/b/[code]` link → vote → Tally → Pick the winner.
+Core loop: Create → the bet page `/b/[code]` (share sheet opens once, Text the crew) → friends open the same `/b/[code]` link → vote → the live tally with names on that page → the creator picks the winner there.
+
+`/b/[code]` is the one bet link. Voters pick, then see the live tally with names. The creator gets the tally's tools on the same page (`src/phone/useCreatorTools.jsx`, shared with the legacy `/Bet/:collection/:id` tally): Text the crew, Pick the winner, Stop voting, Call off, the close time, Undo and Run it back. Old `/t/[code]` links permanently redirect to `/b/[code]` with their query kept (`next.config.js`; `mobile/App.jsx` in the app).
 
 ### Scripts and checks
 
@@ -51,7 +53,7 @@ Prod: https://www.friendly-bets.com (the apex `friendly-bets.com` redirects to `
 | Winner ping, softer loser ping, Results inbox/read receipts | Same header ResultsMenu and device storage |
 | Optional result-text number (behind `NEXT_PUBLIC_RESULT_TEXTS`) | Same ResultTextCard; calls the prod API |
 | Text invitations and share final results | Native share sheet; links always point to prod |
-| `/b/:code`, `/t/:code`, legacy `/Bet/:collection/:id` | Same screens, with native deep-link handlers |
+| `/b/:code` (old `/t/:code` links redirect there), legacy `/Bet/:collection/:id` | Same screens, with native deep-link handlers |
 
 ```bash
 npm run mobile:dev       # app UI preview on http://127.0.0.1:5173
@@ -84,9 +86,9 @@ The paywall is off unless `NEXT_PUBLIC_PRO_PAYWALL=1` (web only). Pro is $3/mont
 
 ### Current close/settle and SMS map
 
-`CreateForm` → `api.saveBet` → replaces Create with `/t/:code` (`TallyScreen`) → `inviteCopy.formatInvite` → `share.openShareSheet` once on arrival (only when a share sheet exists), then `share.shareMessage` from Text the crew → Messages/native share/clipboard → `/b/:code` → `api.castVote` → live Firestore subscriptions.
+`CreateForm` → `api.saveBet` → replaces Create with `/b/:code` (`VoteScreen` with `useCreatorTools`) → `inviteCopy.formatInvite` → `share.openShareSheet` once on arrival (only when a share sheet exists), then `share.shareMessage` from Text the crew → Messages/native share/clipboard → `/b/:code` → `api.castVote` → live Firestore subscriptions.
 
-`TallyScreen` → creator phone gate → choose side + `ResultCard` preview → `api.settleBet` transaction → saved settlement snapshot → `ResultsMenu` for remembered participant IDs → `ResultShare` → `settlement.formatResultMessage` → the same share adapter.
+`VoteScreen` (`useCreatorTools`) → creator phone gate → choose side + `ResultCard` preview → `api.settleBet` transaction → saved settlement snapshot → `ResultsMenu` for remembered participant IDs → `ResultShare` → `settlement.formatResultMessage` → the same share adapter.
 
 The default notification delivery channel is the in-app inbox, while open or on return. Background push is not built. Tapping **Settle & notify** does not imply an SMS on its own.
 
@@ -100,7 +102,7 @@ Creators pick the winning side, review the result, then tap **Settle & notify**.
 
 Participants get **in-app** results: “You called it.” for winners, “This one’s settled.” for everyone else. A Results button appears in the header after a successful pick, with an unread count when the creator settles. Reopening Friendly in the same browser also picks up results settled while away. Read receipts survive reloads and sync between tabs. No participant phone number or extra sign-in is required. Automatic SMS (see result texts above) and background push are not live. Browser storage and the participant identity must still be available; clearing them or using another device loses inbox continuity. Returning to an old bet link registers an existing participant for future results.
 
-Both the invite and tally links show the final result, winning names, winning side, and stake. **Share the result** opens the native share sheet, Messages, clipboard, or a copyable text fallback. Money is not collected or paid out. Stakes are displayed as entered; `$5` is not multiplied into a pot, and multiple winners are not assigned invented payout amounts. Only an explicit stake such as `$20 pot` is described as a pot. Noncash and blank stakes work too (blank means bragging rights). **Share as image** (settled bets with a result) shares the winner card PNG: in the app it is written to the cache folder with `@capacitor/filesystem` and handed to `@capacitor/share` as a `file://` URI (Android serves it through the existing FileProvider `cache-path`; the Android web view has no `navigator.share`), falling back to the result text through the share sheet. On the web it uses `navigator.share({ files })` where `canShare` allows, otherwise downloads the PNG, and only shares the result text when neither works.
+The bet link shows the final result, winning names, winning side, and stake. **Share the result** opens the native share sheet, Messages, clipboard, or a copyable text fallback. Money is not collected or paid out. Stakes are displayed as entered; `$5` is not multiplied into a pot, and multiple winners are not assigned invented payout amounts. Only an explicit stake such as `$20 pot` is described as a pot. Noncash and blank stakes work too (blank means bragging rights). **Share as image** (settled bets with a result) shares the winner card PNG: in the app it is written to the cache folder with `@capacitor/filesystem` and handed to `@capacitor/share` as a `file://` URI (Android serves it through the existing FileProvider `cache-path`; the Android web view has no `navigator.share`), falling back to the result text through the share sheet. On the web it uses `navigator.share({ files })` where `canShare` allows, otherwise downloads the PNG, and only shares the result text when neither works.
 
 Creators can delete their own bet from My bets. See [API routes](#api-routes) for how that works with and without Admin credentials.
 
@@ -211,7 +213,7 @@ npm run screenshots               # or: node scripts/screenshots.mjs vote.png
 
 `scripts/screenshots.mjs` reuses a Vite app preview already on `http://127.0.0.1:5173` or starts `npm run mobile:dev` and stops it afterwards. It opens each screen in Playwright's Chromium at 393×852, 2x scale, touch, reduced motion. Like `mobile/e2e/app.spec.js`, it aborts every Google/Firebase request and serves fixture versions of `src/phone/identity.js`, `src/phone/api.js` and `src/phone/routes.js` (vote links on the production origin) through `page.route`, so no app code changes, nothing signs in and no real bets are created. The settled shot builds its result with the app's own `buildSettlement`. Images are palette-compressed with `sharp`. The script fails if a page throws.
 
-Shots: `create-bet.png` (stake slide), `text-the-crew.png` (the live tally right after Create, with Text the crew emphasized), `vote.png` (one-tap pick), `live-tally.png` (creator's live tally, with who picked each side) and `settled.png` (winner's settled result and final tally). `many-voters.png` (a side with more than five names) `settled-tally.png` (the settled final tally) `results-open.png` (the header Results inbox), `tally-after-create.png` (the tally behind the share sheet that opens after Create) and `tally-after-create-dismissed.png` (the same tally once that sheet is dismissed) are only written with `--copy-to=<dir>`, which also copies every shot to that directory. Older design-review captures are in `docs/design-refresh/`.
+Shots: `create-bet.png` (stake slide), `text-the-crew.png` (the bet page right after Create, with Text the crew emphasized), `vote.png` (one-tap pick), `live-tally.png` (the creator's bet page with the live tally, with who picked each side) and `settled.png` (winner's settled result and final tally). `many-voters.png` (a side with more than five names) `settled-tally.png` (the settled final tally) `results-open.png` (the header Results inbox), `tally-after-create.png` (the bet page behind the share sheet that opens after Create) and `tally-after-create-dismissed.png` (the same page once that sheet is dismissed) are only written with `--copy-to=<dir>`, which also copies every shot to that directory. Older design-review captures are in `docs/design-refresh/`.
 
 ## Deploy on Vercel
 

@@ -11,7 +11,7 @@ It is a **build-time** flag. Like every `NEXT_PUBLIC_*` var, its value is inline
 With the flag off (and always on the web):
 
 - the client plumbing does nothing (no permission, no token read, no Preferences read, no fetch);
-- the opt-in sheet and the Notifications row never render, and the opt-in module (`src/phone/pushOptIn.js`) makes no plugin, Preferences or register calls; Create does no first-bet lookup, and the tally's share sheet opens after Create exactly as before;
+- the opt-in sheet and the Notifications row never render, and the opt-in module (`src/phone/pushOptIn.js`) makes no plugin, Preferences or register calls; Create does no first-bet lookup, and the bet page's share sheet opens after Create exactly as before;
 - `POST`, `DELETE` and `OPTIONS /api/push/tokens` answer a plain 404 with no CORS headers, as if the route did not exist;
 - `sendToUser` returns `{ skipped: 'disabled' }` without touching Firestore or FCM;
 - settle and call-off do not post to `/api/bets/{code}/push`, and that route answers a plain 404 (no CORS) without checking auth, reading the bet, a token or calling Messaging;
@@ -29,7 +29,7 @@ To stop server sends, set the flag off and redeploy the server: the send helper 
 | Client plumbing | `src/phone/pushTokens.js`: `getPushDeviceId`, `getPushToken`, `registerPushToken`, `unregisterPushToken` |
 | Opt-in logic | `src/phone/pushOptIn.js`: when the sheet shows, what its buttons do, the row's state, re-register on auth changes, unregister before log out |
 | Opt-in copy | `src/phone/pushCopy.js` (UX final, Nov 16 2026; asserted verbatim in `pushCopy.test.js`) |
-| Opt-in UI | `src/phone/PushOptInSheet.jsx` (on the tally), `src/phone/PushSettingsRow.jsx` (on My bets), `src/phone/PushSync.jsx` (mounted in `mobile/App.jsx`) |
+| Opt-in UI | `src/phone/PushOptInSheet.jsx` (on the creator's bet page, through `src/phone/useCreatorTools.jsx`), `src/phone/PushSettingsRow.jsx` (on My bets), `src/phone/PushSync.jsx` (mounted in `mobile/App.jsx`) |
 | Token route | `app/api/push/tokens/route.js` (`POST` and `DELETE /api/push/tokens`) |
 | Token storage | `src/server/pushTokens.js` (`saveDeviceToken`, `removeDeviceToken`) |
 | Server send helper | `src/server/pushSend.js`: `sendToUser(uid, payload, { collapseKey, threadId, channelId, code })` |
@@ -110,8 +110,8 @@ Copy is UX final (Nov 16 2026) and lives in `src/phone/pushCopy.js`. Native only
 
 "Want to know when friends pick?" / "We’ll ping you when picks come in and when it’s settled." / **Turn on notifications** (the green 56px `.cta`) / Not now (a muted text button).
 
-- **When.** Only on the live tally right after Create sent the creator's first bet. After the save, and only with push on, Create asks `isOnlyBetBy(uid, code)` in `src/phone/firstBet.js` (a two-doc `createdByID` query) whether the new bet is their only one, waiting at most 1.5 s. It writes a sibling of the fresh-bet note (`friendly.freshBetFirst` in `freshBet.js`) only on a yes; an error or timeout means no sheet. The tally takes both notes on its first mount.
-- **Never** at launch, on a reload, on a tally opened any other way, on the vote page or an invite link (`/b/{code}`), after a voter's pick, after a second or later create, on the web, with the flag off, without a real Firebase user, when the OS permission is denied or could not be read (`FirebaseMessaging.checkPermissions()`), when a grant or a denial is saved for this uid (`fb.pushAsked.{uid}`), when an in-app choice is already saved for this uid (`fb.pushPref.{uid}`, `on` or `off`, for example from the Notifications row), or once it has shown this session.
+- **When.** Only on the bet page (`/b/{code}`) right after Create sent the creator's first bet. After the save, and only with push on, Create asks `isOnlyBetBy(uid, code)` in `src/phone/firstBet.js` (a two-doc `createdByID` query) whether the new bet is their only one, waiting at most 1.5 s. It writes a sibling of the fresh-bet note (`friendly.freshBetFirst` in `freshBet.js`) only on a yes; an error or timeout means no sheet. The bet page (`useCreatorTools`) takes both notes on its first mount.
+- **Never** at launch, on a reload, on a bet page opened any other way (an invite link, My bets, a reload), after a voter's pick, after a second or later create, on the web, with the flag off, without a real Firebase user, when the OS permission is denied or could not be read (`FirebaseMessaging.checkPermissions()`), when a grant or a denial is saved for this uid (`fb.pushAsked.{uid}`), when an in-app choice is already saved for this uid (`fb.pushPref.{uid}`, `on` or `off`, for example from the Notifications row), or once it has shown this session.
 - **Already granted.** Android 7 to 12 (minSdk is 24) always report `granted`, and some users allow notifications at the OS level before their first bet. The sheet still shows in that case if nothing is saved for this uid (neither `fb.pushAsked.{uid}` nor `fb.pushPref.{uid}`), so the in-app choice gets made and a token gets saved. Its primary button then registers without an OS prompt.
 - **Order.** The sheet shows first; the share sheet that opens itself after Create waits until the sheet closes, then opens as before. With no sheet the share opens exactly as it always has.
 - **Not now** (also Escape and the scrim): closes the sheet, never calls the OS, and suppresses the sheet for the rest of the session (in memory). Not saved, so a later session can still use the Notifications row.

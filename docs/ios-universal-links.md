@@ -14,7 +14,7 @@ The files live in public/.well-known/apple-app-site-association and public/apple
 Only these paths open the app, matching mobile/deepLinks.js:
 
 - /b/{code}: the vote and invite page
-- /t/{code}: the tally page, the link in the result SMS
+- /t/{code}: the old tally link (result texts sent before /b/ became the one bet link). On the web it permanently redirects to /b/{code} with its query kept (next.config.js); in the app, mobile/App.jsx replaces it with /b/{code} the same way. Keep it here so those old links still open the app.
 
 /b/{code}/opengraph-image is excluded so link previews keep loading the image from the web. Every other path stays on the web.
 
@@ -30,7 +30,7 @@ src/appleAppSiteAssociation.test.js asserts that exact app ID, checks that neith
 
 - ios/App/App/App.entitlements contains applinks:www.friendly-bets.com.
 - ios/App/App/SceneDelegate.swift forwards scene(_:continue:) user activities to Capacitor through SceneDelegateProxy.
-- mobile/NativeLifecycle.jsx listens for appUrlOpen and routes the URL through appPathFromUrl in mobile/deepLinks.js, which accepts /b/{code} and /t/{code}.
+- mobile/NativeLifecycle.jsx listens for appUrlOpen and routes the URL through appPathFromUrl in mobile/deepLinks.js, which accepts /b/{code} and /t/{code} (the app then sends /t/ on to /b/).
 
 ## Verify
 

@@ -7,11 +7,12 @@
 
 ## What the creator sees
 
-- **Undo.** For 30s after Pick the winner saves, the creator's tally shows `Undo`
+- **Undo.** For 30s after Pick the winner saves, the creator's bet page shows `Undo`
   and a seconds countdown (`30s` ... `1s`) under the reveal. A tap reopens the bet: no
   winner, no settlement, Pick the winner and Call off are back, and friends can pick
-  again. Then it is gone. Only on the tally (`/t/`), only for the creator, only for a
-  settle with a winner.
+  again. Then it is gone. Only on the bet page (`/b/`, and the legacy `/Bet/` tally),
+  only for the creator, only for a settle with a winner. Both screens get it from
+  `src/phone/useCreatorTools.jsx`.
 - **Call off.** An open bet shows a quiet `Call off` under Pick the winner (creator only,
   hidden while the settle picker is open). It asks first (`Call off this bet?`,
   `Nobody wins this one.`, `Call off bet` / `Keep it`), then shows the existing called-off
