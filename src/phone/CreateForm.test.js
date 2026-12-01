@@ -454,7 +454,8 @@ describe('close time', () => {
     await goToStake('Who is late');
     fireEvent.focus(closesInput());
     fireEvent.blur(closesInput());
-    expect(cancelButton()).not.toBeInTheDocument();
+    // Cancel stays through the grace window (real setTimeout), then goes.
+    await waitFor(() => expect(cancelButton()).not.toBeInTheDocument());
     expect(removeButton()).not.toBeInTheDocument();
     expect(placeholder()).toHaveTextContent('No cutoff');
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
@@ -500,6 +501,42 @@ describe('close time', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
     await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBe(new Date(2026, 10, 29, 12, 1).getTime());
+  });
+
+  // iOS touch: closing the picker blurs the field before the tap's click lands.
+  test('Cancel tapped as the picker closes (blur first) keeps the time from before', async () => {
+    renderForm('/new/money-line');
+    await goToStake('Who is late');
+    fireEvent.change(closesInput(), { target: { value: '2026-11-29T12:01' } });
+    fireEvent.focus(closesInput());
+    fireEvent.change(closesInput(), { target: { value: '2026-12-05T09:00' } });
+    fireEvent.blur(closesInput());
+
+    // Still Cancel in that slot, so the click cannot land on Remove.
+    expect(cancelButton()).toBeInTheDocument();
+    expect(removeButton()).not.toBeInTheDocument();
+    fireEvent.click(cancelButton());
+    expect(closesInput()).toHaveValue('2026-11-29T12:01');
+    expect(cancelButton()).not.toBeInTheDocument();
+    expect(removeButton()).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    expect(saveBet.mock.calls[0][1].closesAt).toBe(new Date(2026, 10, 29, 12, 1).getTime());
+  });
+
+  test('leaving the field without Cancel keeps the new time and Remove returns after the grace window', async () => {
+    renderForm('/new/money-line');
+    await goToStake('Who is late');
+    fireEvent.change(closesInput(), { target: { value: '2026-11-29T12:01' } });
+    fireEvent.focus(closesInput());
+    fireEvent.change(closesInput(), { target: { value: '2026-12-05T09:00' } });
+    fireEvent.blur(closesInput());
+    expect(removeButton()).not.toBeInTheDocument();
+
+    expect(await screen.findByRole('button', { name: 'Remove close time' }, { timeout: 2000 })).toBeInTheDocument();
+    expect(cancelButton()).not.toBeInTheDocument();
+    expect(closesInput()).toHaveValue('2026-12-05T09:00');
   });
 });
 

@@ -67,6 +67,11 @@ export const TALLY_HANDOFF_FALLBACK_MS = 1000;
 // How long after a fallback handoff a late walk back is still put right.
 export const LATE_WALK_GUARD_MS = 3000;
 
+// How long Cancel stays in place after the close time field blurs. On iOS a
+// tap blurs the field (closing the picker) before its click lands, so without
+// this the click would land on Remove close time, which swaps in on blur.
+export const CLOSE_TIME_CANCEL_GRACE_MS = 400;
+
 function stepFromHash(hash) {
   const match = STEP_HASH.exec(hash || '');
   return match ? Number(match[1]) : null;
@@ -191,16 +196,33 @@ const CreateForm = () => {
 
   // The close time lives in state, not in the native field: iOS has no Clear
   // in its picker and can ignore value = '' on a datetime-local input. Cancel
-  // (while the field is focused) puts back the time from before the picker
+  // (while the field is focused, or just after it blurs) puts back the time from before the picker
   // opened, and Remove close time sets it to none. Both blur the field and
   // remount it with a new key, so iOS draws a fresh input for the state.
   const [closesKey, setClosesKey] = useState(0);
   const [closesFocused, setClosesFocused] = useState(false);
   const closesBeforeRef = useRef(DEFAULT_CLOSES);
   const closesInputRef = useRef(null);
+  // True for CLOSE_TIME_CANCEL_GRACE_MS after the field blurs: Cancel stays
+  // and Remove stays hidden, so a tap that dismissed the picker still cancels.
+  const [closesCancelGrace, setClosesCancelGrace] = useState(false);
+  const closesGraceTimerRef = useRef(null);
+  const endClosesCancelGrace = () => {
+    clearTimeout(closesGraceTimerRef.current);
+    closesGraceTimerRef.current = null;
+    setClosesCancelGrace(false);
+  };
+  const startClosesCancelGrace = () => {
+    clearTimeout(closesGraceTimerRef.current);
+    setClosesCancelGrace(true);
+    closesGraceTimerRef.current = setTimeout(endClosesCancelGrace, CLOSE_TIME_CANCEL_GRACE_MS);
+  };
+  useEffect(() => () => clearTimeout(closesGraceTimerRef.current), []);
   const resetCloses = (value) => {
     closesInputRef.current?.blur();
     setClosesFocused(false);
+    // After the blur above, which would start the grace window again.
+    endClosesCancelGrace();
     setField('closes', value);
     setClosesKey((key) => key + 1);
   };
@@ -711,9 +733,13 @@ const CreateForm = () => {
                     aria-describedby={closesInvalid ? CLOSES_ERROR_ID : undefined}
                     onFocus={() => {
                       closesBeforeRef.current = fieldsRef.current.closes;
+                      endClosesCancelGrace();
                       setClosesFocused(true);
                     }}
-                    onBlur={() => setClosesFocused(false)}
+                    onBlur={() => {
+                      setClosesFocused(false);
+                      startClosesCancelGrace();
+                    }}
                     onChange={(event) => setField('closes', event.target.value)}
                   />
                   {closes ? null : (
@@ -723,12 +749,12 @@ const CreateForm = () => {
                   )}
                 </span>
               </label>
-              {closesFocused ? (
+              {closesFocused || closesCancelGrace ? (
                 <button
                   type="button"
                   className="text-link close-time-cancel"
-                  // Keeps focus in the field, so its blur does not take this
-                  // button away before the tap lands.
+                  // Keeps focus in the field on desktop. Touch blurs first,
+                  // so the grace window keeps this button there for the tap.
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => resetCloses(closesBeforeRef.current)}
                 >
