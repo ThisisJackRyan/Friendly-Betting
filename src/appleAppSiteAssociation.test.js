@@ -80,7 +80,16 @@ describe('apple-app-site-association', () => {
     const redirects = await nextConfig.redirects();
     for (const r of redirects) {
       expect(r.source).not.toMatch(/well-known|apple-app-site-association/);
-      expect(r.source.startsWith('/Friendly-Betting')).toBe(true);
+      expect(r.source.startsWith('/Friendly-Betting') || r.source === '/t/:code').toBe(true);
     }
+  });
+
+  // /t/ links redirect to /b/ on the web (next.config.js), but the app still
+  // claims /t/* above, so an old tally link opens the app, which routes it
+  // to /b/ itself (mobile/App.jsx).
+  test('/t/* is still claimed while the web redirects /t/:code to /b/:code', async () => {
+    const redirects = await nextConfig.redirects();
+    expect(redirects).toContainEqual({ source: '/t/:code', destination: '/b/:code', permanent: true });
+    expect(detail().paths).toContain('/t/*');
   });
 });

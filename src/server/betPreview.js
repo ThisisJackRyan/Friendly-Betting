@@ -102,12 +102,3 @@ export async function voteMetadata(code) {
     twitter: { card: 'summary_large_image', title, description: PREVIEW_DESCRIPTION },
   };
 }
-
-// /t/{code}, the link in the result SMS. An open bet keeps the tally's plain
-// title and no card, as before; a closed one gets the closed og tags, with
-// the /b/ card as its image. The page title stays the tally's.
-export async function tallyMetadata(code, pageTitle) {
-  const closed = closedPreviewTags(code, await previewBet(code), 't');
-  if (!closed) return { title: pageTitle };
-  return { title: pageTitle, openGraph: closed.openGraph, twitter: closed.twitter };
-}

@@ -85,7 +85,6 @@ describe('closed bets', () => {
   const image = (s) => ({
     url: `/b/abc123/opengraph-image?s=${s}`, width: 1200, height: 630, type: 'image/png', alt: 'Friendly Bets',
   });
-  const tallyMetadataFor = (code) => require('../../app/(chrome)/t/[code]/page').generateMetadata({ params: Promise.resolve({ code }) });
 
   test.each([
     ['settled', settledBet, 'settled', 'Sam (obviously) won. Will Sam finish?', 'See who called it on Friendly Bets.'],
@@ -116,15 +115,5 @@ describe('closed bets', () => {
     expect(meta.title).toBe('Will Sam finish?');
     expect(meta.openGraph.images).toBeUndefined();
     expect(meta.openGraph.url).toBeUndefined();
-  });
-
-  test('/t/ keeps the tally title; a closed bet gets the closed tags with a /t/ og:url and the /b/ card', async () => {
-    mockBetDoc(settledBet);
-    const meta = await tallyMetadataFor('abc123');
-    expect(meta.title).toBe('Tally · Friendly Bets');
-    expect(meta.openGraph).toMatchObject({ title: 'Sam (obviously) won. Will Sam finish?', url: '/t/abc123?s=settled', images: [image('settled')] });
-    mockBetDoc({ ...base, status: 'open' });
-    const open = await tallyMetadataFor('abc123');
-    expect(open).toEqual({ metadataBase: expect.any(URL), title: 'Tally · Friendly Bets' });
   });
 });
