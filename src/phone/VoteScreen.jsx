@@ -27,7 +27,6 @@ import FriendlyLoader, { useMinHold } from './FriendlyLoader';
 import { CLOSE_SKEW_MS, closesAtMs, isFinished } from './betStatus';
 import { rememberBet } from './notificationStore';
 import SettledReveal from './SettledReveal';
-import { buildReveal } from './reveal';
 import ResultsMenu from './ResultsMenu';
 import ResultTextCard from './ResultTextCard';
 import { resultTextsEnabled } from './resultTexts';
@@ -38,6 +37,7 @@ import { isCreateNetworkError } from './createErrors';
 import { useCloseTick } from './closeTime';
 import { NAME_PLACEHOLDER, NAME_REQUIRED } from './nameEditCopy';
 import { cleanName, NAME_MAX } from './votes';
+import { CLOSED_LINE_CREATOR, useCreatorTools } from './useCreatorTools';
 
 const LOAD_ERROR = 'Could not open this bet.';
 // How long after the closed block (and its empty live region) mounts the
@@ -73,7 +73,13 @@ const VoteScreen = () => {
   const code = params?.code;
   const user = useIdentity();
   const proBadge = useProBadge(user?.uid);
-  const { bet, failed } = useLiveBet(code);
+  const { bet: liveBet, setBet, failed } = useLiveBet(code);
+  const minElapsed = useMinHold(code);
+  const reveal = minElapsed && liveBet !== undefined;
+  // The creator's tools (useCreatorTools). Its bet stays as it was at the tap
+  // while a settle ad is up, so this screen does too.
+  const creator = useCreatorTools({ betId: code, liveBet, setBet, user, ready: reveal });
+  const { bet, settled } = creator;
   const [error, setError] = useState('');
   const [name, setName] = useState('');
   // A side was tapped with the name blank; cleared on any edit to the name.
@@ -104,7 +110,6 @@ const VoteScreen = () => {
   const lateFrom = useRef(null);
   const betRef = useRef(bet);
   betRef.current = bet;
-  const minElapsed = useMinHold(code);
   const alive = useRef(true);
   // The name save waiting on a snapshot to confirm it, if any.
   const renameWait = useRef(null);
@@ -186,8 +191,6 @@ const VoteScreen = () => {
   // The pill agrees with a late refusal too: Closed, not Open.
   const status = lateClosed && statusLabel(bet) === 'Open' ? 'Closed' : statusLabel(bet);
   const showVoted = Boolean(selected);
-  const reveal = minElapsed && bet !== undefined;
-  const settled = buildReveal({ bet, viewerId: user?.uid });
   // Only a recorded pick on a bet that isn't settled or called off, from a
   // real (anonymous) account.
   const offerResultText = resultTextsEnabled() && Boolean(listed) && !isFinished(bet)
@@ -405,12 +408,27 @@ const VoteScreen = () => {
             )}
             <h1 className="question-xl">{questionOf(bet)}</h1>
             <div className="vote-meta">
-              {bet.closesAt && open ? <p className="closes">Picks close {formatCloses(bet.closesAt)}</p> : null}
+              {bet.closesAt && open ? (
+                <p className="closes">
+                  Picks close {formatCloses(bet.closesAt)}
+                  {creator.closeTimeChange}
+                </p>
+              ) : null}
+              {creator.closeTimeSet}
+              {!settled && !open && creator.canSettle && <p className="closes">{CLOSED_LINE_CREATOR}</p>}
             </div>
+            {creator.editor}
             <BetFacts bet={tally} />
             <hr className="meta-rule" />
 
-            {settled && <SettledReveal bet={bet} code={code} reveal={settled} voterId={user?.uid} badge={proBadge} />}
+            {settled && (
+              <div ref={creator.resultRef} className="reveal-wrap">
+                <SettledReveal bet={bet} code={code} reveal={settled} voterId={user?.uid} badge={proBadge}>
+                  {creator.undo}
+                </SettledReveal>
+              </div>
+            )}
+            {creator.runItBack}
 
             {showVoted && !settled && (
               <div className="voted-in">
@@ -420,11 +438,10 @@ const VoteScreen = () => {
                   <strong>{optionVoteLabel(bet, selected)}</strong>
                 </p>
                 {existing && open && <NameEdit current={renamed ?? storedName} onSave={saveName} />}
-                <Bars bet={tally} highlightId={selectedId} />
-                <Link className="text-link" href={`/t/${bet.id || code}`}>
-                  See the picks
-                </Link>
-                <p className="form-footnote">Your result lands here when your friend settles. Come back on this browser.</p>
+                <Bars bet={tally} highlightId={selectedId} showVoters viewerId={user?.uid} viewerBadge={proBadge} />
+                {!creator.isCreator && (
+                  <p className="form-footnote">Your result lands here when your friend settles. Come back on this browser.</p>
+                )}
                 {offerResultText && <ResultTextCard code={code} />}
               </div>
             )}
@@ -486,15 +503,28 @@ const VoteScreen = () => {
                 )}
                 {!user && <p className="muted">Connecting…</p>}
                 <p className="form-footnote">One pick. No account needed.</p>
+                {/* The creator keeps the group's picks in view before picking. */}
+                {creator.isCreator && (
+                  <>
+                    <div className="results-heading">
+                      <h2>The group’s picks</h2>
+                      <span>Updated live</span>
+                    </div>
+                    <Bars bet={bet} highlightId={bet.winnerId} waiting showVoters viewerId={user?.uid} viewerBadge={proBadge} />
+                  </>
+                )}
               </>
             )}
 
             {!showVoted && !open && !settled && (
               <div className="voted-in">
-                <p className="youre-on">
-                  <FiSlash className="state-icon" size={16} aria-hidden="true" />
-                  Picks are closed. The final call is coming.
-                </p>
+                {/* The creator's closed line is in the meta line above. */}
+                {!creator.canSettle && (
+                  <p className="youre-on">
+                    <FiSlash className="state-icon" size={16} aria-hidden="true" />
+                    Picks are closed. The final call is coming.
+                  </p>
+                )}
                 {/* Always here with the closed block, empty and taking no space
                     until a late refusal's note goes in. */}
                 <div className="late-pick-status" role="status" aria-live="polite">
@@ -504,10 +534,7 @@ const VoteScreen = () => {
                     </p>
                   )}
                 </div>
-                <Bars bet={bet} />
-                <Link className="text-link" href={`/t/${bet.id || code}`}>
-                  See the picks
-                </Link>
+                <Bars bet={bet} showVoters viewerId={user?.uid} viewerBadge={proBadge} />
               </div>
             )}
             {((error && (showVoted || !open)) || lateInErrorSpot) && (
@@ -515,11 +542,22 @@ const VoteScreen = () => {
                 {error || lateNote}
               </p>
             )}
+            {creator.errorNote}
+            {creator.isCreator && open && creator.share}
+            {creator.actions}
           </>
         )}
       </div>
+      {creator.overlays}
     </main>
   );
 };
 
-export default VoteScreen;
+// Keyed by code: Run it back opens one bet page from another, which React
+// Router renders with the same instance, and the new bet needs a fresh screen.
+const KeyedVoteScreen = () => {
+  const params = useParams();
+  return <VoteScreen key={params?.code} />;
+};
+
+export default KeyedVoteScreen;

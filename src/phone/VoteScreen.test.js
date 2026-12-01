@@ -63,6 +63,10 @@ jest.mock('./creatorAuth', () => ({
   releasePhoneCheck: jest.fn(),
 }));
 
+// The same uid as the creator, but no phone sign-in: a plain voter, with no
+// creator tools.
+const anonVoter = { uid: 'user-1', isAnonymous: true, providerData: [] };
+
 const phoneCreator = {
   uid: 'user-1',
   phoneNumber: '+15551234567',
@@ -130,7 +134,7 @@ test('a shared link opens the vote screen and records a one-tap choice', async (
     optionId: 'a',
   });
   expect(await screen.findByText(/you’re on/i)).toHaveTextContent('Yes');
-  expect(screen.getByRole('link', { name: 'See the picks' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'See the picks' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Send code' })).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Phone' })).not.toBeInTheDocument();
   expect(screen.queryByText(/we’ll text a code/i)).not.toBeInTheDocument();
@@ -367,6 +371,7 @@ test.each([
 });
 
 test('an expired deadline is waiting for a result, never a winner notification', async () => {
+  useIdentity.mockReturnValue(anonVoter);
   subscribeBet.mockImplementation((_code, onChange) => { onChange({ ...openBet, closesAt: 1 }); return () => {}; });
   renderAt('/b/abc123', <VoteScreen />);
   expect(await screen.findByText('Picks are closed. The final call is coming.')).toBeInTheDocument();
@@ -452,7 +457,7 @@ describe('text me who won', () => {
     await userEvent.click(screen.getByRole('button', { name: 'No thanks' }));
     expect(card()).not.toBeInTheDocument();
     expect(screen.getByText(/you’re on/i)).toHaveTextContent('Yes');
-    expect(screen.getByRole('link', { name: 'See the picks' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'See the picks' })).not.toBeInTheDocument();
     expect(localStorage.getItem('fb.resultText.abc123')).toBe('skipped');
     expect(saveResultText).not.toHaveBeenCalled();
   });
@@ -583,7 +588,7 @@ describe('text me who won', () => {
     expect(castVote).toHaveBeenCalledTimes(1);
     expect(settleBet).not.toHaveBeenCalled();
     expect(screen.getByText(/you’re on/i)).toHaveTextContent('Yes');
-    expect(screen.getByRole('link', { name: 'See the picks' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'See the picks' })).not.toBeInTheDocument();
     expect(localStorage.getItem('fb.resultText.abc123')).toBeNull();
   });
 
@@ -744,10 +749,16 @@ describe('live results after voting', () => {
     expect(document.querySelector('.bars, .voter-list')).toBeNull();
   });
 
-  test('the You’re on view keeps counts only, without voter names', async () => {
+  test('the You’re on view shows the tally with voter names', async () => {
+    useIdentity.mockReturnValue(anonVoter);
     renderAt('/b/abc123', <VoteScreen />);
     expect(await screen.findByText(/you’re on/i)).toHaveTextContent('Yes');
-    expect(document.querySelector('.voter-list')).toBeNull();
+    const lists = [...document.querySelectorAll('.voted-in .voter-list')];
+    expect(lists.map((list) => list.getAttribute('aria-label'))).toEqual(['Picked by Jack', 'Picked by Sam']);
+    expect(screen.getByText('Your result lands here when your friend settles. Come back on this browser.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'See the picks' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Text the crew' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pick the winner' })).not.toBeInTheDocument();
   });
 });
 
@@ -774,6 +785,8 @@ describe('your own pick counts once castVote saves it', () => {
   };
 
   beforeEach(() => {
+    // A plain voter: the creator also sees the group's picks before picking.
+    useIdentity.mockReturnValue(anonVoter);
     feeds = [];
     subscribeBet.mockImplementation((code, onChange) => {
       const feed = { code, onChange, unsubscribe: jest.fn() };
