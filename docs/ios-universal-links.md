@@ -20,15 +20,11 @@ Only these paths open the app, matching mobile/deepLinks.js:
 
 The file uses the modern applinks.details format (appIDs plus components) and also carries the legacy appID plus paths keys in the same entry for older iOS versions.
 
-## Swap in the real Team ID
+## Team ID
 
-The app ID is currently TEAMID_PLACEHOLDER.com.friendlybetting.app. Apple will not match the app until the placeholder is replaced.
+Done. The app ID is NY5NC6HV2T.com.friendlybetting.app (appIDs and appID) in both files.
 
-1. Find the 10-character Team ID in the Apple Developer account under Membership details (for example ABCDE12345).
-2. In both files, replace every TEAMID_PLACEHOLDER with that Team ID (appIDs and appID, 2 places per file).
-3. Keep the two files identical. One way: edit public/.well-known/apple-app-site-association, then copy it over public/apple-app-site-association.
-4. Run npm test. src/appleAppSiteAssociation.test.js accepts either the placeholder or a 10-character Team ID, checks the files match, and checks the suffix matches appId in capacitor.config.json.
-5. Deploy to Vercel.
+src/appleAppSiteAssociation.test.js asserts that exact app ID, checks that neither file contains a leftover placeholder, checks the files match, and checks the suffix matches appId in capacitor.config.json. If either file changes, keep the two identical and deploy to Vercel.
 
 ## Already in place in the app
 
