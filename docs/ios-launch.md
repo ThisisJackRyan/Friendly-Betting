@@ -28,7 +28,7 @@ Never paste the `.p8` file, its contents, or any secret into chat, a PR, Vercel,
 | Value | Goes to |
 | --- | --- |
 | `.p8` file + Key ID + Team ID | Firebase console > `friendly-betting-fb47e` > gear > Project settings > **Cloud Messaging** tab > **Apple app configuration** > the iOS app `com.friendlybetting.app` > **APNs Authentication Key** > Upload. Firebase has separate Development and Production slots; with a Sandbox & Production key, upload the same file to both. This also lets iOS phone sign in skip the reCAPTCHA fallback. |
-| Team ID | Also used in the Universal Links file (`apple-app-site-association`, appID `TEAMID.com.friendlybetting.app`), which is a separate PR. |
+| Team ID | Also used in the Universal Links file (`apple-app-site-association`). Done: both copies use appID `NY5NC6HV2T.com.friendlybetting.app`. |
 | Key ID / Team ID / `.p8` | **Not** Vercel. No code reads them. |
 | `FIREBASE_SERVICE_ACCOUNT` | Vercel (already used by other server routes; confirm it is set for Production when push turns on). |
 | `CRON_SECRET` | Vercel Production env + GitHub repo secret, same value, later. |
@@ -88,4 +88,4 @@ Do these on your Mac with Xcode, signed in to your Apple account.
 
 - `Info.plist` `GADApplicationIdentifier` is Google's sample test ID. Swap in the real AdMob app ID before ads go live.
 - Phone sign in on iOS needs the APNs key in Firebase (step 1); test it on the TestFlight build.
-- Universal Links need the `apple-app-site-association` file with your Team ID (separate PR).
+- Universal Links: done. The `apple-app-site-association` files now use `NY5NC6HV2T.com.friendlybetting.app`.

@@ -38,10 +38,13 @@ describe('apple-app-site-association', () => {
     expect(appIDs).toHaveLength(1);
     for (const id of [...appIDs, appID]) {
       expect(id.endsWith(suffix)).toBe(true);
-      // Team ID: TEAMID_PLACEHOLDER until swapped, then 10 uppercase alphanumerics.
-      expect(id.slice(0, -suffix.length)).toMatch(/^(?:TEAMID_PLACEHOLDER|[A-Z0-9]{10})$/);
+      expect(id.slice(0, -suffix.length)).toBe('NY5NC6HV2T');
+      expect(id).toBe('NY5NC6HV2T.com.friendlybetting.app');
     }
     expect(appID).toBe(appIDs[0]);
+    for (const file of [WELL_KNOWN, ROOT_FILE]) {
+      expect(read(file).toString('utf8')).not.toContain('TEAMID_PLACEHOLDER');
+    }
   });
 
   test('components exclude the preview image first, then claim /b/* and /t/*', () => {
