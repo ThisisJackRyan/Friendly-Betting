@@ -34,7 +34,7 @@ function settle(bet, winnerId) {
   return { ...bet, status: 'closed', winnerId, settledAt: 1, settlement: buildSettlement(bet, winnerId) };
 }
 
-const link = 'https://www.friendly-bets.com/t/abc123';
+const link = 'https://www.friendly-bets.com/b/abc123';
 // openBet has no stake, so no Stakes block. Winners and losers get the same text.
 const settledText = `Bet settled:\nWho is late\n\nWinning pick:\nYes\n\nSee who called it:\n${link}?s=settled`;
 const noWonText = settledText.replace('Winning pick:\nYes', 'Winning pick:\nNo');
@@ -385,7 +385,7 @@ describe('buildResultSms', () => {
       options: [{ id: 'a', label: '  Sam   again ' }, { id: 'b', label: 'No' }],
     }), 'a');
     const body = buildResultSms({ bet, code: 'abc123', origin: 'https://example.com' });
-    expect(body).toBe('Bet settled:\nWho is late\n\nWinning pick:\nSam again\n\nStakes:\nLunch on Sam\n\nSee who called it:\nhttps://example.com/t/abc123?s=settled');
+    expect(body).toBe('Bet settled:\nWho is late\n\nWinning pick:\nSam again\n\nStakes:\nLunch on Sam\n\nSee who called it:\nhttps://example.com/b/abc123?s=settled');
     expect(body.endsWith('\n')).toBe(false);
   });
 

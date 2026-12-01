@@ -61,7 +61,7 @@ export default function FriendsView({ friends }) {
                     const status = statusLabel(bet);
                     return (
                       <li key={bet.id}>
-                        <Link className="friend-bet press" href={`/t/${bet.id}`}>
+                        <Link className="friend-bet press" href={`/b/${bet.id}`}>
                           <span className="bet-card-top">
                             <span className={`status ${status.toLowerCase()}`}>{status}</span>
                             {OUTCOME[outcome] && (

@@ -54,7 +54,7 @@ async function mockBets(page, bets) {
   }));
 }
 
-test('Friends on My bets shows each record, opens a friend, and a shared bet opens its tally', async ({ page }, testInfo) => {
+test('Friends on My bets shows each record, opens a friend, and a shared bet opens its bet page', async ({ page }, testInfo) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await mockBets(page, BETS);
@@ -88,7 +88,7 @@ test('Friends on My bets shows each record, opens a friend, and a shared bet ope
   await page.screenshot({ path: testInfo.outputPath('friends-open.png'), animations: 'disabled', scale: 'css' });
 
   await shared.first().click();
-  await expect(page).toHaveURL(/\/t\/won123$/);
+  await expect(page).toHaveURL(/\/b\/won123$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/bets$/);
   expect(errors).toEqual([]);

@@ -8,9 +8,8 @@
 // reveal variants winner-b.png, loser-b.png, creator-t.png,
 // nobody-called-it.png, and the tally right after Create with its share sheet
 // up, tally-after-create.png, or dismissed, tally-after-create-dismissed.png,
-// and the creator's Wanna vote? link under the invite, creator-vote-link.png,
-// and a bet called off by status alone on /t/ and /b/, tally-called-off.png
-// and vote-called-off.png, and a settled bet whose winners all skipped their
+// and a bet called off by status alone on /b/ for the creator and a voter,
+// tally-called-off.png and vote-called-off.png, and a settled bet whose winners all skipped their
 // name, reveal-unnamed-winners.png, and with ads on, the web house ad over the
 // tally, house-ad.png, and the thank-you after it, thank-you.png, and the
 // same after a Settle & notify with no Undo, settle-house-ad.png, settle-thank-you.png, and
@@ -237,8 +236,7 @@ async function fixtures(page, { user, name, bet, bets = null, settled = false, s
       export const useSignedInUser = () => user;
       export const savedName = () => ${JSON.stringify(name)};
       export const rememberName = () => {};
-      export const creatorName = () => 'Jack';
-      export const refreshIdentity = () => {};`,
+      export const creatorName = () => 'Jack';`,
   }));
   await page.route('**/src/phone/api.js*', (route) => route.fulfill({
     contentType: 'application/javascript',
@@ -342,14 +340,16 @@ async function settle(page) {
 
 // Scroll the screen so `selector` sits near the top, bringing the group's
 // picks and their voter lists into view.
-async function showBars(page, selector = '.results-heading') {
+// The tally on /b/: under the vote for a creator who hasn't picked (its
+// heading), or the voted block for anyone who has.
+async function showBars(page, selector = '.results-heading, .voted-in') {
   await page.locator(selector).first().evaluate((node) => {
     const scroller = node.closest('.scroll');
     scroller.scrollTop += node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 24;
   });
 }
 
-// Create a bet the way a creator does; Create hands off to the live tally.
+// Create a bet the way a creator does; Create hands off to the bet page.
 async function makeBet(page) {
   await page.goto('/new/money-line');
   await page.getByLabel(/Question/).fill('Chiefs cover -3?');
@@ -358,22 +358,22 @@ async function makeBet(page) {
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByLabel('Stake', { exact: true }).fill('$20 pot');
   await page.getByRole('button', { name: 'Text friends', exact: true }).click();
-  await page.waitForURL(`**/t/${CODE}`);
+  await page.waitForURL(`**/b/${CODE}`);
   await page.locator('.tally-share.is-nudge').waitFor();
 }
 
 // The tally's Text the crew with ads on: the web house ad comes up first.
 async function inviteAd(page) {
-  await page.goto(`/t/${CODE}`);
-  await page.getByText('Updated live').waitFor();
+  await page.goto(`/b/${CODE}`);
+  await page.locator('.bars').first().waitFor();
   await page.getByRole('button', { name: 'Text the crew', exact: true }).click();
   await page.getByRole('dialog', { name: 'Ad', exact: true }).waitFor();
 }
 
 // Pick the winner on the tally with ads on, Chiefs -3 wins: the house ad comes up.
 async function settleAd(page) {
-  await page.goto(`/t/${CODE}`);
-  await page.getByText('Updated live').waitFor();
+  await page.goto(`/b/${CODE}`);
+  await page.locator('.bars').first().waitFor();
   await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
   await page.getByRole('button', { name: 'Chiefs -3', exact: true }).click();
   await page.getByRole('button', { name: 'Settle & notify', exact: true }).click();
@@ -389,8 +389,8 @@ async function showControl(page, locator) {
 }
 
 async function openCallOff(page) {
-  await page.goto(`/t/${CODE}`);
-  await page.getByText('Updated live').waitFor();
+  await page.goto(`/b/${CODE}`);
+  await page.locator('.bars').first().waitFor();
   const button = page.getByRole('button', { name: 'Call off', exact: true });
   await button.waitFor();
   await showControl(page, button);
@@ -492,8 +492,8 @@ const SHOTS = [
     user: JACK,
     bet: OPEN_BET,
     async run(page) {
-      await page.goto(`/t/${CODE}`);
-      await page.getByText('Updated live').waitFor();
+      await page.goto(`/b/${CODE}`);
+      await page.locator('.bars').first().waitFor();
       await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
       await page.getByRole('button', { name: 'Chiefs -3', exact: true }).click();
       await page.getByRole('button', { name: 'Settle & notify', exact: true }).click();
@@ -546,22 +546,12 @@ const SHOTS = [
     },
   },
   {
-    file: 'creator-vote-link.png',
-    docs: false,
-    user: JACK,
-    bet: FRESH_BET,
-    async run(page) {
-      await makeBet(page);
-      await page.getByRole('link', { name: 'Wanna vote?', exact: true }).waitFor();
-    },
-  },
-  {
     file: 'tally-called-off.png',
     docs: false,
     user: JACK,
     bet: CALLED_OFF_BET,
     async run(page) {
-      await page.goto(`/t/${CODE}`);
+      await page.goto(`/b/${CODE}`);
       await page.getByRole('region', { name: 'Settled result' }).waitFor();
     },
   },
@@ -591,8 +581,8 @@ const SHOTS = [
     user: JACK,
     bet: FULL_BET,
     async run(page) {
-      await page.goto(`/t/${CODE}`);
-      await page.getByText('Updated live').waitFor();
+      await page.goto(`/b/${CODE}`);
+      await page.locator('.bars').first().waitFor();
       await showBars(page);
     },
   },
@@ -602,8 +592,8 @@ const SHOTS = [
     user: JACK,
     bet: CROWD_BET,
     async run(page) {
-      await page.goto(`/t/${CODE}`);
-      await page.getByText('Updated live').waitFor();
+      await page.goto(`/b/${CODE}`);
+      await page.locator('.bars').first().waitFor();
       await showBars(page);
     },
   },
@@ -652,7 +642,7 @@ const SHOTS = [
     bet: SAT_OUT_BET,
     settled: true,
     async run(page) {
-      await page.goto(`/t/${CODE}`);
+      await page.goto(`/b/${CODE}`);
       await page.getByText('Time for everyone else to pay up.').waitFor();
       await showBars(page, '.reveal');
     },
@@ -775,7 +765,7 @@ const SHOTS = [
     bet: FULL_BET,
     plan: { plan: 'pro', source: 'mock', expiresAt: null },
     async run(page) {
-      await page.goto(`/t/${CODE}`);
+      await page.goto(`/b/${CODE}`);
       await page.locator('.voter-name .pro-badge').waitFor();
       await showBars(page);
     },
@@ -789,8 +779,8 @@ const SHOTS = [
     ads: true,
     plan: { plan: 'pro', source: 'mock', expiresAt: null },
     async run(page) {
-      await page.goto(`/t/${CODE}`);
-      await page.getByText('Updated live').waitFor();
+      await page.goto(`/b/${CODE}`);
+      await page.locator('.bars').first().waitFor();
       await page.getByRole('button', { name: 'Text the crew', exact: true }).click();
       await page.getByText('Saved. Text when you’re ready.').waitFor();
       if (await page.getByRole('dialog').count()) throw new Error('an ad showed for a Pro member');
@@ -881,8 +871,8 @@ const SHOTS = [
       user: JACK,
       bet: PROPS10_BET,
       async run(page) {
-        await page.goto(`/t/${CODE}`);
-        await page.getByText('Updated live').waitFor();
+        await page.goto(`/b/${CODE}`);
+        await page.locator('.bars').first().waitFor();
         await showBars(page);
       },
     },
@@ -893,8 +883,8 @@ const SHOTS = [
       user: JACK,
       bet: PROPS10_BET,
       async run(page) {
-        await page.goto(`/t/${CODE}`);
-        await page.getByText('Updated live').waitFor();
+        await page.goto(`/b/${CODE}`);
+        await page.locator('.bars').first().waitFor();
         await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
         await page.getByRole('button', { name: PROPS10_LABELS[9], exact: true }).click();
         await page.getByRole('button', { name: 'Settle & notify', exact: true }).waitFor();

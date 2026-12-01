@@ -136,19 +136,23 @@ describe('tally', () => {
 });
 
 describe('vote page', () => {
-  test('the creator viewing their own bet gets the badge on the inviter line', () => {
+  test('the creator viewing their own bet gets the badge on the inviter line and their own name in the tally', () => {
     setup({ user: JACK, plan: 'legacyFounder', bet: OPEN });
     show(<VoteScreen />);
     const inviter = document.querySelector('.inviter');
     expect(inviter).toHaveTextContent('JackPro');
-    expect(badges()).toHaveLength(1);
+    expect(screen.getByTitle('Jack')).toHaveTextContent(/^JackPro$/);
+    expect(badges()).toHaveLength(2);
   });
 
   test('a Pro voter does not badge the creator’s name', () => {
     setup({ user: MAYA, plan: 'pro', bet: OPEN });
     show(<VoteScreen />);
     expect(document.querySelector('.inviter')).toHaveTextContent(/^Jack$/);
-    expect(badges()).toHaveLength(0);
+    // Only the viewer's own name in the tally.
+    expect(screen.getByTitle('Jack')).toHaveTextContent(/^Jack$/);
+    expect(screen.getByTitle('Maya')).toHaveTextContent(/^MayaPro$/);
+    expect(badges()).toHaveLength(1);
   });
 
   test('a Pro winner sees their badge on the reveal', () => {

@@ -31,7 +31,7 @@ export function stakeKind(stake) {
 
 export const stakeLine = (stake) => STAKE_LINES[stakeKind(stake)];
 
-// Every on-screen string for the settled reveal on /b/ and /t/. A winning
+// Every on-screen string for the settled reveal on /b/ and the legacy tally. A winning
 // subline takes its stake line (stakeLine) after the fixed start.
 export const REVEAL_COPY = {
   eyebrow: (side) => `${side} won`,

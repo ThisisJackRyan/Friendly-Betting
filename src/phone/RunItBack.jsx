@@ -21,7 +21,7 @@ export const RUN_IT_BACK_COPY = {
 };
 
 // On the creator's settled reveal: one tap makes the same bet again through
-// Create's write path and opens its tally, which offers the invite like a bet
+// Create's write path and opens its bet page, which offers the invite like a bet
 // just made in Create. A push, so back returns to the settled bet. Pro with
 // the paywall on: without Pro the tap opens the Pro sheet on its row instead.
 // If Pro lapsed after the lock last looked, the server refuses the rematch
@@ -60,7 +60,7 @@ export default function RunItBack({ bet, code, user }) {
       // Left mid-save: the bet is in My bets, and no tally opens.
       if (!mountedRef.current) return;
       markFreshBet(id);
-      router.push(`/t/${encodeURIComponent(id)}`);
+      router.push(`/b/${encodeURIComponent(id)}`);
     } catch (err) {
       savingRef.current = false;
       if (!mountedRef.current) return;
