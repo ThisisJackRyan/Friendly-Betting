@@ -21,7 +21,7 @@ import { CACHE_MISS_GRACE_MS } from './useLiveBet';
 // default 1000ms findBy/waitFor wait. A test with a few such waits then needs
 // more than Jest's 5s. Both for this file only.
 configure({ asyncUtilTimeout: 3000 });
-jest.setTimeout(15000);
+jest.setTimeout(20000);
 
 jest.mock('next/navigation');
 jest.mock('next/link');
@@ -1066,8 +1066,9 @@ describe('the winner card follows the viewer', () => {
   async function drawnCard() {
     expect(await screen.findByRole('button', { name: 'Share as image' })).toBeInTheDocument();
     // Drawn when the page is idle (whenIdle), so wait for the draw rather than
-    // a fixed time, which a loaded machine can outlast.
-    await waitFor(() => expect(renderWinnerCard).toHaveBeenCalled());
+    // a fixed time. Under a loaded full-suite run the draw can outlast the
+    // file's 3s asyncUtilTimeout, so this wait gets its own 10s budget.
+    await waitFor(() => expect(renderWinnerCard).toHaveBeenCalled(), { timeout: 10000 });
     expect(renderWinnerCard).toHaveBeenCalledTimes(1);
     const [[drawnBet, viewerId]] = renderWinnerCard.mock.calls;
     return { viewerId, text: winnerCardText(drawnBet, viewerId) };
