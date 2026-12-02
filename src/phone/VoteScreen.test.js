@@ -785,7 +785,7 @@ describe('your own pick counts once castVote saves it', () => {
   };
 
   beforeEach(() => {
-    // A plain voter: the creator also sees the group's picks before picking.
+    // A plain voter, so no creator tools are in the way.
     useIdentity.mockReturnValue(anonVoter);
     feeds = [];
     subscribeBet.mockImplementation((code, onChange) => {

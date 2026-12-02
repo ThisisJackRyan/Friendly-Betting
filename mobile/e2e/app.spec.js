@@ -228,10 +228,10 @@ test('making a bet lands on its bet page, opens the share sheet once, and back g
   await page.getByRole('button', { name: 'Text friends', exact: true }).click();
 
   // No recap step: the bet page takes Create's place, with the creator's
-  // own pick, the group's picks and the invite on one page.
+  // own pick and the invite on one page. No tally until they pick.
   await expect(page).toHaveURL(/\/b\/crew123$/);
   await expect(page.getByRole('heading', { name: 'What’s your call?' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'The group’s picks' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'The group’s picks' })).toHaveCount(0);
   const button = page.getByRole('button', { name: 'Text the crew', exact: true });
   await expect(button).toHaveClass(/cta-nudge/);
   await expect(page.locator('.tally-share.is-nudge')).toBeVisible();
@@ -298,7 +298,7 @@ test('a walk back the WebView drops still opens the bet page, and back goes home
   page.on('pageerror', (error) => errors.push(error.message));
   await makeBetWithWalkBack(page);
   await expect(page).toHaveURL(/\/b\/crew123$/);
-  await expect(page.getByRole('heading', { name: 'The group’s picks' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What’s your call?' })).toBeVisible();
 
   // The spent steps are still behind the bet page: back skips them to home.
   await page.goBack();
@@ -315,7 +315,7 @@ test('a walk back that lands after the fallback leaves the bet page up, and back
   // Past the late landing, the bet page is still the page.
   await page.waitForTimeout(1200);
   await expect(page).toHaveURL(/\/b\/crew123$/);
-  await expect(page.getByRole('heading', { name: 'The group’s picks' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What’s your call?' })).toBeVisible();
 
   await page.goBack();
   await expect(page).toHaveURL(/127\.0\.0\.1:5173\/$/);
@@ -340,6 +340,8 @@ test('after Create, the creator picks on the same page and keeps the tally with 
   await page.getByRole('button', { name: 'Text friends', exact: true }).click();
   await expect(page).toHaveURL(/\/b\/crew123$/);
   await expect(page.getByRole('heading', { name: 'What’s your call?' })).toBeVisible();
+  // The vote first: no tally or voter names until the creator picks.
+  await expect(page.locator('.bars, .voter-list')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Pick the winner', exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('creator-bet-page.png'), animations: 'disabled', scale: 'css' });
 

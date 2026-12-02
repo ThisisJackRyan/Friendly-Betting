@@ -148,12 +148,13 @@ describe('a voter', () => {
 });
 
 describe('the creator', () => {
-  test('who has not picked gets the vote, then the group’s picks with names, then the tools', async () => {
+  test('who has not picked gets the vote, then the tools, and no tally', async () => {
     await show(creator, openBet);
     expect(screen.getByRole('heading', { name: 'What’s your call?' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Yes' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'The group’s picks' })).toBeInTheDocument();
-    expect(pickedBy()).toEqual(['Picked by Sam', 'Picked by Tyler']);
+    expect(screen.queryByText('The group’s picks')).not.toBeInTheDocument();
+    expect(document.querySelector('.bars')).toBeNull();
+    expect(pickedBy()).toEqual([]);
     const share = button('Text the crew');
     const pick = button('Pick the winner');
     expect(share).toBeInTheDocument();

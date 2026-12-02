@@ -503,16 +503,6 @@ const VoteScreen = () => {
                 )}
                 {!user && <p className="muted">Connecting…</p>}
                 <p className="form-footnote">One pick. No account needed.</p>
-                {/* The creator keeps the group's picks in view before picking. */}
-                {creator.isCreator && (
-                  <>
-                    <div className="results-heading">
-                      <h2>The group’s picks</h2>
-                      <span>Updated live</span>
-                    </div>
-                    <Bars bet={bet} highlightId={bet.winnerId} waiting showVoters viewerId={user?.uid} viewerBadge={proBadge} />
-                  </>
-                )}
               </>
             )}
 
