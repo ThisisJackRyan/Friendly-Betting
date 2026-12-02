@@ -42,12 +42,13 @@ export const AD_LIMITS = {
   // Across all placements: at most this many interstitials a day.
   maxPerDay: 4,
   // Across all placements: no interstitial within this long of the last one.
-  minIntervalMs: 3 * 60 * 1000,
+  minIntervalMs: 60 * 1000,
   // The native app lives for days: back from the background after this long,
   // or on a new day, starts a new ad session.
   sessionGapMs: 30 * 60 * 1000,
-  // Longest wait for an ad to get on screen (init, load and present).
-  timeoutMs: 5000,
+  // Longest wait for an ad to get on screen (init, load and present, or
+  // just present when it was preloaded).
+  timeoutMs: 3000,
   // A preloaded native ad older than this is dropped and loaded again (AdMob
   // ads expire after about an hour).
   preloadMaxAgeMs: 50 * 60 * 1000,

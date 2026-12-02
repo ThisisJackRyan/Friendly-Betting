@@ -85,8 +85,12 @@ describe('adsEnabled(os)', () => {
   });
 });
 
-test('limits: 3 minutes between interstitials, 5 second timeout, a default placement', () => {
-  expect(AD_LIMITS.minIntervalMs).toBe(180000);
-  expect(AD_LIMITS.timeoutMs).toBe(5000);
+test('limits: 60 seconds between interstitials, 3 second timeout, preload kept 50 minutes, a default placement', () => {
+  expect(AD_LIMITS.minIntervalMs).toBe(60000);
+  expect(AD_LIMITS.timeoutMs).toBe(3000);
+  expect(AD_LIMITS.preloadMaxAgeMs).toBe(50 * 60 * 1000);
+  expect(AD_LIMITS.maxPerDay).toBe(4);
+  expect(AD_LIMITS.placements.invite.maxPerSession).toBe(1);
+  expect(AD_LIMITS.placements.settle.maxPerSession).toBe(1);
   expect(placementLimits('anything')).toBe(AD_LIMITS.placements.default);
 });

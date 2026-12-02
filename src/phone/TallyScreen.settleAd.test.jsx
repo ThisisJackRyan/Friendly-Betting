@@ -7,6 +7,7 @@ import { canShowInterstitial, showInterstitial } from '../ads/adService';
 import { AD_THANKS_LINE } from '../ads/AdThanks';
 import { showHouseAd } from '../ads/HouseAd';
 import { capReason } from '../ads/caps';
+import { AD_LIMITS } from '../ads/config';
 import { buildSettlement } from './settlement';
 import { navigation } from 'next/navigation';
 
@@ -312,14 +313,14 @@ describe('Pick the winner with an ad', () => {
     },
   );
 
-  test('timeout fails open: an ad that resolves timeout after 5 s opens the picker', async () => {
+  test('timeout fails open: an ad that resolves timeout after 3 s opens the picker', async () => {
     showInterstitial.mockImplementation(() => new Promise((resolve) => {
-      setTimeout(() => resolve(skippedResult('timeout')), 5000);
+      setTimeout(() => resolve(skippedResult('timeout')), AD_LIMITS.timeoutMs);
     }));
     await renderTally();
     jest.useFakeTimers();
     await tap(pickWinner());
-    await act(async () => { jest.advanceTimersByTime(4999); });
+    await act(async () => { jest.advanceTimersByTime(AD_LIMITS.timeoutMs - 1); });
     expect(picker()).not.toBeInTheDocument();
     await act(async () => { jest.advanceTimersByTime(1); });
     expect(thanks()).not.toBeInTheDocument();

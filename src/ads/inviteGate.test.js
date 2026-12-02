@@ -146,7 +146,7 @@ test('the web thank-you always needs a tap, with or without navigator.share; nat
   expect(native.showThanks.mock.calls[0][0].requireTap).toBe(false);
 });
 
-test('timeout fails open: an ad that never loads shares after 5 s, with no thank-you', async () => {
+test('timeout fails open: an ad that never loads shares after 3 s, with no thank-you', async () => {
   jest.useFakeTimers();
   onPlatform('ios');
   AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
@@ -227,7 +227,7 @@ describe('the iOS only flag (NEXT_PUBLIC_IOS_ADS=1, NEXT_PUBLIC_ADS_ENABLED unse
     expect(showThanks).not.toHaveBeenCalled();
   });
 
-  test('iOS: an ad that never loads shares after 5 s', async () => {
+  test('iOS: an ad that never loads shares after 3 s', async () => {
     jest.useFakeTimers();
     onPlatform('ios');
     AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));

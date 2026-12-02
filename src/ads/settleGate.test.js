@@ -211,7 +211,7 @@ test('a shown ad leads to the thank-you, and the picker waits for it', async () 
   expect(canTrySettleAd()).toBe(false);
 });
 
-test('timeout fails open: an ad that never loads opens the picker after 5 s, with no thank-you', async () => {
+test('timeout fails open: an ad that never loads opens the picker after 3 s, with no thank-you', async () => {
   jest.useFakeTimers();
   onPlatform('ios');
   AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
