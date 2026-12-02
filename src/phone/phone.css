@@ -3279,6 +3279,24 @@ html[data-arrive='home'] .landing-body.screen-fade {
 .header-results:focus-visible, .result-inbox a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .app-header .results-menu { margin-left: auto; }
 .app-header .results-menu ~ .header-action { margin-left: 0; }
+/* On narrow screens the inbox is placed against the header, not the bell.
+   When the bell sits left of the Account icon, a panel this wide would run
+   off the left edge. The inset and width allow for the safe areas. */
+@media (max-width: 767px) {
+  .app-header,
+  .vote-header {
+    position: relative;
+  }
+  .results-menu {
+    position: static;
+  }
+  .result-inbox {
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    left: auto;
+    width: 350px;
+    max-width: calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  }
+}
 
 /* Who picked each side, under its bar. */
 .voter-list {

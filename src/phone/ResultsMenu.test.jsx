@@ -201,3 +201,12 @@ test('no global floating Results mount and no floating trigger styles remain', (
   const results = css.slice(css.indexOf('/* Results:'), css.indexOf('/* Who picked'));
   expect(results).not.toMatch(/position: fixed/);
 });
+
+test('on narrow screens the inbox is inset from the screen edge, safe areas included', () => {
+  const css = source('src/phone/phone.css');
+  const results = css.slice(css.indexOf('/* Results:'), css.indexOf('/* Who picked'));
+  const mobile = results.slice(results.indexOf('@media (max-width: 767px)'));
+  expect(mobile).toMatch(/@media \(max-width: 767px\)/);
+  expect(mobile).toMatch(/right: calc\(16px \+ env\(safe-area-inset-right, 0px\)\)/);
+  expect(mobile).toMatch(/max-width: calc\(100vw - 32px - env\(safe-area-inset-left, 0px\) - env\(safe-area-inset-right, 0px\)\)/);
+});
