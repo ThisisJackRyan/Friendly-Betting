@@ -88,13 +88,13 @@ const SHARE_NOTE = {
 };
 
 // voterId: the creator's, so the preview reads their own win as the reveal will.
-function SettlePicker({ bet, voterId, saving, onPick, onCancel }) {
+function SettlePicker({ bet, voterId, saving, onPick, onCancel, pickerRef }) {
   const [picked, setPicked] = useState(null);
   const preview = (bet.options || []).some((option) => option.id === picked) ? {
     ...bet, status: 'closed', winnerId: picked, settlement: buildSettlement(bet, picked),
   } : null;
   return (
-    <div className="settle">
+    <div className="settle" ref={pickerRef}>
       <p className="field-label">Who won?</p>
       <p className="field-hint">Call the outcome. We’ll give the crew the final word.</p>
       {(bet.options || []).map((option) => (
@@ -118,12 +118,7 @@ function SettlePicker({ bet, voterId, saving, onPick, onCancel }) {
 // voteLink: the tally's Wanna vote? link under Text the crew, for a creator
 // who hasn't picked. The bet page leaves it out: the creator picks right there.
 export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink = false }) {
-  // While a settle ad and its thank-you are up, the screen stays as it was at
-  // the tap (the picker, Settling…) even after the live snapshot flips to
-  // settled, so the reveal happens once, after the overlay. Never over a
-  // deleted bet.
-  const [held, setHeld] = useState(null);
-  const bet = held && liveBet ? held : liveBet;
+  const bet = liveBet;
   const [error, setError] = useState('');
   const [settling, setSettling] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -149,7 +144,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   const inviteButton = useRef(null);
   // Where focus goes once an ad's thank-you has closed: back to Text the
   // crew when it opened the ad (once the share is done and the button is
-  // live again), or to the reveal headline after the settle ad.
+  // live again), or into the winner picker after the settle ad.
   const focusAfterThanks = useRef(null);
   const revealSettlement = useRef(false);
   // Whether this tab just made this bet (see freshBet): undefined until the
@@ -165,9 +160,15 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   const invite = useInviteShare({
     continueLabel: <><FiShare2 size={18} aria-hidden="true" />{INVITE_LABEL}</>,
   });
-  // After a settle saves with no Undo to offer: maybe an interstitial and a
-  // thank-you, then the reveal. A settle with Undo skips both (confirmSettle).
+  // On Pick the winner: maybe an interstitial and a thank-you, then the
+  // picker. True from the tap until the picker opens (or the ad flow ends).
   const settleAd = useSettleAd();
+  const [settleAdUp, setSettleAdUp] = useState(false);
+  const settleAdBusy = useRef(false);
+  const pickerRef = useRef(null);
+  // The latest render's user and bet, for a settle ad that ends later.
+  const latest = useRef({ user, bet });
+  latest.current = { user, bet };
 
   const mounted = useRef(true);
   useEffect(() => {
@@ -217,46 +218,23 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
       setError('Only the creator can settle this bet.');
       return;
     }
-    // Hold from the tap when an ad may follow: the snapshot can flip to
-    // settled before settleBet resolves. Only a read of the caps: nothing is
-    // counted unless an ad actually shows.
-    const tryAd = settleAd.mayShow();
-    if (tryAd) setHeld(bet);
     setSaving(true);
     setError('');
     setUndoError('');
-    let settled;
-    let localAt;
     try {
-      // Saves first, and asks the server for the result texts, before any ad.
-      settled = await settleBet(betId, winnerId);
-      localAt = Date.now();
-      setSettledLocalAt(localAt);
-    } catch (err) {
-      setHeld(null);
-      setError(friendlyError(err, 'Could not settle this bet.'));
-      setSaving(false);
-      return;
-    }
-    const reveal = () => {
+      const settled = await settleBet(betId, winnerId);
+      setSettledLocalAt(Date.now());
       revealSettlement.current = true;
       if (settled) setBet(settled);
-      setHeld(null);
       setSettling(false);
+    } catch (err) {
+      setError(friendlyError(err, 'Could not settle this bet.'));
+    } finally {
       setSaving(false);
-    };
-    // A settle with Undo goes straight to the reveal, with no ad and no
-    // thank-you, so the whole window is there to use (docs/ADS.md). Only a
-    // settle that comes back with no Undo (one already saved, from a stale
-    // screen) goes through the ad gate.
-    if (!tryAd || undoRemainingMs(settled, { localAt }) > 0) {
-      reveal();
-      return;
     }
-    await settleAd.run(reveal, { onThanksClose: () => { focusAfterThanks.current = 'reveal'; } });
   };
 
-  // Back to open, within the window. Settling again skips the ad too.
+  // Back to open, within the window.
   const onUndo = async () => {
     if (undoing) return;
     setUndoing(true);
@@ -325,9 +303,34 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     setCloseEditor(false);
   };
 
-  const startSettling = () => {
+  const openPicker = () => {
     setCloseEditor(false);
     setSettling(true);
+  };
+
+  // Pick the winner. With no ad to try, the picker opens inside the tap as
+  // before ads. Otherwise the ad (and thank-you if shown) comes first; any
+  // skip, timeout or failure opens the picker. Never over a bet that stopped
+  // being settleable meanwhile, and never after the tally is gone.
+  const startSettling = () => {
+    if (settleAdBusy.current) return;
+    if (!settleAd.mayShow()) {
+      openPicker();
+      return;
+    }
+    settleAdBusy.current = true;
+    setSettleAdUp(true);
+    let thanked = false;
+    settleAd.run(() => {
+      if (!canSettleBet(latest.current.user, latest.current.bet)) return;
+      if (thanked) focusAfterThanks.current = 'picker';
+      openPicker();
+    }, { onThanksClose: () => { thanked = true; } })
+      .catch(() => {})
+      .finally(() => {
+        settleAdBusy.current = false;
+        if (mounted.current) setSettleAdUp(false);
+      });
   };
 
   const inviteText = () => formatInvite({
@@ -338,9 +341,9 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
 
   // Not async: with no ad to try, shareMessage starts inside this click, so
   // the browser still sees the tap navigator.share needs.
-  // Never while a settle is saving or its ad is up: the bet only looks open.
+  // Never while a settle is saving or the settle ad is up.
   const onShare = () => {
-    if (!bet || sharing || saving || held) return;
+    if (!bet || sharing || saving || settleAdUp) return;
     const text = inviteText();
     setMessage(text);
     setSharing(true);
@@ -355,7 +358,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   // sheet: with none (or if the browser refuses it) the invite button waits.
   // After a first bet it waits for the notifications sheet to close.
   useEffect(() => {
-    if (!bet || held || !fresh.current || optInHold.current || !votingOpen(bet)) return;
+    if (!bet || !fresh.current || optInHold.current || !votingOpen(bet)) return;
     fresh.current = false;
     if (!hasShareSheet()) return;
     const text = inviteText();
@@ -393,8 +396,9 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   const offerVote = Boolean(bet) && votingOpen(bet) && !settled && isBetCreator(user, bet)
     && !voteFor(bet, user.uid);
 
-  // While a settle is held, the open-bet actions stay in place but are inert.
-  const locked = saving || Boolean(held);
+  // While a settle saves or the settle ad is up, the open-bet actions stay in
+  // place but are inert.
+  const locked = saving || settleAdUp;
 
   const thanksUp = Boolean(invite.thanks || settleAd.thanks);
   useEffect(() => {
@@ -408,10 +412,10 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
       if (focusIsFree()) inviteButton.current?.focus({ preventScroll: true });
       return;
     }
-    if (held || !settled) return;
+    if (target !== 'picker') return;
     focusAfterThanks.current = null;
-    // The reveal scrolls itself into place (below); focus must not jump it.
-    if (focusIsFree()) resultRef.current?.querySelector('.reveal-headline')?.focus({ preventScroll: true });
+    // The first winner choice, if the picker opened.
+    if (focusIsFree()) pickerRef.current?.querySelector('.choice')?.focus({ preventScroll: true });
   });
 
   useEffect(() => {
@@ -510,6 +514,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
             ref={pickWinnerButton}
             type="button"
             className={votingOpen(bet) ? 'secondary press tally-pick-winner' : 'cta press tally-pick-winner'}
+            disabled={locked}
             onClick={startSettling}
           >
             {PICK_WINNER_LABEL}
@@ -552,7 +557,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
         </div>
       )}
       {canSettle && settling && (
-        <SettlePicker bet={bet} voterId={user?.uid} saving={saving} onPick={confirmSettle} onCancel={() => setSettling(false)} />
+        <SettlePicker bet={bet} voterId={user?.uid} saving={saving} onPick={confirmSettle} onCancel={() => setSettling(false)} pickerRef={pickerRef} />
       )}
     </>
   );

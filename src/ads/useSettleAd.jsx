@@ -3,11 +3,11 @@ import AdThanks from './AdThanks';
 import { canTrySettleAd, runSettleAd } from './settleGate';
 import { THANKS_AUTO_CONTINUE_MS } from './useInviteShare';
 
-// The tally's settle flow after the save. mayShow() is the synchronous
-// precheck. run(reveal) maybe shows an ad and the thank-you, then calls
-// reveal(); it never calls it once the screen has gone away. Render `thanks`
-// once; it is null unless the thank-you is up. onThanksClose, if given, runs
-// as the thank-you closes, right before reveal().
+// The settle ad on Pick the winner. mayShow() is the synchronous precheck.
+// run(open) maybe shows an ad and the thank-you, then calls open() to open the
+// winner picker; it never calls it once the screen has gone away. Render
+// `thanks` once; it is null unless the thank-you is up. onThanksClose, if
+// given, runs as the thank-you closes, right before open().
 export function useSettleAd() {
   const [pending, setPending] = useState(null);
   const mounted = useRef(true);
@@ -22,12 +22,12 @@ export function useSettleAd() {
     };
   }, []);
 
-  const run = useCallback((reveal, { onThanksClose } = {}) => {
-    // Left the tally while the settle was saving: no ad, nothing to reveal.
+  const run = useCallback((open, { onThanksClose } = {}) => {
     if (!mounted.current) return Promise.resolve(false);
     return runSettleAd({
-      reveal: () => {
-        if (mounted.current) reveal();
+      // A skip or timeout can land after the tally is gone.
+      open: () => {
+        if (mounted.current) open();
       },
       showThanks: (thanks) => {
         if (!mounted.current) {
@@ -43,8 +43,7 @@ export function useSettleAd() {
   const onContinue = useCallback(() => {
     const thanks = current.current;
     current.current = null;
-    // Same tick as reveal(), so the thank-you and the held screen swap for
-    // the reveal in one render.
+    // Same tick as open(), so the thank-you and the picker swap in one render.
     setPending(null);
     thanks?.onThanksClose?.();
     thanks?.proceed();
