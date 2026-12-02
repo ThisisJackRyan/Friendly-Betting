@@ -645,6 +645,7 @@ describe('text me who won', () => {
     expect(header.querySelector('.invite-avatar')).toHaveTextContent('M');
     expect(header.querySelector('.inviter')).toHaveTextContent('Maya');
     expect(header.querySelector('.invite-caption')).toHaveTextContent('has a friendly wager for you');
+    expect(header).not.toHaveClass('invite-line--creator');
   });
 
   test('the tally never renders a saved number', async () => {

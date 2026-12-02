@@ -2327,6 +2327,12 @@ html[data-arrive='home'] .landing-body.screen-fade {
   line-height: 1.7;
   color: var(--muted);
 }
+/* The creator's header has no name line, so the caption takes its style. */
+.invite-line--creator .invite-caption {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+}
 .phone .question-xl {
   margin: 18px 0;
   font-size: 31px;

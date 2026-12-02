@@ -188,6 +188,30 @@ describe('the creator', () => {
     expect(rule && rule[1]).toMatch(/min-height:\s*\d+px/);
   });
 
+  test('header caption takes the name line style when there is no name', async () => {
+    await show(creator, openBet);
+    expect(document.querySelector('.invite-line')).toHaveClass('invite-line--creator');
+    // jsdom has no computed styles; compare the CSS rules instead.
+    const css = require('fs').readFileSync(require('path').join(__dirname, 'phone.css'), 'utf8');
+    const decl = (selector, prop) => {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      // The last rule that sets the property wins, as in the cascade.
+      const bodies = [...css.matchAll(new RegExp(`\\n${escaped} \\{([^}]*)\\}`, 'g'))]
+        .map((m) => m[1])
+        .filter((b) => new RegExp(`(?:^|;|\\s)${prop}:`).test(b));
+      const body = bodies.length ? [null, bodies[bodies.length - 1]] : null;
+      const value = body && body[1].match(new RegExp(`(?:^|;|\\s)${prop}:\\s*([^;]+);`));
+      return value && value[1].trim();
+    };
+    for (const prop of ['font-size', 'font-weight', 'color']) {
+      expect(decl('.invite-line--creator .invite-caption', prop)).toBe(decl('.inviter', prop));
+      expect(decl('.inviter', prop)).toBeTruthy();
+    }
+    // The voter caption stays muted and small.
+    expect(decl('.invite-caption', 'font-size')).toBe('10px');
+    expect(decl('.invite-caption', 'color')).toBe('var(--muted)');
+  });
+
   test('sees their own settled header, while a voter keeps the voter caption', async () => {
     const settled = {
       ...withCreatorPick,

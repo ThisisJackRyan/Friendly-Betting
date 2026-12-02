@@ -400,7 +400,7 @@ const VoteScreen = () => {
             {/* A called-off bet has no invite header; the result card below
                 says it all. */}
             {settled?.kind !== 'called-off' && (
-              <div className="invite-line">
+              <div className={creator.isCreator ? 'invite-line invite-line--creator' : 'invite-line'}>
                 <span className="invite-avatar" aria-hidden="true">
                   {(bet.createdByName || 'F').charAt(0).toUpperCase()}
                 </span>
