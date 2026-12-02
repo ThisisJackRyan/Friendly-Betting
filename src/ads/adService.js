@@ -8,7 +8,8 @@ import { adLog, errText } from './adLog';
 //   native  AdMob through @capacitor-community/admob (iOS and Android app)
 //   web     a house ad overlay (src/ads/HouseAd.jsx)
 //   none    flag off for this platform (config.adsEnabled) or a Pro member
-//           (Pro is ignored while AD_IDS are Google's test IDs, see proSkipsAds)
+//           (on native, Pro is ignored while AD_IDS are Google's test IDs,
+//           see proSkipsAds; the web house ad always respects Pro)
 // showInterstitial never throws and never waits more than AD_LIMITS.timeoutMs
 // (inFlightTimeoutMs on native unless a warm ad is loaded) for an ad to get on
 // screen. Ads are a bonus: every failure skips the ad.
@@ -55,16 +56,22 @@ function planForLog() {
   }
 }
 
-// The one Pro rule for ads. While every AD_IDS entry is a Google test ID,
-// Pro is ignored for ads only, so a Pro tester still sees test ads. With
-// real IDs, Pro means no ads. isPro() itself is never changed.
-function proSkipsAds() {
-  return proMember() && !usingTestIds();
+// True when Pro is ignored for ads: native only, while every AD_IDS entry is
+// a Google test ID. The web house ad does not use AD_IDS, so never on web.
+function testIdsIgnorePro() {
+  return usingTestIds() && platform() !== 'web';
 }
 
-// The log suffix when a Pro member gets ads anyway because of test IDs, else ''.
+// The one Pro rule for ads. Pro means no ads, except on native while AD_IDS
+// are Google's test IDs, so a Pro tester still sees test ads. On web, Pro
+// always skips. isPro() itself is never changed.
+function proSkipsAds() {
+  return proMember() && !testIdsIgnorePro();
+}
+
+// The log suffix when a Pro member gets native ads anyway because of test IDs, else ''.
 function proIgnoredNote() {
-  return proMember() && usingTestIds() ? `pro true (plan ${planForLog()}) ignored: test ids` : '';
+  return proMember() && testIdsIgnorePro() ? `pro true (plan ${planForLog()}) ignored: test ids` : '';
 }
 
 // Loaded on first use so the web bundle never pulls in the plugin up front.
@@ -213,7 +220,7 @@ export async function startAdsOnAppActive() {
   }
   started = true;
   const pro = proMember();
-  const ignored = pro && usingTestIds() ? ' ignored: test ids' : '';
+  const ignored = pro && testIdsIgnorePro() ? ' ignored: test ids' : '';
   adLog(`start: platform ${os}, enabled ${enabled}, pro ${pro}${pro ? ` (plan ${planForLog()})${ignored}` : ''}`);
   try {
     const { App } = await import('@capacitor/app');
@@ -443,8 +450,8 @@ async function present(placement) {
 // a click handler and keep the browser's user activation.
 function skipReason(placement) {
   if (!adsEnabled(platform())) return 'disabled';
-  // The Pro hook: isPro() gates every ad, on every platform, except while
-  // AD_IDS are Google's test IDs (proSkipsAds).
+  // The Pro hook: isPro() gates every ad, on every platform, except on native
+  // while AD_IDS are Google's test IDs (proSkipsAds). Web always skips Pro.
   if (proSkipsAds()) return 'pro';
   if (busy) return 'busy';
   return capReason(placement);

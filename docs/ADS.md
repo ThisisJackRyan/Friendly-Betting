@@ -29,7 +29,7 @@ None of these block merging the infrastructure. All of them block shipping ads.
 
   Swapping real IDs into `AD_IDS` restores Pro no-ads automatically (`usingTestIds()` turns
   false). There is no separate flag. A store build that still has Google's test IDs in `AD_IDS`
-  would show ads to paying Pro members. A store build needs real IDs in `AD_IDS`, or ads off with
+  would show native ads to paying Pro members. A store build needs real IDs in `AD_IDS`, or ads off with
   `NEXT_PUBLIC_IOS_ADS=0`.
 - **Done: ATT copy (UX).** `NSUserTrackingUsageDescription` in `Info.plist` is final and
   UX-approved: "This lets us show you ads that are more relevant to you." Apple shows it in the
@@ -52,8 +52,11 @@ None of these block merging the infrastructure. All of them block shipping ads.
 - **Pro is wired.** `src/ads/pro.js` `isPro()` reads a cache that `src/phone/useEntitlement.js`
   fills from the signed-in user's `entitlements/{uid}` doc. With real IDs, a Pro member (legacy
   founder plans included) gets reason `pro` and never sees an ad. While every ID in `AD_IDS` is
-  one of Google's test IDs (`usingTestIds()` in `src/ads/config.js`), Pro is ignored for ads
-  only, so a Pro or founder tester still sees test ads. Badges, entitlements and other Pro
+  one of Google's test IDs (`usingTestIds()` in `src/ads/config.js`), Pro is ignored for native
+  ads only, so a Pro or founder tester still sees test ads in the app. The test-ID exception is
+  native only: the web house ad does not use `AD_IDS` and always respects Pro, so a web build with
+  `NEXT_PUBLIC_ADS_ENABLED=1` never shows the house ad to a Pro member, even while `AD_IDS` are
+  test IDs. Badges, entitlements and other Pro
   features are unchanged. Swapping real IDs into `AD_IDS` restores Pro no-ads automatically; there
   is no separate flag. Billing itself is still a TODO: see [docs/PRO.md](PRO.md).
 
@@ -229,7 +232,7 @@ closed, or as soon as it is skipped. It never rejects and never throws.
 | --- | --- |
 | `shown` | An ad was on screen and has closed. Counted against the caps. |
 | `disabled` | Ads are off for this platform: `adsEnabled(os)` in `src/ads/config.js` (see [Flags](#flags)). |
-| `pro` | `isPro()` is true and the IDs are real. Never while `usingTestIds()` is true. |
+| `pro` | `isPro()` is true and the IDs are real. On native, never while `usingTestIds()` is true. On the web, always for Pro. |
 | `busy` | Another interstitial is already in progress. |
 | `capped` | This placement hit its per-session or per-day limit. |
 | `interval` | Any interstitial was shown less than `minIntervalMs` ago. |
@@ -248,7 +251,7 @@ no fallback, or a failed init, resolves `ok: false` and is retried on the next c
 with real IDs (`{ ok: false, canRequestAds: false }`). The native app calls `startAdsWhenProKnown()`
 (`src/ads/startAds.js`) at boot (`mobile/main.jsx`). With real IDs it waits until the entitlement has loaded
 (or auth says nobody is signed in), at most 5 s, so a Pro member's cold start never inits the
-SDK or sees the consent form or the ATT prompt. With test IDs Pro is ignored for ads, so it does
+SDK or sees the consent form or the ATT prompt. With test IDs Pro is ignored for native ads, so it does
 not wait. Either way it then calls `startAdsOnAppActive()`, which runs `initAds()` once the
 app is active, so the consent form, the ATT prompt and SDK startup stay out of the first ad's 3 s budget.
 `showInterstitial` still calls `initAds()` as a backstop.
@@ -466,7 +469,7 @@ platform (`'ios'`, `'android'` or `'web'`; anything else counts as `'web'`).
   turns them off. The Next web build never defines it, so it is always off on the web, and Android
   ignores it.
 - A store build with Google's test IDs still in `AD_IDS` would show ads to paying Pro members,
-  because Pro is ignored for ads while every ID is a test ID. Build it with real IDs in `AD_IDS`,
+  because Pro is ignored for native ads while every ID is a test ID. Build it with real IDs in `AD_IDS`,
   or with `NEXT_PUBLIC_IOS_ADS=0`.
 - On the web with only `NEXT_PUBLIC_IOS_ADS`, the skip is synchronous (`disabled`), so the plugin
   and the house ad are never imported and Text the crew still shares inside the click.

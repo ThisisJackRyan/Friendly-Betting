@@ -13,7 +13,7 @@ import { navigation } from 'next/navigation';
 // A Pro creator on the tally with ads on, through the real entitlement store,
 // pro.js and ad service, on the native app. With real ad IDs no ad call
 // reaches the plugin: the settle goes straight to the reveal and the invite
-// straight to the share. With Google's test IDs, Pro is ignored for ads.
+// straight to the share. With Google's test IDs, Pro is ignored for native ads.
 jest.mock('next/navigation');
 jest.mock('next/link');
 

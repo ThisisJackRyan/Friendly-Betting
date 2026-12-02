@@ -104,12 +104,13 @@ test('Pro fills the ad cache: with real IDs, showInterstitial skips with reason 
   await expect(showInterstitial({ placement: 'invite' })).resolves.toMatchObject({ shown: true, reason: 'shown' });
 });
 
-test('with test IDs a founder still reads as Pro, but ads ignore it', async () => {
+test('with test IDs a founder still reads as Pro, and the web skips ads for it', async () => {
   renderHook(() => useEntitlement());
   emit('entitlements/jack', { plan: 'founder', founderNumber: 3, expiresAt: null });
   expect(isPro()).toBe(true);
-  expect(canShowInterstitial('invite')).toBe(true);
-  await expect(showInterstitial({ placement: 'invite' })).resolves.toMatchObject({ shown: true, reason: 'shown' });
+  // The test-ID exception is native only.
+  expect(canShowInterstitial('invite')).toBe(false);
+  await expect(showInterstitial({ placement: 'invite' })).resolves.toMatchObject({ shown: false, reason: 'pro' });
 });
 
 test('every caller shares one listener, which stops when the last one unmounts', () => {

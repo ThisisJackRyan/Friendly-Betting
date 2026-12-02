@@ -201,14 +201,17 @@ test('Pro, real IDs: never touches the plugin, opens the picker synchronously', 
   Object.values(AdMob).forEach((fn) => expect(fn).not.toHaveBeenCalled());
 });
 
-test('Pro with test IDs: ads ignore Pro, the gate tries the ad', async () => {
+test('Pro with test IDs on web: no house ad, opens the picker synchronously', async () => {
+  // The test-ID exception is native only; the web house ad always respects Pro.
   isPro.mockReturnValue(true);
-  expect(canTrySettleAd()).toBe(true);
-  expect(canShowInterstitial('settle')).toBe(true);
-  const { showThanks } = gate();
+  expect(canTrySettleAd()).toBe(false);
+  expect(canShowInterstitial('settle')).toBe(false);
+  const { open, showThanks, done } = gate();
+  expect(open).toHaveBeenCalledTimes(1);
+  await done;
   await flush();
-  expect(showHouseAd).toHaveBeenCalledTimes(1);
-  expect(showThanks).toHaveBeenCalledTimes(1);
+  expect(showHouseAd).not.toHaveBeenCalled();
+  expect(showThanks).not.toHaveBeenCalled();
 });
 
 test('a shown ad leads to the thank-you, and the picker waits for it', async () => {

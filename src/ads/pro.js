@@ -1,6 +1,6 @@
 import { isProEntitlement } from '../phone/entitlement';
 
-// Pro members never see ads (with real ad IDs; see usingTestIds in config.js).
+// Pro members never see ads (on native, only with real ad IDs; see proSkipsAds in adService.js).
 // The ad service asks synchronously, so this reads
 // a cache that the entitlement listener (src/phone/useEntitlement.js) keeps
 // current. Expiry is checked on every call.

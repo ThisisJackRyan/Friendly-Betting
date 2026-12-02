@@ -103,16 +103,17 @@ test('Pro, real IDs: never touches the plugin, shares synchronously', async () =
   Object.values(AdMob).forEach((fn) => expect(fn).not.toHaveBeenCalled());
 });
 
-test('Pro with test IDs: ads ignore Pro, the gate tries the ad', async () => {
+test('Pro with test IDs on web: no house ad, shares synchronously', async () => {
+  // The test-ID exception is native only; the web house ad always respects Pro.
   isPro.mockReturnValue(true);
-  expect(canShowInterstitial('invite')).toBe(true);
-  expect(interstitialSkipReason('invite')).toBe('');
+  expect(canShowInterstitial('invite')).toBe(false);
+  expect(interstitialSkipReason('invite')).toBe('pro');
   const { share, showThanks, done } = gate();
-  await flush();
-  expect(showHouseAd).toHaveBeenCalledTimes(1);
-  showThanks.mock.calls[0][0].proceed();
-  await done;
   expect(share).toHaveBeenCalledTimes(1);
+  await done;
+  await flush();
+  expect(showHouseAd).not.toHaveBeenCalled();
+  expect(showThanks).not.toHaveBeenCalled();
 });
 
 test('the no-ad log says why', async () => {

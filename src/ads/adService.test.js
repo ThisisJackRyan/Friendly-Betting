@@ -254,14 +254,26 @@ describe('gates', () => {
     expect(AdMob.initialize).not.toHaveBeenCalled();
   });
 
-  test('with test IDs, Pro is ignored for ads on web and native', async () => {
+  test('Pro on web skips the house ad even while AD_IDS are test IDs', async () => {
     isPro.mockReturnValue(true);
+    expect(interstitialSkipReason('settle')).toBe('pro');
+    expect(canShowInterstitial('settle')).toBe(false);
+    await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(skipped('pro'));
+    expect(showHouseAd).not.toHaveBeenCalled();
+  });
+
+  test('with test IDs, Pro is ignored for ads on native only', async () => {
+    isPro.mockReturnValue(true);
+    await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(skipped('pro'));
+    expect(showHouseAd).not.toHaveBeenCalled();
+    onPlatform('ios');
     await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(shown);
-    expect(showHouseAd).toHaveBeenCalledTimes(1);
+    expect(AdMob.initialize).toHaveBeenCalledTimes(1);
     onPlatform('android');
     nextSlot();
     await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(shown);
     expect(AdMob.initialize).toHaveBeenCalledTimes(1);
+    expect(AdMob.showInterstitial).toHaveBeenCalledTimes(2);
   });
 
   test('a throwing Pro check counts as not Pro', async () => {
@@ -747,11 +759,15 @@ describe('canShowInterstitial, the synchronous precheck', () => {
     process.env.NEXT_PUBLIC_ADS_ENABLED = '1';
 
     isPro.mockReturnValue(true);
+    // Web always skips Pro; native ignores Pro only with test IDs.
+    expect(canShowInterstitial('invite')).toBe(false);
+    onPlatform('ios');
     expect(canShowInterstitial('invite')).toBe(true);
     withRealIds();
     expect(canShowInterstitial('invite')).toBe(false);
     AD_IDS.ios.interstitial = testIds.ios;
     AD_IDS.android.interstitial = testIds.android;
+    onPlatform('web');
     isPro.mockReturnValue(false);
 
     let close;
@@ -779,9 +795,12 @@ describe('canShowInterstitial, the synchronous precheck', () => {
   test('interstitialSkipReason names the skip, is empty when allowed, and is error on a throw', () => {
     expect(interstitialSkipReason('invite')).toBe('');
     isPro.mockReturnValue(true);
+    expect(interstitialSkipReason('invite')).toBe('pro');
+    onPlatform('ios');
     expect(interstitialSkipReason('invite')).toBe('');
     withRealIds();
     expect(interstitialSkipReason('invite')).toBe('pro');
+    onPlatform('web');
     isPro.mockReturnValue(false);
     delete process.env.NEXT_PUBLIC_ADS_ENABLED;
     expect(interstitialSkipReason('invite')).toBe('disabled');
@@ -1423,11 +1442,12 @@ describe('debug logs', () => {
     expect(lines.join('\n')).not.toMatch(/uid|phone|token|email/i);
   });
 
-  test('Pro with test IDs on the web logs nothing', async () => {
+  test('Pro with test IDs on the web skips as pro and logs nothing', async () => {
     isPro.mockReturnValue(true);
     proPlanForLog.mockReturnValue('founder');
     await startAdsOnAppActive();
-    await showInterstitial({ placement: 'invite' });
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(skipped('pro'));
+    expect(showHouseAd).not.toHaveBeenCalled();
     expect(lines).toEqual([]);
   });
 

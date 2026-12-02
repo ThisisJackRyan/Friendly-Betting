@@ -41,7 +41,7 @@ describe('real IDs', () => {
   });
 });
 
-describe('test IDs (Pro is ignored for ads)', () => {
+describe('test IDs (Pro is ignored for native ads)', () => {
   test('starts ads right away, without waiting for the entitlement', async () => {
     await startAdsWhenProKnown();
     expect(startAdsOnAppActive).toHaveBeenCalledTimes(1);

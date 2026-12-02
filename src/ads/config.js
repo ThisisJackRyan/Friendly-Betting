@@ -20,8 +20,8 @@ export const AD_IDS = {
 };
 
 // True only while every ID in AD_IDS (both platforms, every key) is one of
-// Google's test IDs. While true, Pro is ignored for ad gating so a Pro tester
-// still sees test ads. Swapping any real ID in makes this false and restores
+// Google's test IDs. While true, Pro is ignored for native ad gating so a Pro
+// tester still sees test ads (never on web: the house ad always respects Pro). Swapping any real ID in makes this false and restores
 // Pro no-ads, with no separate flag to forget.
 const AD_ID_KEYS = ['appId', 'interstitial', 'banner', 'rewarded'];
 

@@ -12,8 +12,8 @@ export const PRO_KNOWN_WAIT_MS = 5000;
 // prompt) for a Pro member. Waits for it first; a slow or offline read falls
 // back after PRO_KNOWN_WAIT_MS, and showInterstitial still checks Pro before
 // every ad.
-// While AD_IDS are Google's test IDs, Pro is ignored for ads (see
-// usingTestIds), so there is nothing to wait for: start now, and log the
+// While AD_IDS are Google's test IDs, Pro is ignored for native ads (see
+// proSkipsAds in adService.js), so there is nothing to wait for: start now, and log the
 // ignored Pro once the entitlement is known. Never rejects.
 export async function startAdsWhenProKnown(waitMs = PRO_KNOWN_WAIT_MS) {
   if (usingTestIds()) {
