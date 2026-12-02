@@ -40,6 +40,9 @@ import { cleanName, NAME_MAX } from './votes';
 import { CLOSED_LINE_CREATOR, useCreatorTools } from './useCreatorTools';
 
 const LOAD_ERROR = 'Could not open this bet.';
+// The invite caption when the creator views their own bet.
+export const CREATOR_INVITE_CAPTION = 'Your friendly wager';
+export const CREATOR_SETTLED_CAPTION = 'You settled this friendly wager';
 // How long after the closed block (and its empty live region) mounts the
 // late-pick note goes in, so assistive tech has the region before its text
 // arrives and announces it.
@@ -225,6 +228,9 @@ const VoteScreen = () => {
   }, [lateShown]);
 
   const final = Boolean(settled);
+  const inviteCaption = creator.isCreator
+    ? (settled ? CREATOR_SETTLED_CAPTION : CREATOR_INVITE_CAPTION)
+    : (settled ? 'settled this friendly wager' : 'has a friendly wager for you');
   useEffect(() => {
     if (final) document.title = 'The final word · Friendly Bets';
   }, [final]);
@@ -402,7 +408,7 @@ const VoteScreen = () => {
                     {bet.createdByName || 'A friend'}
                     {Boolean(bet.createdByID) && bet.createdByID === user?.uid && <ProBadge badge={proBadge} />}
                   </span>
-                  <span className="invite-caption">{settled ? 'settled this friendly wager' : 'has a friendly wager for you'}</span>
+                  <span className="invite-caption">{inviteCaption}</span>
                 </p>
               </div>
             )}

@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import VoteScreen from './VoteScreen';
+import VoteScreen, { CREATOR_INVITE_CAPTION, CREATOR_SETTLED_CAPTION } from './VoteScreen';
 import { CLOSED_LINE_CREATOR } from './useCreatorTools';
 import { castVote, settleBet, subscribeBet } from './api';
 import { canShowInterstitial, preloadInterstitial, showInterstitial } from '../ads/adService';
@@ -166,6 +166,32 @@ describe('the creator', () => {
     expect(choices.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(share.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expectNoTallyLinks();
+  });
+
+  test('sees their own invite header, not the voter invite', async () => {
+    await show(creator, openBet);
+    const header = document.querySelector('.invite-line');
+    expect(header.querySelector('.invite-avatar')).toHaveTextContent('M');
+    expect(header.querySelector('.inviter')).toHaveTextContent('Maya');
+    expect(header.querySelector('.invite-caption')).toHaveTextContent(CREATOR_INVITE_CAPTION);
+    expect(screen.queryByText('has a friendly wager for you')).not.toBeInTheDocument();
+  });
+
+  test('sees their own settled header, while a voter keeps the voter caption', async () => {
+    const settled = {
+      ...withCreatorPick,
+      status: 'closed',
+      winnerId: 'a',
+      settledAt: stamp(Date.now() - 5000),
+      settlement: buildSettlement(withCreatorPick, 'a'),
+    };
+    await show(creator, settled);
+    expect(document.querySelector('.invite-caption')).toHaveTextContent(CREATOR_SETTLED_CAPTION);
+    expect(document.querySelector('.inviter')).toHaveTextContent('Maya');
+    cleanup();
+    await show(voter, settled);
+    expect(document.querySelector('.invite-caption')).toHaveTextContent('settled this friendly wager');
+    expect(document.querySelector('.invite-caption')).not.toHaveTextContent(CREATOR_SETTLED_CAPTION);
   });
 
   test('with no close time gets Set close time, which opens the editor', async () => {
