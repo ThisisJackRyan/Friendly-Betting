@@ -14,6 +14,10 @@ export default defineConfig(({ mode }) => {
     define: {
       'process.env.NEXT_PUBLIC_RESULT_TEXTS': JSON.stringify(env.NEXT_PUBLIC_RESULT_TEXTS ?? ''),
       'process.env.NEXT_PUBLIC_ADS_ENABLED': JSON.stringify(env.NEXT_PUBLIC_ADS_ENABLED ?? ''),
+      // iOS test ads, on by default in the app build: unset or "1" is on, any
+      // other value (e.g. NEXT_PUBLIC_IOS_ADS=0) is off. Android ignores it
+      // (src/ads/config.js), and the Next web build never defines it.
+      'process.env.NEXT_PUBLIC_IOS_ADS': JSON.stringify((env.NEXT_PUBLIC_IOS_ADS ?? '1') === '1' ? '1' : ''),
       'process.env.NEXT_PUBLIC_PUSH_ENABLED': JSON.stringify(env.NEXT_PUBLIC_PUSH_ENABLED ?? ''),
       // Always off in the native app until store IAP is wired (docs/PRO.md):
       // the store builds must not sell Pro outside In-App Purchase.

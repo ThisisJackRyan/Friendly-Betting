@@ -6,7 +6,7 @@ import { isPro } from './pro';
 // One entry point for interstitials, three backends:
 //   native  AdMob through @capacitor-community/admob (iOS and Android app)
 //   web     a house ad overlay (src/ads/HouseAd.jsx)
-//   none    flag off or a Pro member
+//   none    flag off for this platform (config.adsEnabled) or a Pro member
 // showInterstitial never throws and never waits more than AD_LIMITS.timeoutMs
 // for an ad to get on screen. Ads are a bonus: every failure skips the ad.
 
@@ -81,7 +81,7 @@ const NO_ADS = { ok: false, canRequestAds: false };
 // that throws, or a failed initialize, is retried on the next call.
 export function initAds() {
   const os = platform();
-  if (os === 'web' || !adsEnabled() || proMember()) return Promise.resolve(NO_ADS);
+  if (os === 'web' || !adsEnabled(os) || proMember()) return Promise.resolve(NO_ADS);
   if (!initPromise) {
     initPromise = (async () => {
       const AdMob = await loadAdMob();
@@ -114,7 +114,8 @@ export function initAds() {
 // session after a long background gap. Once per launch; does nothing on the
 // web or with the flag off, and never loads the SDK for Pro. Never rejects.
 export async function startAdsOnAppActive() {
-  if (started || platform() === 'web' || !adsEnabled()) return;
+  const os = platform();
+  if (started || os === 'web' || !adsEnabled(os)) return;
   started = true;
   try {
     const { App } = await import('@capacitor/app');
@@ -213,7 +214,8 @@ async function present(placement) {
 // '' when an ad may be tried now. Synchronous, so a caller can decide inside
 // a click handler and keep the browser's user activation.
 function skipReason(placement) {
-  if (!adsEnabled()) return 'disabled';
+  if (!adsEnabled(platform())) return 'disabled';
+  // The Pro hook: pro.js isPro() gates every ad, on every platform.
   if (proMember()) return 'pro';
   if (busy) return 'busy';
   return capReason(placement);

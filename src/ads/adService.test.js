@@ -45,6 +45,7 @@ jest.mock('./HouseAd', () => ({ showHouseAd: jest.fn() }));
 jest.mock('./pro', () => ({ isPro: jest.fn(() => false) }));
 
 const flag = process.env.NEXT_PUBLIC_ADS_ENABLED;
+const iosFlag = process.env.NEXT_PUBLIC_IOS_ADS;
 const shown = { shown: true, skipped: false, reason: 'shown' };
 const skipped = (reason) => ({ shown: false, skipped: true, reason });
 const ready = { ok: true, canRequestAds: true };
@@ -77,6 +78,7 @@ function nativeAdCloses() {
 
 beforeEach(() => {
   process.env.NEXT_PUBLIC_ADS_ENABLED = '1';
+  delete process.env.NEXT_PUBLIC_IOS_ADS;
   jest.useRealTimers();
   clock = new Date(2026, 9, 20, 9).getTime();
   jest.spyOn(Date, 'now').mockImplementation(() => clock);
@@ -108,6 +110,75 @@ afterEach(() => {
   jest.restoreAllMocks();
   if (flag === undefined) delete process.env.NEXT_PUBLIC_ADS_ENABLED;
   else process.env.NEXT_PUBLIC_ADS_ENABLED = flag;
+  if (iosFlag === undefined) delete process.env.NEXT_PUBLIC_IOS_ADS;
+  else process.env.NEXT_PUBLIC_IOS_ADS = iosFlag;
+});
+
+// The app build's default: NEXT_PUBLIC_IOS_ADS=1, NEXT_PUBLIC_ADS_ENABLED unset.
+describe('iOS only flag (NEXT_PUBLIC_IOS_ADS=1)', () => {
+  beforeEach(() => {
+    delete process.env.NEXT_PUBLIC_ADS_ENABLED;
+    process.env.NEXT_PUBLIC_IOS_ADS = '1';
+  });
+
+  test('iOS shows the test interstitial, after consent, ATT and init', async () => {
+    onPlatform('ios');
+    expect(canShowInterstitial('invite')).toBe(true);
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(shown);
+    expect(adMobCalls()).toEqual(['requestConsentInfo', 'trackingAuthorizationStatus', 'requestTrackingAuthorization', 'initialize']);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith({ adId: 'ca-app-pub-3940256099942544/4411468910', isTesting: true });
+  });
+
+  test('iOS app start inits the SDK', async () => {
+    onPlatform('ios');
+    await startAdsOnAppActive();
+    await flush();
+    expect(AdMob.initialize).toHaveBeenCalledTimes(1);
+  });
+
+  test('Android skips as disabled and never touches the plugin', async () => {
+    onPlatform('android');
+    expect(canShowInterstitial('invite')).toBe(false);
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(skipped('disabled'));
+    await expect(initAds()).resolves.toEqual(noAds);
+    await startAdsOnAppActive();
+    await flush();
+    Object.values(AdMob).forEach((fn) => {
+      if (typeof fn === 'function') expect(fn).not.toHaveBeenCalled();
+    });
+    expect(App.addListener).not.toHaveBeenCalled();
+  });
+
+  test('the web skips as disabled: no house ad', async () => {
+    expect(canShowInterstitial('invite')).toBe(false);
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(skipped('disabled'));
+    expect(showHouseAd).not.toHaveBeenCalled();
+  });
+
+  test('Pro still skips on iOS', async () => {
+    onPlatform('ios');
+    isPro.mockReturnValue(true);
+    expect(canShowInterstitial('invite')).toBe(false);
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(skipped('pro'));
+    await expect(initAds()).resolves.toEqual(noAds);
+    expect(AdMob.prepareInterstitial).not.toHaveBeenCalled();
+  });
+
+  test('an iOS ad that never loads times out and the flow continues', async () => {
+    onPlatform('ios');
+    jest.useFakeTimers();
+    AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
+    let settled = null;
+    showInterstitial({ placement: 'settle' }).then((value) => { settled = value; });
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs);
+    expect(settled).toEqual(skipped('timeout'));
+  });
+
+  test('an iOS ad that fails to load is skipped', async () => {
+    onPlatform('ios');
+    AdMob.prepareInterstitial.mockRejectedValue(new Error('no fill'));
+    await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(skipped('not-loaded'));
+  });
 });
 
 describe('gates', () => {

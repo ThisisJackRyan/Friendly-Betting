@@ -416,7 +416,7 @@ async function enableAds(page, { lastShownAt, cappedToday } = {}) {
   await page.route('**/src/ads/config.js*', async (route) => {
     const response = await route.fetch();
     const body = (await response.text()).replace(
-      /export function adsEnabled\(\) \{[\s\S]*?\n\}/,
+      /export function adsEnabled\([^)]*\) \{[\s\S]*?\n\}/,
       'export function adsEnabled() { return true; }',
     );
     if (!body.includes('return true;')) throw new Error('adsEnabled not found in config.js');

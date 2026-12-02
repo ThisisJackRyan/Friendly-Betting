@@ -19,10 +19,15 @@ export const AD_IDS = {
   },
 };
 
-// Off unless the build sets NEXT_PUBLIC_ADS_ENABLED=1. The mobile vite build
-// defines the same variable (mobile/vite.config.mjs), so one flag covers both.
-export function adsEnabled() {
-  return process.env.NEXT_PUBLIC_ADS_ENABLED === '1';
+// Whether ads may show on this platform ('ios', 'android' or 'web'; anything
+// else counts as 'web'). NEXT_PUBLIC_ADS_ENABLED=1 turns them on everywhere.
+// NEXT_PUBLIC_IOS_ADS=1 turns them on in the iOS app only: dist-mobile is one
+// bundle for iOS and Android, so the platform has to decide at run time. The
+// mobile vite build defines it as "1" unless the env sets it to anything other
+// than "1" (mobile/vite.config.mjs); the Next build never defines it.
+export function adsEnabled(os) {
+  if (process.env.NEXT_PUBLIC_ADS_ENABLED === '1') return true;
+  return os === 'ios' && process.env.NEXT_PUBLIC_IOS_ADS === '1';
 }
 
 export const AD_LIMITS = {
