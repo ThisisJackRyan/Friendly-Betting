@@ -389,8 +389,8 @@ a show timed out stays in the slot for the next show.
 `preloadMaxAgeMs` (50 min) is dropped and loaded again by the next preload or show.
 
 **Limits.** One ad at a time, so a preload for one placement serves the other too. The first
-show after a cold start with no preload (or after a failed one) still loads on demand within the
-3 s, or 5 s while init is still running. A placement that is capped or inside the interval is not preloaded. A failed load is not
+show after a cold start with no preload (or after a failed one) still loads on demand, within
+5 s on native (see [Timeouts](#timeouts)). A placement that is capped or inside the interval is not preloaded. A failed load is not
 retried until the next preload or show.
 
 ## Backends
@@ -411,10 +411,11 @@ retried until the next preload or show.
 
 - `timeoutMs` (3000) covers everything up to the ad being on screen: plugin import, consent
   (and its form, when `showInterstitial` is the first to run it), ATT, init, load and present.
-  With a preloaded ad that is only the present.
-- `inFlightTimeoutMs` (5000) replaces it when, at tap time, init is still running or a preload is
-  still loading. That is the first ad of a launch, mid cold load, and 5 s was the product timeout
-  before preload. A loaded ad with init done, or nothing in flight, keeps `timeoutMs`.
+  With a preloaded ad that is only the present. Native uses it only when a warm ad is already
+  loaded at tap time; web always uses it.
+- `inFlightTimeoutMs` (5000) replaces it on native whenever no warm ad is loaded at tap time: a
+  preload still loading, or no preload at all, including a tap before init has started. That
+  covers the first ad of a launch, and 5 s was the product timeout before preload.
 - A consent form left open past it skips that ad as `timeout`; the answer still applies to the
   next one. Past it the call resolves `timeout`, and a load that finishes later is
   not shown (it stays preloaded for the next show). A timeout never blocks the share or the

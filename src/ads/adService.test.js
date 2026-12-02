@@ -208,7 +208,7 @@ describe('iOS only flag (NEXT_PUBLIC_IOS_ADS=1)', () => {
     AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
     let settled = null;
     showInterstitial({ placement: 'settle' }).then((value) => { settled = value; });
-    await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs);
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.inFlightTimeoutMs);
     expect(settled).toEqual(skipped('timeout'));
   });
 
@@ -559,7 +559,7 @@ describe('consent (UMP) and ATT order', () => {
     let answer;
     AdMob.showConsentForm.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
     const pending = showInterstitial({ placement: 'settle' });
-    await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs);
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.inFlightTimeoutMs);
     await expect(pending).resolves.toEqual(skipped('timeout'));
     answer(consent('OBTAINED', true));
     await jest.advanceTimersByTimeAsync(0);
@@ -575,7 +575,7 @@ describe('timeout', () => {
     AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
     let settled = null;
     showInterstitial({ placement: 'settle' }).then((value) => { settled = value; });
-    await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs - 1);
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.inFlightTimeoutMs - 1);
     expect(settled).toBeNull();
     await jest.advanceTimersByTimeAsync(1);
     expect(settled).toEqual(skipped('timeout'));
@@ -587,7 +587,7 @@ describe('timeout', () => {
     let finishInit;
     AdMob.initialize.mockImplementation(() => new Promise((resolve) => { finishInit = resolve; }));
     const pending = showInterstitial({ placement: 'settle' });
-    await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs);
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.inFlightTimeoutMs);
     await expect(pending).resolves.toEqual(skipped('timeout'));
     finishInit();
     await jest.advanceTimersByTimeAsync(0);
@@ -1240,7 +1240,7 @@ describe('queued preload, before init has started', () => {
   });
 });
 
-describe('show timeout while init or a load is in flight', () => {
+describe('show timeout: inFlightTimeoutMs unless a warm ad is loaded', () => {
   let lines;
   beforeEach(() => {
     lines = [];
@@ -1313,30 +1313,50 @@ describe('show timeout while init or a load is in flight', () => {
     expect(lines).toContain(`[ads] show: timeout (load) after ${AD_LIMITS.inFlightTimeoutMs}ms`);
   });
 
-  test('nothing in flight and no warm ad: still times out at timeoutMs, logged as load', async () => {
+  test('init done, nothing in flight and no warm ad: times out at inFlightTimeoutMs, logged as load', async () => {
     onPlatform('ios');
     await initAds();
     jest.useFakeTimers();
     AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
     let settled = null;
     showInterstitial({ placement: 'invite' }).then((value) => { settled = value; });
-    await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs - 1);
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.inFlightTimeoutMs - 1);
     expect(settled).toBeNull();
     await jest.advanceTimersByTimeAsync(1);
     expect(settled).toEqual(skipped('timeout'));
-    expect(lines).toContain(`[ads] show: timeout (load) after ${AD_LIMITS.timeoutMs}ms`);
+    expect(lines).toContain(`[ads] show: timeout (load) after ${AD_LIMITS.inFlightTimeoutMs}ms`);
+  });
+
+  test('a tap before init has started, with no warm ad, waits past 3s and shows a load that lands at 4s', async () => {
+    onPlatform('ios');
+    jest.useFakeTimers();
+    let loaded;
+    AdMob.prepareInterstitial.mockImplementation(() => new Promise((resolve) => { loaded = resolve; }));
+    let settled = null;
+    showInterstitial({ placement: 'invite' }).then((value) => { settled = value; });
+    await jest.advanceTimersByTimeAsync(4000);
+    expect(settled).toBeNull();
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+    loaded({ adUnitId: 'x' });
+    await jest.advanceTimersByTimeAsync(0);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(settled).toEqual(shown);
+    expect(AdMob.showInterstitial).toHaveBeenCalledTimes(1);
+    expect(lines.join('\n')).not.toContain('show: timeout');
   });
 
   test('a warm loaded ad keeps timeoutMs; a hung present is logged as present', async () => {
     onPlatform('ios');
     await initAds();
     await preloadInterstitial('invite');
-    jest.useFakeTimers();
+    // Keep the mocked clock, so the warm ad is not stale.
+    jest.useFakeTimers({ now: clock });
     AdMob.showInterstitial.mockImplementation(() => new Promise(() => {}));
     const pending = showInterstitial({ placement: 'invite' });
     await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs);
     await expect(pending).resolves.toEqual(skipped('timeout'));
     expect(lines).toContain(`[ads] show: timeout (present) after ${AD_LIMITS.timeoutMs}ms`);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
   });
 });
 

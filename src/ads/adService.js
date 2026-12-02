@@ -10,7 +10,7 @@ import { adLog, errText } from './adLog';
 //   none    flag off for this platform (config.adsEnabled) or a Pro member
 //           (Pro is ignored while AD_IDS are Google's test IDs, see proSkipsAds)
 // showInterstitial never throws and never waits more than AD_LIMITS.timeoutMs
-// (inFlightTimeoutMs while init or a load is in flight) for an ad to get on
+// (inFlightTimeoutMs on native unless a warm ad is loaded) for an ad to get on
 // screen. Ads are a bonus: every failure skips the ad.
 
 const TIMEOUT = Symbol('timeout');
@@ -395,13 +395,13 @@ async function showNative(os, placement, state) {
   };
 }
 
-// The wait for this show, decided at tap time: inFlightTimeoutMs while init
-// is still running or the warm ad is still loading, else timeoutMs (an ad
-// already loaded, or nothing in flight).
+// The wait for this show, decided at tap time. Native: timeoutMs only when a
+// warm ad is already loaded (just the present left), else inFlightTimeoutMs
+// (a load still running, or none yet, even before init has started). Web:
+// always timeoutMs.
 function showTimeoutMs(os) {
   if (os === 'web') return AD_LIMITS.timeoutMs;
-  const loading = Boolean(warmEntry() && !warm.loadedAt);
-  return initRunning || loading ? AD_LIMITS.inFlightTimeoutMs : AD_LIMITS.timeoutMs;
+  return warmEntry()?.loadedAt ? AD_LIMITS.timeoutMs : AD_LIMITS.inFlightTimeoutMs;
 }
 
 async function showWeb(state) {
