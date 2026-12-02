@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { AD_IDS, AD_LIMITS, GOOGLE_TEST_PUBLISHER, adsEnabled } from './config';
 import { capReason, notePause, noteResume, recordShow, resetCaps } from './caps';
 import { isPro } from './pro';
+import { adLog, errText } from './adLog';
 
 // One entry point for interstitials, three backends:
 //   native  AdMob through @capacitor-community/admob (iOS and Android app)
@@ -54,13 +55,44 @@ function withTimeout(promise, ms) {
 
 // Google UMP: refresh the consent info (every launch), show the form only when
 // one is available and consent is required, then report Google's decision.
-// Throws if the consent API throws; initAds treats that as no ads for now.
+// Throws if the consent API throws; initAds then looks for a fallback.
 async function gatherConsent(AdMob) {
   let info = await AdMob.requestConsentInfo();
+  adLog(`init: consent status ${info?.status}, form available ${Boolean(info?.isConsentFormAvailable)}, canRequestAds ${Boolean(info?.canRequestAds)}`);
   if (info?.isConsentFormAvailable && info?.status === 'REQUIRED') {
     info = await AdMob.showConsentForm();
+    adLog(`init: consent form done, status ${info?.status}, canRequestAds ${Boolean(info?.canRequestAds)}`);
   }
   return Boolean(info?.canRequestAds);
+}
+
+// The last successful UMP answer: only a boolean and when it was given.
+export const CONSENT_KEY = 'fb.ads.consent.v1';
+
+function rememberConsent(canRequestAds) {
+  try {
+    localStorage.setItem(CONSENT_KEY, JSON.stringify({ canRequestAds, at: Date.now() }));
+  } catch {
+    // No storage: the next consent error just has no prior answer.
+  }
+}
+
+function priorConsent() {
+  try {
+    return JSON.parse(localStorage.getItem(CONSENT_KEY))?.canRequestAds === true;
+  } catch {
+    return false;
+  }
+}
+
+// When the consent API throws: Google's sample units still serve test ads
+// (UMP rejects the sample app ID, so it can throw there), and real units
+// fall back to a prior yes from UMP. Either way ads go non-personalized.
+// '' means no fallback: no ads.
+function consentFallback(os) {
+  if (AD_IDS[os]?.interstitial?.startsWith(GOOGLE_TEST_PUBLISHER)) return 'test-ids';
+  if (priorConsent()) return 'prior';
+  return '';
 }
 
 // iOS App Tracking Transparency, after UMP. When IDFA messages are set up in
@@ -68,9 +100,15 @@ async function gatherConsent(AdMob) {
 async function askTracking(AdMob) {
   try {
     const { status } = await AdMob.trackingAuthorizationStatus();
-    if (status === 'notDetermined') await AdMob.requestTrackingAuthorization();
-  } catch {
+    adLog(`init: ATT before ${status}`);
+    if (status === 'notDetermined') {
+      await AdMob.requestTrackingAuthorization();
+      const after = await AdMob.trackingAuthorizationStatus();
+      adLog(`init: ATT after ${after?.status}`);
+    }
+  } catch (err) {
     // No answer means non-personalized ads, which is fine.
+    adLog(`init: ATT error: ${errText(err)}`);
   }
 }
 
@@ -81,8 +119,10 @@ const NO_ADS = { ok: false, canRequestAds: false };
 //   2. iOS only: ATT, if UMP left it notDetermined
 //   3. AdMob.initialize()
 // Steps 2 and 3 run only when UMP says canRequestAds; otherwise no ads load
-// this launch. Resolves { ok, canRequestAds } and never rejects: a consent API
-// that throws, or a failed initialize, is retried on the next call.
+// this launch. Resolves { ok, canRequestAds } and never rejects. A consent API
+// that throws uses consentFallback: with one, init goes on and the result
+// carries consent 'error' and npa true; without one, no ads and the next call
+// retries. A failed initialize is also retried on the next call.
 export function initAds() {
   const os = platform();
   if (os === 'web' || !adsEnabled(os) || proMember()) return Promise.resolve(NO_ADS);
@@ -90,22 +130,33 @@ export function initAds() {
     initPromise = (async () => {
       const AdMob = await loadAdMob();
       let canRequestAds;
+      let fallback = '';
       try {
         canRequestAds = await gatherConsent(AdMob);
-      } catch {
-        initPromise = null;
-        return NO_ADS;
+        rememberConsent(canRequestAds);
+      } catch (err) {
+        fallback = consentFallback(os);
+        adLog(`init: consent error: ${errText(err)}; fallback ${fallback || 'none'}`);
+        if (!fallback) {
+          initPromise = null;
+          return NO_ADS;
+        }
+        canRequestAds = true;
       }
       if (!canRequestAds) return NO_ADS;
+      const extra = fallback ? { consent: 'error', npa: true } : {};
       if (os === 'ios') await askTracking(AdMob);
       try {
         await AdMob.initialize();
-      } catch {
+        adLog('init: initialize ok');
+      } catch (err) {
+        adLog(`init: initialize error: ${errText(err)}`);
         initPromise = null;
-        return { ok: false, canRequestAds: true };
+        return { ok: false, canRequestAds: true, ...extra };
       }
-      return { ok: true, canRequestAds: true };
-    })().catch(() => {
+      return { ok: true, canRequestAds: true, ...extra };
+    })().catch((err) => {
+      adLog(`init: error: ${errText(err)}`);
       initPromise = null;
       return NO_ADS;
     });
@@ -119,8 +170,13 @@ export function initAds() {
 // web or with the flag off, and never loads the SDK for Pro. Never rejects.
 export async function startAdsOnAppActive() {
   const os = platform();
-  if (started || os === 'web' || !adsEnabled(os)) return;
+  const enabled = adsEnabled(os);
+  if (started || os === 'web' || !enabled) {
+    adLog(`app start: skipped (${started ? 'already started' : os === 'web' ? 'web' : 'disabled'})`);
+    return;
+  }
   started = true;
+  adLog(`start: platform ${os}, enabled ${enabled}, pro ${proMember()}`);
   try {
     const { App } = await import('@capacitor/app');
     // initAds() itself skips Pro, so the SDK never loads for a member.
@@ -140,26 +196,35 @@ export async function startAdsOnAppActive() {
 // Starts one load into the warm slot. Never rejects: resolves true once an ad
 // is loaded. A failed or refused load empties the slot, so the next preload or
 // show tries again. Without consent nothing is requested.
-// `init: false` when the caller has already run initAds() and checked consent.
-function loadWarm(os, { init = true } = {}) {
+// `init` is the initAds() result when the caller already has it.
+// No isTesting: on iOS the plugin swaps in its own hard coded test unit,
+// which is Google's Android one and may not load on iOS. The configured ID is
+// already a test unit.
+function loadWarm(os, init = null) {
   const adId = AD_IDS[os]?.interstitial;
   const entry = { loadedAt: 0, promise: null };
   warm = entry;
   entry.promise = (async () => {
     if (!adId) return false;
-    if (init && !(await initAds())?.canRequestAds) return false;
+    const ready = init || (await initAds());
+    if (!ready?.canRequestAds) {
+      adLog('preload: skipped (consent)');
+      return false;
+    }
     const AdMob = await loadAdMob();
-    await AdMob.prepareInterstitial({ adId, isTesting: adId.startsWith(GOOGLE_TEST_PUBLISHER) });
+    await AdMob.prepareInterstitial(ready.npa ? { adId, npa: true } : { adId });
     return true;
   })().then(
     (loaded) => {
+      if (loaded) adLog('load: loaded');
       if (warm === entry) {
         if (loaded) entry.loadedAt = Date.now();
         else warm = null;
       }
       return loaded;
     },
-    () => {
+    (err) => {
+      adLog(`load: failed: ${errText(err)}`);
       if (warm === entry) warm = null;
       return false;
     },
@@ -183,8 +248,13 @@ export function preloadInterstitial(placement) {
   try {
     const os = platform();
     if (os !== 'ios' && os !== 'android') return Promise.resolve();
-    if (!canShowInterstitial(placement) || !initPromise) return Promise.resolve();
-    if (warmEntry()) return Promise.resolve();
+    const name = String(placement || 'default');
+    const skip = skipReason(name) || (initPromise ? '' : 'no-init') || (warmEntry() ? 'already-warm' : '');
+    if (skip) {
+      adLog(`preload ${name}: skipped (${skip})`);
+      return Promise.resolve();
+    }
+    adLog(`preload ${name}: started`);
     return loadWarm(os).promise.then(() => {});
   } catch {
     return Promise.resolve();
@@ -201,7 +271,10 @@ async function listen(AdMob, eventName, handler) {
 
 async function showNative(os, placement, state) {
   const adId = AD_IDS[os]?.interstitial;
-  if (!adId) return result(false, 'error');
+  if (!adId) {
+    adLog('show: error: no ad unit');
+    return result(false, 'error');
+  }
   const AdMob = await loadAdMob();
   // Usually already done at app start (startAdsOnAppActive); this is the
   // backstop. No consent (or no consent answer yet) means no ad request at all.
@@ -212,7 +285,7 @@ async function showNative(os, placement, state) {
   // The preloaded ad if there is one (waiting for a load in flight, inside
   // the same timeoutMs), else a load now. A load that lands after the
   // timeout stays in the slot for the next show.
-  const entry = warmEntry() || loadWarm(os, { init: false });
+  const entry = warmEntry() || loadWarm(os, init);
   const loaded = await entry.promise;
   if (state.cancelled) return result(false, 'timeout');
   if (!loaded || warm !== entry) return result(false, 'not-loaded');
@@ -234,16 +307,21 @@ async function showNative(os, placement, state) {
     }
   });
   try {
-    await AdMob.showInterstitial();
-  } catch {
+    await AdMob.showInterstitial({ adId });
+  } catch (err) {
+    adLog(`show: error: ${errText(err)}`);
     cleanup();
     return result(false, 'error');
   }
+  adLog('show: shown');
   // On screen. Wait for the person to close it, within reason.
   return {
     onScreen: true,
     closed: withTimeout(closed, AD_LIMITS.dismissTimeoutMs)
-      .then((outcome) => result(outcome !== 'error', outcome === 'error' ? 'error' : 'shown'))
+      .then((outcome) => {
+        adLog(`show: ${outcome === TIMEOUT ? 'dismiss timeout' : outcome === 'error' ? 'failed to show' : 'dismissed'}`);
+        return result(outcome !== 'error', outcome === 'error' ? 'error' : 'shown');
+      })
       .finally(cleanup),
   };
 }
@@ -262,12 +340,21 @@ async function present(placement) {
   const os = platform();
   const state = { cancelled: false };
   const attempt = os === 'web' ? showWeb(state) : showNative(os, placement, state);
-  const first = await withTimeout(attempt.catch(() => result(false, 'error')), AD_LIMITS.timeoutMs);
+  const failed = (err) => {
+    adLog(`show: error: ${errText(err)}`);
+    return result(false, 'error');
+  };
+  const first = await withTimeout(attempt.catch(failed), AD_LIMITS.timeoutMs);
   if (first === TIMEOUT) {
     state.cancelled = true;
+    adLog('show: timeout');
     return result(false, 'timeout');
   }
-  if (!first.onScreen) return first;
+  if (!first.onScreen) {
+    // Errors are logged where they happen, with their message.
+    if (first.reason !== 'error') adLog(`show: ${first.reason}`);
+    return first;
+  }
   return first.closed.catch(() => result(false, 'error'));
 }
 
@@ -293,12 +380,24 @@ export function canShowInterstitial(placement) {
   }
 }
 
+// Why canShowInterstitial is false, for logs: the skipReason string
+// ('disabled', 'pro', 'busy' or a cap reason), '' when an ad may be tried,
+// 'error' if a check throws. Synchronous, never throws.
+export function interstitialSkipReason(placement) {
+  try {
+    return skipReason(String(placement || 'default'));
+  } catch {
+    return 'error';
+  }
+}
+
 // Shows one interstitial for `placement` if the flag, Pro status and caps
 // allow it. Resolves { shown, skipped, reason } once the ad is closed or skipped.
 export async function showInterstitial(options) {
   try {
     const placement = String(options?.placement || 'default');
     const skip = skipReason(placement);
+    adLog(`gate ${placement}: ${skip ? `skip (${skip})` : 'show-attempt'}`);
     if (skip) return result(false, skip);
     busy = true;
     try {

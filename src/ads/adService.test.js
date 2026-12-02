@@ -2,9 +2,9 @@ import { Capacitor } from '@capacitor/core';
 import { AdMob } from '@capacitor-community/admob';
 import { showHouseAd } from './HouseAd';
 import { isPro } from './pro';
-import { AD_LIMITS, placementLimits } from './config';
+import { AD_IDS, AD_LIMITS, placementLimits } from './config';
 import { App } from '@capacitor/app';
-import { __resetAdsForTests, canShowInterstitial, initAds, preloadInterstitial, showInterstitial, startAdsOnAppActive } from './adService';
+import { CONSENT_KEY, __resetAdsForTests, canShowInterstitial, initAds, interstitialSkipReason, preloadInterstitial, showInterstitial, startAdsOnAppActive } from './adService';
 import { recordShow } from './caps';
 
 jest.mock('@capacitor/core', () => ({
@@ -65,6 +65,16 @@ let clock;
 const nextSlot = () => { clock += AD_LIMITS.minIntervalMs; };
 const flush = () => new Promise((resolve) => { jest.requireActual('timers').setImmediate(resolve); });
 
+// Stands in for real (non Google sample) ad units; afterEach puts the test IDs back.
+const testIds = { ios: AD_IDS.ios.interstitial, android: AD_IDS.android.interstitial };
+const REAL_IOS_AD = 'ca-app-pub-1111111111111111/2222222222';
+function withRealIds() {
+  AD_IDS.ios.interstitial = REAL_IOS_AD;
+  AD_IDS.android.interstitial = 'ca-app-pub-1111111111111111/3333333333';
+}
+// UMP with Google's sample app ID: "Publisher misconfiguration", every time.
+const umpMisconfigured = () => AdMob.requestConsentInfo.mockRejectedValue(new Error('Request consent info failed'));
+
 function onPlatform(os) {
   Capacitor.isNativePlatform.mockReturnValue(os !== 'web');
   Capacitor.getPlatform.mockReturnValue(os);
@@ -109,6 +119,8 @@ beforeEach(() => {
 afterEach(() => {
   jest.useRealTimers();
   jest.restoreAllMocks();
+  AD_IDS.ios.interstitial = testIds.ios;
+  AD_IDS.android.interstitial = testIds.android;
   if (flag === undefined) delete process.env.NEXT_PUBLIC_ADS_ENABLED;
   else process.env.NEXT_PUBLIC_ADS_ENABLED = flag;
   if (iosFlag === undefined) delete process.env.NEXT_PUBLIC_IOS_ADS;
@@ -126,8 +138,8 @@ describe('iOS only flag (NEXT_PUBLIC_IOS_ADS=1)', () => {
     onPlatform('ios');
     expect(canShowInterstitial('invite')).toBe(true);
     await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(shown);
-    expect(adMobCalls()).toEqual(['requestConsentInfo', 'trackingAuthorizationStatus', 'requestTrackingAuthorization', 'initialize']);
-    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith({ adId: 'ca-app-pub-3940256099942544/4411468910', isTesting: true });
+    expect(adMobCalls()).toEqual(['requestConsentInfo', 'trackingAuthorizationStatus', 'requestTrackingAuthorization', 'trackingAuthorizationStatus', 'initialize']);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith({ adId: 'ca-app-pub-3940256099942544/4411468910' });
   });
 
   test('iOS app start inits the SDK', async () => {
@@ -256,8 +268,9 @@ describe('native AdMob', () => {
     onPlatform(os);
     await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(shown);
     const adId = os === 'ios' ? 'ca-app-pub-3940256099942544/4411468910' : 'ca-app-pub-3940256099942544/1033173712';
-    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith({ adId, isTesting: true });
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith({ adId });
     expect(AdMob.showInterstitial).toHaveBeenCalledTimes(1);
+    expect(AdMob.showInterstitial).toHaveBeenCalledWith({ adId });
     expect(showHouseAd).not.toHaveBeenCalled();
     // Listeners are removed once the ad is closed.
     expect(AdMob.listeners).toEqual({});
@@ -272,7 +285,8 @@ describe('native AdMob', () => {
     await initAds();
     expect(AdMob.requestConsentInfo).toHaveBeenCalledTimes(1);
     expect(AdMob.initialize).toHaveBeenCalledTimes(1);
-    expect(AdMob.trackingAuthorizationStatus).toHaveBeenCalledTimes(1);
+    // Before and after the prompt.
+    expect(AdMob.trackingAuthorizationStatus).toHaveBeenCalledTimes(2);
     expect(AdMob.requestTrackingAuthorization).toHaveBeenCalledTimes(1);
     expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(2);
   });
@@ -347,7 +361,7 @@ describe('consent (UMP) and ATT order', () => {
   test('iOS: consent info, then ATT if undetermined, then initialize', async () => {
     onPlatform('ios');
     await expect(initAds()).resolves.toEqual(ready);
-    expect(adMobCalls()).toEqual(['requestConsentInfo', 'trackingAuthorizationStatus', 'requestTrackingAuthorization', 'initialize']);
+    expect(adMobCalls()).toEqual(['requestConsentInfo', 'trackingAuthorizationStatus', 'requestTrackingAuthorization', 'trackingAuthorizationStatus', 'initialize']);
     expect(AdMob.showConsentForm).not.toHaveBeenCalled();
   });
 
@@ -361,7 +375,7 @@ describe('consent (UMP) and ATT order', () => {
     onPlatform(os);
     AdMob.requestConsentInfo.mockResolvedValue(consent('REQUIRED', false, true));
     await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(shown);
-    const ios = os === 'ios' ? ['trackingAuthorizationStatus', 'requestTrackingAuthorization'] : [];
+    const ios = os === 'ios' ? ['trackingAuthorizationStatus', 'requestTrackingAuthorization', 'trackingAuthorizationStatus'] : [];
     expect(adMobCalls()).toEqual(['requestConsentInfo', 'showConsentForm', ...ios, 'initialize']);
     expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
   });
@@ -413,8 +427,9 @@ describe('consent (UMP) and ATT order', () => {
       AdMob.requestConsentInfo.mockResolvedValueOnce(consent('REQUIRED', false, true));
       AdMob.showConsentForm.mockRejectedValueOnce(new Error('form failed'));
     }],
-  ])('a throwing %s fails soft: no ad now, and the next call asks again', async (_name, arrange) => {
+  ])('real IDs, no prior consent: a throwing %s fails soft: no ad now, and the next call asks again', async (_name, arrange) => {
     onPlatform('ios');
+    withRealIds();
     arrange();
     await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(skipped('consent'));
     expect(AdMob.initialize).not.toHaveBeenCalled();
@@ -423,6 +438,75 @@ describe('consent (UMP) and ATT order', () => {
     await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(shown);
     expect(AdMob.requestConsentInfo).toHaveBeenCalledTimes(2);
     expect(AdMob.initialize).toHaveBeenCalledTimes(1);
+  });
+
+  test('test IDs: a consent error still loads and shows the ad, non-personalized, after ATT', async () => {
+    onPlatform('ios');
+    umpMisconfigured();
+    await expect(initAds()).resolves.toEqual({ ok: true, canRequestAds: true, consent: 'error', npa: true });
+    expect(adMobCalls()).toEqual(['requestConsentInfo', 'trackingAuthorizationStatus', 'requestTrackingAuthorization', 'trackingAuthorizationStatus', 'initialize']);
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(shown);
+    const adId = 'ca-app-pub-3940256099942544/4411468910';
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith({ adId, npa: true });
+    expect(AdMob.showInterstitial).toHaveBeenCalledWith({ adId });
+    // The fallback holds for the launch: UMP is not asked before every ad.
+    expect(AdMob.requestConsentInfo).toHaveBeenCalledTimes(1);
+  });
+
+  test('test IDs: a consent error preloads non-personalized too', async () => {
+    onPlatform('ios');
+    umpMisconfigured();
+    await initAds();
+    await preloadInterstitial('invite');
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith({ adId: 'ca-app-pub-3940256099942544/4411468910', npa: true });
+  });
+
+  test('a successful UMP answer is stored, as a boolean and a time only', async () => {
+    onPlatform('ios');
+    await initAds();
+    expect(JSON.parse(localStorage.getItem(CONSENT_KEY))).toEqual({ canRequestAds: true, at: clock });
+    __resetAdsForTests();
+    AdMob.requestConsentInfo.mockResolvedValue(consent('REQUIRED', false));
+    await initAds();
+    expect(JSON.parse(localStorage.getItem(CONSENT_KEY))).toEqual({ canRequestAds: false, at: clock });
+  });
+
+  test('real IDs, no prior consent: a consent error skips as consent and retries later', async () => {
+    onPlatform('ios');
+    withRealIds();
+    AdMob.requestConsentInfo.mockRejectedValueOnce(new Error('offline'));
+    await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(skipped('consent'));
+    expect(AdMob.prepareInterstitial).not.toHaveBeenCalled();
+    await expect(initAds()).resolves.toEqual(ready);
+    expect(AdMob.requestConsentInfo).toHaveBeenCalledTimes(2);
+  });
+
+  test('real IDs, a stored prior no: a consent error still means no ads', async () => {
+    onPlatform('ios');
+    withRealIds();
+    localStorage.setItem(CONSENT_KEY, JSON.stringify({ canRequestAds: false, at: 1 }));
+    umpMisconfigured();
+    await expect(initAds()).resolves.toEqual(noAds);
+    expect(AdMob.initialize).not.toHaveBeenCalled();
+  });
+
+  test('real IDs, a stored prior yes: a consent error proceeds non-personalized', async () => {
+    onPlatform('ios');
+    withRealIds();
+    localStorage.setItem(CONSENT_KEY, JSON.stringify({ canRequestAds: true, at: 1 }));
+    umpMisconfigured();
+    await expect(initAds()).resolves.toEqual({ ok: true, canRequestAds: true, consent: 'error', npa: true });
+    await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(shown);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith({ adId: REAL_IOS_AD, npa: true });
+    expect(AdMob.showInterstitial).toHaveBeenCalledWith({ adId: REAL_IOS_AD });
+  });
+
+  test('real IDs, unreadable stored consent counts as none', async () => {
+    onPlatform('android');
+    withRealIds();
+    localStorage.setItem(CONSENT_KEY, '{not json');
+    umpMisconfigured();
+    await expect(initAds()).resolves.toEqual(noAds);
   });
 
   test('a consent result with nothing in it counts as no consent', async () => {
@@ -651,6 +735,19 @@ describe('canShowInterstitial, the synchronous precheck', () => {
     jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
     expect(typeof canShowInterstitial('invite')).toBe('boolean');
   });
+
+  test('interstitialSkipReason names the skip, is empty when allowed, and is error on a throw', () => {
+    expect(interstitialSkipReason('invite')).toBe('');
+    isPro.mockReturnValue(true);
+    expect(interstitialSkipReason('invite')).toBe('pro');
+    isPro.mockReturnValue(false);
+    delete process.env.NEXT_PUBLIC_ADS_ENABLED;
+    expect(interstitialSkipReason('invite')).toBe('disabled');
+    process.env.NEXT_PUBLIC_ADS_ENABLED = '1';
+    jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+    expect(['', 'error']).toContain(interstitialSkipReason('invite'));
+    expect(interstitialSkipReason('invite') === '').toBe(canShowInterstitial('invite'));
+  });
 });
 
 describe('startAdsOnAppActive, at native app start', () => {
@@ -729,7 +826,7 @@ describe('startAdsOnAppActive, at native app start', () => {
 });
 
 describe('preloadInterstitial, the one warm ad', () => {
-  const iosAd = { adId: 'ca-app-pub-3940256099942544/4411468910', isTesting: true };
+  const iosAd = { adId: 'ca-app-pub-3940256099942544/4411468910' };
   // App start has run initAds(), as startAdsOnAppActive does.
   async function iosStarted() {
     onPlatform('ios');
@@ -902,7 +999,7 @@ describe('preloadInterstitial, the one warm ad', () => {
     onPlatform('android');
     await initAds();
     await preloadInterstitial('settle');
-    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith({ adId: 'ca-app-pub-3940256099942544/1033173712', isTesting: true });
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith({ adId: 'ca-app-pub-3940256099942544/1033173712' });
   });
 
   test('Pro: a no-op', async () => {
@@ -976,5 +1073,72 @@ describe('preloadInterstitial, the one warm ad', () => {
     await expect(preloadInterstitial()).resolves.toBeUndefined();
     Capacitor.getPlatform.mockImplementation(() => { throw new Error('gone'); });
     expect(() => preloadInterstitial('invite')).not.toThrow();
+  });
+});
+
+describe('debug logs', () => {
+  let lines;
+  beforeEach(() => {
+    lines = [];
+    jest.spyOn(console, 'info').mockImplementation((line) => { lines.push(String(line)); });
+  });
+
+  test('native: each step logs its decision, prefixed, with no personal data', async () => {
+    onPlatform('ios');
+    await startAdsOnAppActive();
+    await flush();
+    await preloadInterstitial('invite');
+    await showInterstitial({ placement: 'invite' });
+    await showInterstitial({ placement: 'invite' });
+    __resetAdsForTests();
+    umpMisconfigured();
+    await initAds();
+    AdMob.prepareInterstitial.mockRejectedValueOnce(new Error('no fill'));
+    await showInterstitial({ placement: 'settle' });
+
+    expect(lines.length).toBeGreaterThan(0);
+    lines.forEach((line) => expect(line).toMatch(/^\[ads\] /));
+    const text = lines.join('\n');
+    expect(text).toContain('start: platform ios, enabled true, pro false');
+    expect(text).toContain('init: consent status NOT_REQUIRED, form available false, canRequestAds true');
+    expect(text).toContain('init: ATT before notDetermined');
+    expect(text).toContain('init: initialize ok');
+    expect(text).toContain('preload invite: started');
+    expect(text).toContain('load: loaded');
+    expect(text).toContain('gate invite: show-attempt');
+    expect(text).toContain('show: shown');
+    expect(text).toContain('show: dismissed');
+    expect(text).toContain('gate invite: skip (capped)');
+    expect(text).toContain('init: consent error: Request consent info failed; fallback test-ids');
+    expect(text).toContain('load: failed: no fill');
+    expect(text).toContain('show: not-loaded');
+    expect(text).not.toMatch(/uid|phone|token|email|name/i);
+  });
+
+  test('preload logs why it skipped', async () => {
+    onPlatform('ios');
+    await preloadInterstitial('invite');
+    await initAds();
+    await preloadInterstitial('invite');
+    await preloadInterstitial('invite');
+    const text = lines.join('\n');
+    expect(text).toContain('preload invite: skipped (no-init)');
+    expect(text).toContain('preload invite: skipped (already-warm)');
+  });
+
+  test('real IDs: a consent error with no fallback logs none and the skip', async () => {
+    onPlatform('ios');
+    withRealIds();
+    umpMisconfigured();
+    await showInterstitial({ placement: 'settle' });
+    const text = lines.join('\n');
+    expect(text).toContain('fallback none');
+    expect(text).toContain('show: consent');
+  });
+
+  test('the web logs nothing', async () => {
+    await startAdsOnAppActive();
+    await showInterstitial({ placement: 'invite' });
+    expect(lines).toEqual([]);
   });
 });

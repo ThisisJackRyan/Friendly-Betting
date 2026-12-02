@@ -76,6 +76,7 @@ jest.mock('../platform/runtime', () => ({
 
 jest.mock('../ads/adService', () => ({
   canShowInterstitial: jest.fn(() => true),
+  interstitialSkipReason: jest.fn(() => 'disabled'),
   showInterstitial: jest.fn(),
   preloadInterstitial: jest.fn(async () => {}),
 }));
