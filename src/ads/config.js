@@ -47,8 +47,13 @@ export const AD_LIMITS = {
   // or on a new day, starts a new ad session.
   sessionGapMs: 30 * 60 * 1000,
   // Longest wait for an ad to get on screen (init, load and present, or
-  // just present when it was preloaded).
+  // just present when it was preloaded). Used when the ad is already loaded,
+  // or when nothing is loading at tap time.
   timeoutMs: 3000,
+  // The wait instead of timeoutMs when, at tap time, init is still running or
+  // a preload is still loading: the first ad of a launch, mid cold load.
+  // 5 s was the product timeout before preload.
+  inFlightTimeoutMs: 5000,
   // A preloaded native ad older than this is dropped and loaded again (AdMob
   // ads expire after about an hour).
   preloadMaxAgeMs: 50 * 60 * 1000,

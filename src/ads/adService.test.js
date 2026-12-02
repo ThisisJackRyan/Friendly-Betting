@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { AdMob } from '@capacitor-community/admob';
 import { showHouseAd } from './HouseAd';
-import { isPro } from './pro';
+import { isPro, proPlanForLog } from './pro';
 import { AD_IDS, AD_LIMITS, placementLimits } from './config';
 import { App } from '@capacitor/app';
 import { CONSENT_KEY, __resetAdsForTests, canShowInterstitial, initAds, interstitialSkipReason, preloadInterstitial, showInterstitial, startAdsOnAppActive } from './adService';
@@ -43,7 +43,7 @@ jest.mock('@capacitor/app', () => {
 });
 
 jest.mock('./HouseAd', () => ({ showHouseAd: jest.fn() }));
-jest.mock('./pro', () => ({ isPro: jest.fn(() => false) }));
+jest.mock('./pro', () => ({ isPro: jest.fn(() => false), proPlanForLog: jest.fn(() => 'none') }));
 
 const flag = process.env.NEXT_PUBLIC_ADS_ENABLED;
 const iosFlag = process.env.NEXT_PUBLIC_IOS_ADS;
@@ -97,6 +97,7 @@ beforeEach(() => {
   localStorage.clear();
   onPlatform('web');
   isPro.mockReset().mockReturnValue(false);
+  proPlanForLog.mockReset().mockReturnValue('none');
   showHouseAd.mockReset().mockResolvedValue(undefined);
   Object.keys(AdMob.listeners).forEach((key) => delete AdMob.listeners[key]);
   AdMob.requestConsentInfo.mockReset().mockResolvedValue(consent('NOT_REQUIRED', true));
@@ -881,14 +882,14 @@ describe('preloadInterstitial, the one warm ad', () => {
     expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
   });
 
-  test('a preload still loading at the timeout skips; once it lands the next show uses it', async () => {
+  test('a preload still loading at the in-flight timeout skips; once it lands the next show uses it', async () => {
     await iosStarted();
     jest.useFakeTimers();
     let loaded;
     AdMob.prepareInterstitial.mockImplementation(() => new Promise((resolve) => { loaded = resolve; }));
     preloadInterstitial('settle');
     const pending = showInterstitial({ placement: 'settle' });
-    await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs);
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.inFlightTimeoutMs);
     await expect(pending).resolves.toEqual(skipped('timeout'));
     expect(AdMob.showInterstitial).not.toHaveBeenCalled();
     loaded({ adUnitId: 'x' });
@@ -1034,7 +1035,7 @@ describe('preloadInterstitial, the one warm ad', () => {
     await expect(up).resolves.toEqual(shown);
   });
 
-  test('before app start has run initAds: a no-op, so no consent form or SDK start', async () => {
+  test('before app start has run initAds: queued, with no consent form or SDK start', async () => {
     onPlatform('ios');
     await preloadInterstitial('invite');
     expect(AdMob.requestConsentInfo).not.toHaveBeenCalled();
@@ -1073,6 +1074,210 @@ describe('preloadInterstitial, the one warm ad', () => {
     await expect(preloadInterstitial()).resolves.toBeUndefined();
     Capacitor.getPlatform.mockImplementation(() => { throw new Error('gone'); });
     expect(() => preloadInterstitial('invite')).not.toThrow();
+  });
+});
+
+describe('queued preload, before init has started', () => {
+  test('fires once after init resolves, and never again', async () => {
+    onPlatform('ios');
+    await preloadInterstitial('invite');
+    expect(AdMob.prepareInterstitial).not.toHaveBeenCalled();
+    await initAds();
+    await flush();
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+    await initAds();
+    await flush();
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(shown);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+  });
+
+  test('fires after app start inits', async () => {
+    onPlatform('ios');
+    await preloadInterstitial('invite');
+    await startAdsOnAppActive();
+    await flush();
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+  });
+
+  test('never starts init on its own', async () => {
+    onPlatform('ios');
+    jest.useFakeTimers();
+    await preloadInterstitial('invite');
+    await jest.advanceTimersByTimeAsync(60 * 1000);
+    expect(AdMob.requestConsentInfo).not.toHaveBeenCalled();
+    expect(AdMob.initialize).not.toHaveBeenCalled();
+    expect(AdMob.prepareInterstitial).not.toHaveBeenCalled();
+  });
+
+  test('is queued again after a failed initialize reset init, and runs on the retry', async () => {
+    onPlatform('ios');
+    AdMob.initialize.mockRejectedValueOnce(new Error('init failed'));
+    AdMob.prepareInterstitial.mockRejectedValueOnce(new Error('no sdk'));
+    await initAds();
+    await flush();
+    await preloadInterstitial('invite');
+    expect(AdMob.prepareInterstitial).not.toHaveBeenCalled();
+    await initAds();
+    await flush();
+    expect(AdMob.initialize).toHaveBeenCalledTimes(2);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+  });
+
+  test('not fired when Pro by the time init resolves', async () => {
+    onPlatform('ios');
+    let answer;
+    AdMob.requestConsentInfo.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    await preloadInterstitial('invite');
+    const init = initAds();
+    await flush();
+    isPro.mockReturnValue(true);
+    answer(consent('NOT_REQUIRED', true));
+    await init;
+    await flush();
+    expect(AdMob.prepareInterstitial).not.toHaveBeenCalled();
+  });
+
+  test('not fired when capped by then; the latest placement wins', async () => {
+    onPlatform('ios');
+    await preloadInterstitial('settle');
+    await preloadInterstitial('invite');
+    recordShow('invite');
+    clock += AD_LIMITS.minIntervalMs;
+    await initAds();
+    await flush();
+    expect(AdMob.prepareInterstitial).not.toHaveBeenCalled();
+  });
+
+  test('not fired without consent, and kept for a later init', async () => {
+    onPlatform('ios');
+    withRealIds();
+    umpMisconfigured();
+    await preloadInterstitial('invite');
+    await initAds();
+    await flush();
+    expect(AdMob.prepareInterstitial).not.toHaveBeenCalled();
+    AdMob.requestConsentInfo.mockReset().mockResolvedValue(consent('NOT_REQUIRED', true));
+    await initAds();
+    await flush();
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+  });
+
+  test('a show clears it', async () => {
+    onPlatform('ios');
+    await preloadInterstitial('invite');
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(shown);
+    await flush();
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+  });
+
+  test('__resetAdsForTests clears it', async () => {
+    onPlatform('ios');
+    await preloadInterstitial('invite');
+    __resetAdsForTests();
+    await initAds();
+    await flush();
+    expect(AdMob.prepareInterstitial).not.toHaveBeenCalled();
+  });
+});
+
+describe('show timeout while init or a load is in flight', () => {
+  let lines;
+  beforeEach(() => {
+    lines = [];
+    jest.spyOn(console, 'info').mockImplementation((line) => { lines.push(String(line)); });
+  });
+
+  test('the in-flight wait is longer than the plain one', () => {
+    expect(AD_LIMITS.inFlightTimeoutMs).toBe(5000);
+    expect(AD_LIMITS.timeoutMs).toBe(3000);
+  });
+
+  test('a show during an in-flight load waits up to inFlightTimeoutMs and shows when it lands at 4s', async () => {
+    onPlatform('ios');
+    await initAds();
+    jest.useFakeTimers();
+    let loaded;
+    AdMob.prepareInterstitial.mockImplementation(() => new Promise((resolve) => { loaded = resolve; }));
+    preloadInterstitial('invite');
+    let settled = null;
+    showInterstitial({ placement: 'invite' }).then((value) => { settled = value; });
+    await jest.advanceTimersByTimeAsync(4000);
+    expect(settled).toBeNull();
+    loaded({ adUnitId: 'x' });
+    await jest.advanceTimersByTimeAsync(0);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(settled).toEqual(shown);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+  });
+
+  test('a show while init is still running waits up to inFlightTimeoutMs', async () => {
+    onPlatform('ios');
+    jest.useFakeTimers();
+    let answer;
+    AdMob.requestTrackingAuthorization.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    initAds();
+    await jest.advanceTimersByTimeAsync(0);
+    let settled = null;
+    showInterstitial({ placement: 'invite' }).then((value) => { settled = value; });
+    await jest.advanceTimersByTimeAsync(4000);
+    expect(settled).toBeNull();
+    answer();
+    await jest.advanceTimersByTimeAsync(0);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(settled).toEqual(shown);
+  });
+
+  test('an init that never finishes times out at inFlightTimeoutMs, logged as init', async () => {
+    onPlatform('ios');
+    jest.useFakeTimers();
+    AdMob.requestConsentInfo.mockImplementation(() => new Promise(() => {}));
+    initAds();
+    let settled = null;
+    showInterstitial({ placement: 'invite' }).then((value) => { settled = value; });
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.inFlightTimeoutMs - 1);
+    expect(settled).toBeNull();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(settled).toEqual(skipped('timeout'));
+    expect(lines).toContain(`[ads] show: timeout (init) after ${AD_LIMITS.inFlightTimeoutMs}ms`);
+  });
+
+  test('an in-flight load that never lands times out at inFlightTimeoutMs, logged as load', async () => {
+    onPlatform('ios');
+    await initAds();
+    jest.useFakeTimers();
+    AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
+    preloadInterstitial('invite');
+    const pending = showInterstitial({ placement: 'invite' });
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.inFlightTimeoutMs);
+    await expect(pending).resolves.toEqual(skipped('timeout'));
+    expect(lines).toContain(`[ads] show: timeout (load) after ${AD_LIMITS.inFlightTimeoutMs}ms`);
+  });
+
+  test('nothing in flight and no warm ad: still times out at timeoutMs, logged as load', async () => {
+    onPlatform('ios');
+    await initAds();
+    jest.useFakeTimers();
+    AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
+    let settled = null;
+    showInterstitial({ placement: 'invite' }).then((value) => { settled = value; });
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs - 1);
+    expect(settled).toBeNull();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(settled).toEqual(skipped('timeout'));
+    expect(lines).toContain(`[ads] show: timeout (load) after ${AD_LIMITS.timeoutMs}ms`);
+  });
+
+  test('a warm loaded ad keeps timeoutMs; a hung present is logged as present', async () => {
+    onPlatform('ios');
+    await initAds();
+    await preloadInterstitial('invite');
+    jest.useFakeTimers();
+    AdMob.showInterstitial.mockImplementation(() => new Promise(() => {}));
+    const pending = showInterstitial({ placement: 'invite' });
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs);
+    await expect(pending).resolves.toEqual(skipped('timeout'));
+    expect(lines).toContain(`[ads] show: timeout (present) after ${AD_LIMITS.timeoutMs}ms`);
   });
 });
 
@@ -1115,6 +1320,15 @@ describe('debug logs', () => {
     expect(text).not.toMatch(/uid|phone|token|email|name/i);
   });
 
+  test('start logs the plan kind for Pro, and only the plan', async () => {
+    onPlatform('ios');
+    isPro.mockReturnValue(true);
+    proPlanForLog.mockReturnValue('founder');
+    await startAdsOnAppActive();
+    expect(lines).toContain('[ads] start: platform ios, enabled true, pro true (plan founder)');
+    expect(AdMob.requestConsentInfo).not.toHaveBeenCalled();
+  });
+
   test('preload logs why it skipped', async () => {
     onPlatform('ios');
     await preloadInterstitial('invite');
@@ -1122,7 +1336,8 @@ describe('debug logs', () => {
     await preloadInterstitial('invite');
     await preloadInterstitial('invite');
     const text = lines.join('\n');
-    expect(text).toContain('preload invite: skipped (no-init)');
+    expect(text).toContain('preload invite: queued until init');
+    expect(text).toContain('preload invite: running queued');
     expect(text).toContain('preload invite: skipped (already-warm)');
   });
 

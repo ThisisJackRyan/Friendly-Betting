@@ -356,13 +356,20 @@ off never preload.
 
 **When it does nothing.** It returns at once, with no plugin import, on the web or an unknown
 platform, when `canShowInterstitial(placement)` is false (flag off, Pro, busy, capped, too soon
-after the last ad), before app start has begun `initAds()` (so a preload never brings up the
-consent form or starts the SDK by itself), or when the slot already holds a fresh ad or a load
-in flight. Without consent nothing is requested. It never records a show, never counts against
+after the last ad), or when the slot already holds a fresh ad or a load in flight. Without
+consent nothing is requested.
+
+**Before init.** A preload never starts `initAds()` (so it never brings up the consent form or
+starts the SDK by itself). On a cold launch app start waits up to 5 s for the entitlement before
+it inits, and a failed initialize or a consent error with no fallback resets init, so Create's
+mount preload can arrive with no init running. It is then queued: one slot, latest placement
+wins. When the next `initAds()` (from app start or any caller) resolves with `canRequestAds`, the
+queued preload runs once, if `canShowInterstitial(placement)` still allows it and the slot is
+empty. A show clears the queue. It never records a show, never counts against
 a cap and never sets `busy`. It never throws or rejects, and a failure is silent.
 
-**The show.** `showInterstitial` takes the slot: a load in flight is awaited inside the same
-`timeoutMs`; a loaded ad goes straight to `showInterstitial`; an empty slot loads on demand, as
+**The show.** `showInterstitial` takes the slot: a load in flight is awaited inside
+`inFlightTimeoutMs` (see [Timeouts](#timeouts)); a loaded ad goes straight to `showInterstitial`; an empty slot loads on demand, as
 before preload. After any show attempt the slot is empty (the plugin drops the ad once it is
 dismissed or fails to present), so the next preload loads a new one. A load that finishes after
 a show timed out stays in the slot for the next show.
@@ -372,7 +379,7 @@ a show timed out stays in the slot for the next show.
 
 **Limits.** One ad at a time, so a preload for one placement serves the other too. The first
 show after a cold start with no preload (or after a failed one) still loads on demand within the
-3 s. A placement that is capped or inside the interval is not preloaded. A failed load is not
+3 s, or 5 s while init is still running. A placement that is capped or inside the interval is not preloaded. A failed load is not
 retried until the next preload or show.
 
 ## Backends
@@ -393,8 +400,11 @@ retried until the next preload or show.
 
 - `timeoutMs` (3000) covers everything up to the ad being on screen: plugin import, consent
   (and its form, when `showInterstitial` is the first to run it), ATT, init, load and present.
-  With a preloaded ad that is only the present; with a preload in flight, the rest of its load.
-  A consent form left open past it skips that ad as `timeout`; the answer still applies to the
+  With a preloaded ad that is only the present.
+- `inFlightTimeoutMs` (5000) replaces it when, at tap time, init is still running or a preload is
+  still loading. That is the first ad of a launch, mid cold load, and 5 s was the product timeout
+  before preload. A loaded ad with init done, or nothing in flight, keeps `timeoutMs`.
+- A consent form left open past it skips that ad as `timeout`; the answer still applies to the
   next one. Past it the call resolves `timeout`, and a load that finishes later is
   not shown (it stays preloaded for the next show). A timeout never blocks the share or the
   picker: both run on any skip.
@@ -467,6 +477,12 @@ In the native app (never on the web) `src/ads/adLog.js` writes `[ads] ...` lines
 (Xcode, or Safari Web Inspector on the device): app start, consent status or consent error and
 fallback, ATT before and after, initialize, each preload and load, each gate decision, the show
 result and dismiss, and the invite gate. Filter the console on `[ads]`. No personal data is logged.
+
+- `start: pro known` or `start: pro wait timed out`: whether app start heard the entitlement.
+- `start: platform ios, enabled true, pro true (plan founder)`: the plan string only, for Pro.
+- `preload invite: queued until init`, then `preload invite: running queued` when it fires.
+- `show: timeout (init|load|present) after 5000ms`: the stage the show was waiting on, and the
+  wait it used.
 
 Capacitor only forwards JS console lines to the Xcode console in Debug builds (`loggingBehavior`
 defaults to `debug`), so run a Debug build from Xcode on the device to see them. A TestFlight

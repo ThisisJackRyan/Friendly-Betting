@@ -1,5 +1,6 @@
 import { startAdsOnAppActive } from './adService';
 import { whenProKnown } from './pro';
+import { adLog } from './adLog';
 
 // How long app start waits for the entitlement before starting ads anyway.
 export const PRO_KNOWN_WAIT_MS = 5000;
@@ -11,7 +12,8 @@ export const PRO_KNOWN_WAIT_MS = 5000;
 // showInterstitial still checks isPro() before every ad. Never rejects.
 export async function startAdsWhenProKnown(waitMs = PRO_KNOWN_WAIT_MS) {
   try {
-    await whenProKnown(waitMs);
+    const known = await whenProKnown(waitMs);
+    adLog(known ? 'start: pro known' : 'start: pro wait timed out');
   } catch {
     // Start anyway.
   }

@@ -1,7 +1,9 @@
 import { startAdsOnAppActive } from './adService';
+import { adLog } from './adLog';
 import { noteProKnown } from './pro';
 import { PRO_KNOWN_WAIT_MS, startAdsWhenProKnown } from './startAds';
 
+jest.mock('./adLog', () => ({ adLog: jest.fn() }));
 jest.mock('./adService', () => ({ startAdsOnAppActive: jest.fn(async () => {}) }));
 jest.mock('../phone/entitlement', () => ({ isProEntitlement: () => false }));
 
@@ -17,4 +19,5 @@ test('waits for the entitlement before starting ads, so a Pro cold start never i
   noteProKnown();
   await done;
   expect(startAdsOnAppActive).toHaveBeenCalledTimes(1);
+  expect(adLog).toHaveBeenCalledWith('start: pro known');
 });
