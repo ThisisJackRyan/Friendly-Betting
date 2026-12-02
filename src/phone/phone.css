@@ -2272,6 +2272,8 @@ html[data-arrive='home'] .landing-body.screen-fade {
   gap: 12px;
   padding: 25px 28px;
   border-bottom: 1px solid var(--line);
+  /* Room for the 44px Results button, so the title holds still when it appears. */
+  min-height: calc(44px + 50px + 1px);
   background: var(--raised);
   flex: none;
 }
@@ -2289,7 +2291,14 @@ html[data-arrive='home'] .landing-body.screen-fade {
   display: flex;
   align-items: center;
   gap: 10px;
+  /* Tall enough for the voter's name and caption (41px at 375 wide), so the
+     creator's caption-only header keeps the title in the same place. */
+  min-height: 42px;
   margin: 30px 0 20px;
+}
+/* The creator's own badge, after the avatar: the row gap spaces it. */
+.invite-line > .pro-badge {
+  margin-left: 0;
 }
 .vote-screen .bet-card-top + .question-xl {
   /* No invite line (a called-off bet): keep its top spacing. */
@@ -2319,6 +2328,12 @@ html[data-arrive='home'] .landing-body.screen-fade {
   font-size: 10px;
   line-height: 1.7;
   color: var(--muted);
+}
+/* The creator's header has no name line, so the caption takes its style. */
+.invite-line--creator .invite-caption {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
 }
 .phone .question-xl {
   margin: 18px 0;
@@ -2994,6 +3009,7 @@ html[data-arrive='home'] .landing-body.screen-fade {
   }
   .vote-header {
     padding: calc(20px + env(safe-area-inset-top)) 24px 20px;
+    min-height: calc(44px + 40px + 1px + env(safe-area-inset-top));
   }
   .vote-screen {
     padding: 26px 24px calc(26px + env(safe-area-inset-bottom));

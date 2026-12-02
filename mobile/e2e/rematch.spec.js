@@ -109,8 +109,10 @@ test('Run it back makes the same bet and lands on its bet page, and back returns
     createdByName: 'Jack',
   }]);
 
-  // The new bet's page, like one fresh from Create: the invite opens once.
-  await expect(page.getByRole('heading', { name: 'The group’s picks' })).toBeVisible();
+  // The new bet's page, like one fresh from Create: the vote, and the invite
+  // opens once.
+  await expect(page.getByRole('heading', { name: 'What’s your call?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'The group’s picks' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Text the crew', exact: true })).toBeVisible();
   await expect(page.locator('.tally-share.is-nudge')).toBeVisible();
   await expect.poll(() => shares(page)).toEqual([

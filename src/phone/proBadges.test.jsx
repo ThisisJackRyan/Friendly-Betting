@@ -139,8 +139,11 @@ describe('vote page', () => {
   test('the creator viewing their own bet gets the badge on the inviter line and their own name in the tally', () => {
     setup({ user: JACK, plan: 'legacyFounder', bet: OPEN });
     show(<VoteScreen />);
-    const inviter = document.querySelector('.inviter');
-    expect(inviter).toHaveTextContent('JackPro');
+    // The header drops the creator's own name; the badge stays on the row.
+    const header = document.querySelector('.invite-line');
+    expect(document.querySelector('.inviter')).toBeNull();
+    expect(header).not.toHaveTextContent('Jack');
+    expect(within(header).getByText('Pro')).toHaveClass('pro-badge');
     expect(screen.getByTitle('Jack')).toHaveTextContent(/^JackPro$/);
     expect(badges()).toHaveLength(2);
   });
