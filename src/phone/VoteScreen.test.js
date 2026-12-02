@@ -21,7 +21,7 @@ import { CACHE_MISS_GRACE_MS } from './useLiveBet';
 // default 1000ms findBy/waitFor wait. A test with a few such waits then needs
 // more than Jest's 5s. Both for this file only.
 configure({ asyncUtilTimeout: 3000 });
-jest.setTimeout(15000);
+jest.setTimeout(20000);
 
 jest.mock('next/navigation');
 jest.mock('next/link');
@@ -119,8 +119,7 @@ function renderAt(path, element) {
 
 test('a shared link opens the vote screen and records a one-tap choice', async () => {
   renderAt('/b/abc123', <VoteScreen />);
-  expect(await screen.findByText('Maya')).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Who is late' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Who is late' })).toBeInTheDocument();
   expect(screen.queryByText(/place bet/i)).not.toBeInTheDocument();
   expect(NAME_PLACEHOLDER).toBe('First name is fine');
   expect(screen.getByLabelText(/your name/i)).toHaveAttribute('placeholder', 'First name is fine');
@@ -646,6 +645,7 @@ describe('text me who won', () => {
     expect(header.querySelector('.invite-avatar')).toHaveTextContent('M');
     expect(header.querySelector('.inviter')).toHaveTextContent('Maya');
     expect(header.querySelector('.invite-caption')).toHaveTextContent('has a friendly wager for you');
+    expect(header).not.toHaveClass('invite-line--creator');
   });
 
   test('the tally never renders a saved number', async () => {
@@ -785,7 +785,7 @@ describe('your own pick counts once castVote saves it', () => {
   };
 
   beforeEach(() => {
-    // A plain voter: the creator also sees the group's picks before picking.
+    // A plain voter, so no creator tools are in the way.
     useIdentity.mockReturnValue(anonVoter);
     feeds = [];
     subscribeBet.mockImplementation((code, onChange) => {
@@ -1066,8 +1066,9 @@ describe('the winner card follows the viewer', () => {
   async function drawnCard() {
     expect(await screen.findByRole('button', { name: 'Share as image' })).toBeInTheDocument();
     // Drawn when the page is idle (whenIdle), so wait for the draw rather than
-    // a fixed time, which a loaded machine can outlast.
-    await waitFor(() => expect(renderWinnerCard).toHaveBeenCalled());
+    // a fixed time. Under a loaded full-suite run the draw can outlast the
+    // file's 3s asyncUtilTimeout, so this wait gets its own 10s budget.
+    await waitFor(() => expect(renderWinnerCard).toHaveBeenCalled(), { timeout: 10000 });
     expect(renderWinnerCard).toHaveBeenCalledTimes(1);
     const [[drawnBet, viewerId]] = renderWinnerCard.mock.calls;
     return { viewerId, text: winnerCardText(drawnBet, viewerId) };

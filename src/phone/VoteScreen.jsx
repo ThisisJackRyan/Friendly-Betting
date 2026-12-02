@@ -40,6 +40,9 @@ import { cleanName, NAME_MAX } from './votes';
 import { CLOSED_LINE_CREATOR, useCreatorTools } from './useCreatorTools';
 
 const LOAD_ERROR = 'Could not open this bet.';
+// The invite caption when the creator views their own bet.
+export const CREATOR_INVITE_CAPTION = 'You started this friendly wager';
+export const CREATOR_SETTLED_CAPTION = 'You settled this friendly wager';
 // How long after the closed block (and its empty live region) mounts the
 // late-pick note goes in, so assistive tech has the region before its text
 // arrives and announces it.
@@ -225,6 +228,10 @@ const VoteScreen = () => {
   }, [lateShown]);
 
   const final = Boolean(settled);
+  const ownBet = Boolean(bet?.createdByID) && bet.createdByID === user?.uid;
+  const inviteCaption = creator.isCreator
+    ? (settled ? CREATOR_SETTLED_CAPTION : CREATOR_INVITE_CAPTION)
+    : (settled ? 'settled this friendly wager' : 'has a friendly wager for you');
   useEffect(() => {
     if (final) document.title = 'The final word · Friendly Bets';
   }, [final]);
@@ -393,16 +400,21 @@ const VoteScreen = () => {
             {/* A called-off bet has no invite header; the result card below
                 says it all. */}
             {settled?.kind !== 'called-off' && (
-              <div className="invite-line">
+              <div className={creator.isCreator ? 'invite-line invite-line--creator' : 'invite-line'}>
                 <span className="invite-avatar" aria-hidden="true">
                   {(bet.createdByName || 'F').charAt(0).toUpperCase()}
                 </span>
+                {/* The creator's header drops their own name, so their Pro
+                    badge sits after the avatar instead. */}
+                {creator.isCreator && ownBet && <ProBadge badge={proBadge} />}
                 <p>
-                  <span className="inviter">
-                    {bet.createdByName || 'A friend'}
-                    {Boolean(bet.createdByID) && bet.createdByID === user?.uid && <ProBadge badge={proBadge} />}
-                  </span>
-                  <span className="invite-caption">{settled ? 'settled this friendly wager' : 'has a friendly wager for you'}</span>
+                  {!creator.isCreator && (
+                    <span className="inviter">
+                      {bet.createdByName || 'A friend'}
+                      {ownBet && <ProBadge badge={proBadge} />}
+                    </span>
+                  )}
+                  <span className="invite-caption">{inviteCaption}</span>
                 </p>
               </div>
             )}
@@ -503,16 +515,6 @@ const VoteScreen = () => {
                 )}
                 {!user && <p className="muted">Connecting…</p>}
                 <p className="form-footnote">One pick. No account needed.</p>
-                {/* The creator keeps the group's picks in view before picking. */}
-                {creator.isCreator && (
-                  <>
-                    <div className="results-heading">
-                      <h2>The group’s picks</h2>
-                      <span>Updated live</span>
-                    </div>
-                    <Bars bet={bet} highlightId={bet.winnerId} waiting showVoters viewerId={user?.uid} viewerBadge={proBadge} />
-                  </>
-                )}
               </>
             )}
 

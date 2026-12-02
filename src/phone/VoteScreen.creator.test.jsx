@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import VoteScreen from './VoteScreen';
+import VoteScreen, { CREATOR_INVITE_CAPTION, CREATOR_SETTLED_CAPTION } from './VoteScreen';
 import { CLOSED_LINE_CREATOR } from './useCreatorTools';
 import { castVote, settleBet, subscribeBet } from './api';
 import { canShowInterstitial, preloadInterstitial, showInterstitial } from '../ads/adService';
@@ -149,12 +149,13 @@ describe('a voter', () => {
 });
 
 describe('the creator', () => {
-  test('who has not picked gets the vote, then the group’s picks with names, then the tools', async () => {
+  test('who has not picked gets the vote, then the tools, and no tally', async () => {
     await show(creator, openBet);
     expect(screen.getByRole('heading', { name: 'What’s your call?' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Yes' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'The group’s picks' })).toBeInTheDocument();
-    expect(pickedBy()).toEqual(['Picked by Sam', 'Picked by Tyler']);
+    expect(screen.queryByText('The group’s picks')).not.toBeInTheDocument();
+    expect(document.querySelector('.bars')).toBeNull();
+    expect(pickedBy()).toEqual([]);
     const share = button('Text the crew');
     const pick = button('Pick the winner');
     expect(share).toBeInTheDocument();
@@ -166,6 +167,101 @@ describe('the creator', () => {
     expect(choices.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(share.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expectNoTallyLinks();
+  });
+
+  test('sees their own invite header, not the voter invite', async () => {
+    await show(creator, openBet);
+    const header = document.querySelector('.invite-line');
+    expect(header.querySelector('.invite-avatar')).toHaveTextContent(/^M$/);
+    expect(header.querySelector('.inviter')).toBeNull();
+    expect(header.querySelector('.invite-caption')).toHaveTextContent(CREATOR_INVITE_CAPTION);
+    expect(CREATOR_INVITE_CAPTION).toBe('You started this friendly wager');
+    expect(header).not.toHaveTextContent('Maya');
+    expect(header).toHaveTextContent(/^M\s*You started this friendly wager$/);
+    expect(screen.queryByText(/has a friendly wager for you/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Your friendly wager')).not.toBeInTheDocument();
+  });
+
+  test('header keeps a min-height, so the title does not move without the name', () => {
+    // jsdom has no layout; the screenshots measure the real height.
+    const css = require('fs').readFileSync(require('path').join(__dirname, 'phone.css'), 'utf8');
+    const rule = css.match(/\n\.invite-line \{([^}]*)\}/);
+    expect(rule && rule[1]).toMatch(/min-height:\s*\d+px/);
+  });
+
+  test('vote header reserves the Results button height, so the title holds still after a pick', () => {
+    // ResultsMenu renders nothing until a pick is remembered; then its 44px
+    // button would grow the header. jsdom has no layout, so check the CSS.
+    const css = require('fs').readFileSync(require('path').join(__dirname, 'phone.css'), 'utf8');
+    const button = css.match(/\n\.header-results \{([^}]*)\}/)[1];
+    expect(button).toMatch(/min-height:\s*44px/);
+    const rules = [...css.matchAll(/\n\s*\.vote-header \{([^}]*)\}/g)].map((m) => m[1]);
+    expect(rules.length).toBeGreaterThanOrEqual(2);
+    rules.forEach((body) => {
+      const padding = body.match(/padding:\s*([^;]+);/)?.[1];
+      if (!padding) return;
+      const minHeight = body.match(/min-height:\s*calc\(([^;]+)\);/)?.[1];
+      expect(minHeight).toBeDefined();
+      // Button, vertical padding, and the 1px bottom border.
+      const sum = (expr) => [...expr.matchAll(/(\d+)px/g)].reduce((total, m) => total + Number(m[1]), 0);
+      // Split the shorthand on spaces outside calc() and env().
+      const parts = [''];
+      let depth = 0;
+      [...padding.trim()].forEach((ch) => {
+        if (ch === '(') depth += 1;
+        if (ch === ')') depth -= 1;
+        if (ch === ' ' && depth === 0) parts.push('');
+        else parts[parts.length - 1] += ch;
+      });
+      const [top, , bottom = top] = parts;
+      expect(sum(minHeight)).toBe(44 + sum(top) + sum(bottom) + 1);
+      expect(minHeight.includes('safe-area-inset-top')).toBe(padding.includes('safe-area-inset-top'));
+    });
+  });
+
+  test('header caption takes the name line style when there is no name', async () => {
+    await show(creator, openBet);
+    expect(document.querySelector('.invite-line')).toHaveClass('invite-line--creator');
+    // jsdom has no computed styles; compare the CSS rules instead.
+    const css = require('fs').readFileSync(require('path').join(__dirname, 'phone.css'), 'utf8');
+    const decl = (selector, prop) => {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      // The last rule that sets the property wins, as in the cascade.
+      const bodies = [...css.matchAll(new RegExp(`\\n${escaped} \\{([^}]*)\\}`, 'g'))]
+        .map((m) => m[1])
+        .filter((b) => new RegExp(`(?:^|;|\\s)${prop}:`).test(b));
+      const body = bodies.length ? [null, bodies[bodies.length - 1]] : null;
+      const value = body && body[1].match(new RegExp(`(?:^|;|\\s)${prop}:\\s*([^;]+);`));
+      return value && value[1].trim();
+    };
+    for (const prop of ['font-size', 'font-weight', 'color']) {
+      expect(decl('.invite-line--creator .invite-caption', prop)).toBe(decl('.inviter', prop));
+      expect(decl('.inviter', prop)).toBeTruthy();
+    }
+    // The voter caption stays muted and small.
+    expect(decl('.invite-caption', 'font-size')).toBe('10px');
+    expect(decl('.invite-caption', 'color')).toBe('var(--muted)');
+  });
+
+  test('sees their own settled header, while a voter keeps the voter caption', async () => {
+    const settled = {
+      ...withCreatorPick,
+      status: 'closed',
+      winnerId: 'a',
+      settledAt: stamp(Date.now() - 5000),
+      settlement: buildSettlement(withCreatorPick, 'a'),
+    };
+    await show(creator, settled);
+    expect(document.querySelector('.invite-caption')).toHaveTextContent(CREATOR_SETTLED_CAPTION);
+    expect(CREATOR_SETTLED_CAPTION).toBe('You settled this friendly wager');
+    expect(document.querySelector('.invite-avatar')).toHaveTextContent(/^M$/);
+    expect(document.querySelector('.inviter')).toBeNull();
+    expect(document.querySelector('.invite-line')).not.toHaveTextContent('Maya');
+    cleanup();
+    await show(voter, settled);
+    expect(document.querySelector('.inviter')).toHaveTextContent(/^Maya$/);
+    expect(document.querySelector('.invite-caption')).toHaveTextContent('settled this friendly wager');
+    expect(document.querySelector('.invite-caption')).not.toHaveTextContent(CREATOR_SETTLED_CAPTION);
   });
 
   test('with no close time gets Set close time, which opens the editor', async () => {
