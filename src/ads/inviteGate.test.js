@@ -3,7 +3,7 @@ import { AdMob } from '@capacitor-community/admob';
 import { showHouseAd } from './HouseAd';
 import { isPro } from './pro';
 import { AD_LIMITS, placementLimits } from './config';
-import { __resetAdsForTests, canShowInterstitial } from './adService';
+import { __resetAdsForTests, canShowInterstitial, interstitialSkipReason } from './adService';
 import { INVITE_PLACEMENT, runInviteShare, thanksNeedsTap } from './inviteGate';
 
 // The gate on top of the real ad service, with the plugin and house ad mocked.
@@ -97,6 +97,21 @@ test('Pro: never touches the plugin, shares synchronously', async () => {
   Object.values(AdMob).forEach((fn) => expect(fn).not.toHaveBeenCalled());
 });
 
+test('the no-ad log says why', async () => {
+  const info = jest.spyOn(console, 'info').mockImplementation(() => {});
+  isPro.mockReturnValue(true);
+  onPlatform('ios');
+  expect(interstitialSkipReason('invite')).toBe('pro');
+  await gate().done;
+  isPro.mockReturnValue(false);
+  delete process.env.NEXT_PUBLIC_ADS_ENABLED;
+  await gate().done;
+  const text = info.mock.calls.map(([line]) => line).join('\n');
+  expect(text).toContain('[ads] invite gate: no ad (pro), share now');
+  expect(text).toContain('[ads] invite gate: no ad (disabled), share now');
+  info.mockRestore();
+});
+
 test('a shown house ad leads to the thank-you, and the share waits for it', async () => {
   const { share, showThanks, done } = gate();
   expect(share).not.toHaveBeenCalled();
@@ -117,6 +132,7 @@ test('after one shown invite ad, the next invite is capped and shares synchronou
   first.showThanks.mock.calls[0][0].proceed();
   await first.done;
   expect(canShowInterstitial('invite')).toBe(false);
+  expect(interstitialSkipReason('invite')).not.toBe('');
   const second = gate();
   expect(second.share).toHaveBeenCalledTimes(1);
   expect(second.showThanks).not.toHaveBeenCalled();
@@ -216,6 +232,23 @@ describe('the iOS only flag (NEXT_PUBLIC_IOS_ADS=1, NEXT_PUBLIC_ADS_ENABLED unse
     showThanks.mock.calls[0][0].proceed();
     await expect(done).resolves.toBe('shared');
     expect(share).toHaveBeenCalledTimes(1);
+  });
+
+  test('iOS with test IDs: UMP failing (sample app ID) still shows the ad before the share', async () => {
+    onPlatform('ios');
+    nativeAdShows();
+    const info = jest.spyOn(console, 'info').mockImplementation(() => {});
+    AdMob.requestConsentInfo.mockRejectedValue(new Error('Request consent info failed'));
+    const { share, showThanks, done } = gate();
+    await until(() => showThanks.mock.calls.length);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith({ adId: 'ca-app-pub-3940256099942544/4411468910', npa: true });
+    expect(share).not.toHaveBeenCalled();
+    showThanks.mock.calls[0][0].proceed();
+    await expect(done).resolves.toBe('shared');
+    const text = info.mock.calls.map(([line]) => line).join('\n');
+    expect(text).toContain('[ads] invite gate: ad attempt');
+    expect(text).toContain('[ads] invite gate: ad shown, thank-you then share');
+    info.mockRestore();
   });
 
   test('iOS: an ad that fails to load still shares, with no thank-you', async () => {

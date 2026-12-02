@@ -91,6 +91,7 @@ jest.mock('./share', () => ({
 
 jest.mock('../ads/adService', () => ({
   canShowInterstitial: jest.fn(() => false),
+  interstitialSkipReason: jest.fn(() => 'disabled'),
   showInterstitial: jest.fn(),
   preloadInterstitial: jest.fn(async () => {}),
 }));

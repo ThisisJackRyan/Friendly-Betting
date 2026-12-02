@@ -4,6 +4,7 @@ import { useInviteShare } from './useInviteShare';
 
 jest.mock('./adService', () => ({
   canShowInterstitial: jest.fn(() => true),
+  interstitialSkipReason: jest.fn(() => 'disabled'),
   showInterstitial: jest.fn(),
 }));
 

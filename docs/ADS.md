@@ -153,10 +153,19 @@ this runs there: no consent request, no form, no ATT, no SDK). Once per launch, 
 
 `canRequestAds` is the only decision. When it is true the ad request is a normal one: the SDK
 reads the stored consent (the TCF / US privacy strings UMP wrote) and serves personalized or
-non-personalized ads by itself. There is no custom NPA flag.
+non-personalized ads by itself. Each successful UMP answer is stored in localStorage
+(`fb.ads.consent.v1`: `canRequestAds` and a timestamp, nothing else).
 
-Failures fail soft: if `requestConsentInfo` or `showConsentForm` throws (offline, say), no ad is
-requested and the next `initAds()` (the next ad attempt) asks again. A failed ATT check is ignored
+If `requestConsentInfo` or `showConsentForm` throws, `initAds()` looks for a fallback:
+
+- **Test IDs.** UMP is known to reject Google's sample app ID with "Publisher misconfiguration"
+  (code 3) when there is no AdMob account; not yet confirmed on our device. The interstitial unit is a test unit, so init
+  goes on (ATT, then `initialize`) and resolves `{ ok, canRequestAds: true, consent: 'error', npa: true }`.
+- **Prior yes.** With real IDs, a stored `canRequestAds: true` from an earlier launch is honored the
+  same way.
+- **None.** Otherwise no ad is requested and the next `initAds()` (the next ad attempt) asks again.
+
+With a fallback, `prepareInterstitial` gets `npa: true` (non-personalized). A failed ATT check is ignored
 (non-personalized ads). A failed `initialize` after consent is not fatal: the ad is still tried,
 and init retries next time. A `canRequestAds: false` answer is kept for the rest of the launch,
 so the form is not put in front of every ad; the next launch asks again.
@@ -215,7 +224,7 @@ closed, or as soon as it is skipped. It never rejects and never throws.
 | `capped` | This placement hit its per-session or per-day limit. |
 | `interval` | Any interstitial was shown less than `minIntervalMs` ago. |
 | `timeout` | The ad was not on screen within `timeoutMs` (3 s). |
-| `consent` | Native only: UMP did not allow ad requests (`canRequestAds` false), or the consent request failed. No ad is requested. Not counted. |
+| `consent` | Native only: UMP did not allow ad requests (`canRequestAds` false), or the consent request failed with no fallback (see [Consent and ATT](#consent-and-att)). No ad is requested. Not counted. |
 | `not-loaded` | AdMob could not load an ad (no fill, network). |
 | `error` | Anything else: plugin missing, show failed, house ad could not mount. |
 
@@ -223,9 +232,9 @@ Callers should continue their flow on any result. Only `shown` means the person 
 
 `initAds()` runs UMP consent, then (iOS, only if consent allows ads) the tracking prompt if the
 status is still `notDetermined`, then `AdMob.initialize()` only if consent allows ads (see
-[Consent and ATT](#consent-and-att)). It resolves `{ ok, canRequestAds }` and never rejects. The
-promise is memoized; a failed consent request or a failed init resolves `ok: false` and is retried
-on the next call. It does nothing on the web, with the flag off, or for Pro
+[Consent and ATT](#consent-and-att)). It resolves `{ ok, canRequestAds }` (plus `consent: 'error', npa: true`
+on a consent fallback) and never rejects. The promise is memoized; a failed consent request with
+no fallback, or a failed init, resolves `ok: false` and is retried on the next call. It does nothing on the web, with the flag off, or for Pro
 (`{ ok: false, canRequestAds: false }`). The native app calls `startAdsWhenProKnown()`
 (`src/ads/startAds.js`) at boot (`mobile/main.jsx`). It waits until the entitlement has loaded
 (or auth says nobody is signed in), at most 5 s, so a Pro member's cold start never inits the
@@ -448,7 +457,21 @@ From Google's sample ad units (they always serve test ads, safe to click):
 | Banner | `ca-app-pub-3940256099942544/2934735716` | `ca-app-pub-3940256099942544/6300978111` |
 | Rewarded | `ca-app-pub-3940256099942544/1712485313` | `ca-app-pub-3940256099942544/5224354917` |
 
-`prepareInterstitial` is passed `isTesting: true` whenever the unit is a test ID.
+`prepareInterstitial` is never passed `isTesting`: on iOS the plugin then swaps in its hard coded
+test unit, Google's Android interstitial, which may not load on iOS. The configured test unit is
+passed as is, and `showInterstitial` gets the same `adId`.
+
+## Debug logs
+
+In the native app (never on the web) `src/ads/adLog.js` writes `[ads] ...` lines to the console
+(Xcode, or Safari Web Inspector on the device): app start, consent status or consent error and
+fallback, ATT before and after, initialize, each preload and load, each gate decision, the show
+result and dismiss, and the invite gate. Filter the console on `[ads]`. No personal data is logged.
+
+Capacitor only forwards JS console lines to the Xcode console in Debug builds (`loggingBehavior`
+defaults to `debug`), so run a Debug build from Xcode on the device to see them. A TestFlight
+(Release) build does not print them. The plugin's own native lines ("Interstitial ad failed to
+load with error ...") still show in a Release build via Console.app.
 
 ## How to test
 
