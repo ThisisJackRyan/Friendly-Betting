@@ -26,6 +26,11 @@ None of these block merging the infrastructure. All of them block shipping ads.
 
   `src/ads/config.test.js` asserts the IDs are test IDs and that the native files match
   config. Update that test with the real IDs in the same change.
+
+  Swapping real IDs into `AD_IDS` restores Pro no-ads automatically (`usingTestIds()` turns
+  false). There is no separate flag. A store build that still has Google's test IDs in `AD_IDS`
+  would show native ads to paying Pro members. A store build needs real IDs in `AD_IDS`, or ads off with
+  `NEXT_PUBLIC_IOS_ADS=0`.
 - **Done: ATT copy (UX).** `NSUserTrackingUsageDescription` in `Info.plist` is final and
   UX-approved: "This lets us show you ads that are more relevant to you." Apple shows it in the
   system tracking prompt, and `src/ads/config.test.js` asserts the exact sentence. The prompt
@@ -45,8 +50,15 @@ None of these block merging the infrastructure. All of them block shipping ads.
   AdMob and requests ads when `canRequestAds` is true (see [Consent and ATT](#consent-and-att)).
   The messages themselves are configured in AdMob, below.
 - **Pro is wired.** `src/ads/pro.js` `isPro()` reads a cache that `src/phone/useEntitlement.js`
-  fills from the signed-in user's `entitlements/{uid}` doc, so a Pro member (legacy founder plans
-  included) gets reason `pro` and never sees an ad. Billing itself is still a TODO: see [docs/PRO.md](PRO.md).
+  fills from the signed-in user's `entitlements/{uid}` doc. With real IDs, a Pro member (legacy
+  founder plans included) gets reason `pro` and never sees an ad. While every ID in `AD_IDS` is
+  one of Google's test IDs (`usingTestIds()` in `src/ads/config.js`), Pro is ignored for native
+  ads only, so a Pro or founder tester still sees test ads in the app. The test-ID exception is
+  native only: the web house ad does not use `AD_IDS` and always respects Pro, so a web build with
+  `NEXT_PUBLIC_ADS_ENABLED=1` never shows the house ad to a Pro member, even while `AD_IDS` are
+  test IDs. Badges, entitlements and other Pro
+  features are unchanged. Swapping real IDs into `AD_IDS` restores Pro no-ads automatically; there
+  is no separate flag. Billing itself is still a TODO: see [docs/PRO.md](PRO.md).
 
 ### What Jack must do himself
 
@@ -54,7 +66,8 @@ None of this can be done from the repo.
 
 1. **AdMob apps and units.** Create the iOS and Android apps and one interstitial unit each in
    AdMob, then swap the test IDs in `src/ads/config.js`, `Info.plist` and `AndroidManifest.xml`
-   and update `src/ads/config.test.js` in the same change (see real IDs above).
+   and update `src/ads/config.test.js` in the same change (see real IDs above). This also
+   restores Pro no-ads automatically: until then Pro members see test ads.
 2. **Consent messages in AdMob** (Privacy & messaging): create and publish the GDPR message
    (EEA, UK, Switzerland) and, if wanted, the US state regulations message for both apps.
    Optionally an IDFA explainer message for iOS: with it published, UMP shows the explainer and
@@ -138,7 +151,7 @@ changed, keep it path-preserving and on `friendly-bets.com`.
 
 ## Consent and ATT
 
-Native only (`initAds()` returns at once on the web, with the flag off, and for Pro, so none of
+Native only (`initAds()` returns at once on the web, with the flag off, and for Pro with real IDs, so none of
 this runs there: no consent request, no form, no ATT, no SDK). Once per launch, in this order:
 
 1. `AdMob.requestConsentInfo()` (Google UMP), every launch.
@@ -219,7 +232,7 @@ closed, or as soon as it is skipped. It never rejects and never throws.
 | --- | --- |
 | `shown` | An ad was on screen and has closed. Counted against the caps. |
 | `disabled` | Ads are off for this platform: `adsEnabled(os)` in `src/ads/config.js` (see [Flags](#flags)). |
-| `pro` | `isPro()` is true. |
+| `pro` | `isPro()` is true and the IDs are real. On native, never while `usingTestIds()` is true. On the web, always for Pro. |
 | `busy` | Another interstitial is already in progress. |
 | `capped` | This placement hit its per-session or per-day limit. |
 | `interval` | Any interstitial was shown less than `minIntervalMs` ago. |
@@ -235,10 +248,11 @@ status is still `notDetermined`, then `AdMob.initialize()` only if consent allow
 [Consent and ATT](#consent-and-att)). It resolves `{ ok, canRequestAds }` (plus `consent: 'error', npa: true`
 on a consent fallback) and never rejects. The promise is memoized; a failed consent request with
 no fallback, or a failed init, resolves `ok: false` and is retried on the next call. It does nothing on the web, with the flag off, or for Pro
-(`{ ok: false, canRequestAds: false }`). The native app calls `startAdsWhenProKnown()`
-(`src/ads/startAds.js`) at boot (`mobile/main.jsx`). It waits until the entitlement has loaded
+with real IDs (`{ ok: false, canRequestAds: false }`). The native app calls `startAdsWhenProKnown()`
+(`src/ads/startAds.js`) at boot (`mobile/main.jsx`). With real IDs it waits until the entitlement has loaded
 (or auth says nobody is signed in), at most 5 s, so a Pro member's cold start never inits the
-SDK or sees the consent form or the ATT prompt, then calls `startAdsOnAppActive()`, which runs `initAds()` once the
+SDK or sees the consent form or the ATT prompt. With test IDs Pro is ignored for native ads, so it does
+not wait. Either way it then calls `startAdsOnAppActive()`, which runs `initAds()` once the
 app is active, so the consent form, the ATT prompt and SDK startup stay out of the first ad's 3 s budget.
 `showInterstitial` still calls `initAds()` as a backstop.
 
@@ -351,18 +365,25 @@ with its `loadedAt`.
   while that placement may still show, otherwise `settle`. Usually Create's ad is still loaded
   or loading, so this does nothing.
 
-Bettors, the vote page for anyone but the creator, the web, Pro and a platform with the flag
+Bettors, the vote page for anyone but the creator, the web, Pro (with real IDs) and a platform with the flag
 off never preload.
 
 **When it does nothing.** It returns at once, with no plugin import, on the web or an unknown
 platform, when `canShowInterstitial(placement)` is false (flag off, Pro, busy, capped, too soon
-after the last ad), before app start has begun `initAds()` (so a preload never brings up the
-consent form or starts the SDK by itself), or when the slot already holds a fresh ad or a load
-in flight. Without consent nothing is requested. It never records a show, never counts against
+after the last ad), or when the slot already holds a fresh ad or a load in flight. Without
+consent nothing is requested.
+
+**Before init.** A preload never starts `initAds()` (so it never brings up the consent form or
+starts the SDK by itself). On a cold launch app start waits up to 5 s for the entitlement before
+it inits, and a failed initialize or a consent error with no fallback resets init, so Create's
+mount preload can arrive with no init running. It is then queued: one slot, latest placement
+wins. When the next `initAds()` (from app start or any caller) resolves with `canRequestAds`, the
+queued preload runs once, if `canShowInterstitial(placement)` still allows it and the slot is
+empty. A show clears the queue. It never records a show, never counts against
 a cap and never sets `busy`. It never throws or rejects, and a failure is silent.
 
-**The show.** `showInterstitial` takes the slot: a load in flight is awaited inside the same
-`timeoutMs`; a loaded ad goes straight to `showInterstitial`; an empty slot loads on demand, as
+**The show.** `showInterstitial` takes the slot: a load in flight is awaited inside
+`inFlightTimeoutMs` (see [Timeouts](#timeouts)); a loaded ad goes straight to `showInterstitial`; an empty slot loads on demand, as
 before preload. After any show attempt the slot is empty (the plugin drops the ad once it is
 dismissed or fails to present), so the next preload loads a new one. A load that finishes after
 a show timed out stays in the slot for the next show.
@@ -371,13 +392,13 @@ a show timed out stays in the slot for the next show.
 `preloadMaxAgeMs` (50 min) is dropped and loaded again by the next preload or show.
 
 **Limits.** One ad at a time, so a preload for one placement serves the other too. The first
-show after a cold start with no preload (or after a failed one) still loads on demand within the
-3 s. A placement that is capped or inside the interval is not preloaded. A failed load is not
+show after a cold start with no preload (or after a failed one) still loads on demand, within
+5 s on native (see [Timeouts](#timeouts)). A placement that is capped or inside the interval is not preloaded. A failed load is not
 retried until the next preload or show.
 
 ## Backends
 
-1. **Disabled**: ads off for this platform, or Pro. Resolves immediately, touches nothing.
+1. **Disabled**: ads off for this platform, or Pro with real IDs. Resolves immediately, touches nothing.
 2. **Native** (`Capacitor.isNativePlatform()`): `initAds()` (consent, ATT, init), then, only if
    `canRequestAds`, the preloaded ad or else `prepareInterstitial` with the platform's
    interstitial unit (see [Preload](#preload)), listeners for
@@ -393,8 +414,12 @@ retried until the next preload or show.
 
 - `timeoutMs` (3000) covers everything up to the ad being on screen: plugin import, consent
   (and its form, when `showInterstitial` is the first to run it), ATT, init, load and present.
-  With a preloaded ad that is only the present; with a preload in flight, the rest of its load.
-  A consent form left open past it skips that ad as `timeout`; the answer still applies to the
+  With a preloaded ad that is only the present. Native uses it only when a warm ad is already
+  loaded at tap time; web always uses it.
+- `inFlightTimeoutMs` (5000) replaces it on native whenever no warm ad is loaded at tap time: a
+  preload still loading, or no preload at all, including a tap before init has started. That
+  covers the first ad of a launch, and 5 s was the product timeout before preload.
+- A consent form left open past it skips that ad as `timeout`; the answer still applies to the
   next one. Past it the call resolves `timeout`, and a load that finishes later is
   not shown (it stays preloaded for the next show). A timeout never blocks the share or the
   picker: both run on any skip.
@@ -443,6 +468,9 @@ platform (`'ios'`, `'android'` or `'web'`; anything else counts as `'web'`).
   plain `npm run mobile:sync` turns on iOS test ads, and `NEXT_PUBLIC_IOS_ADS=0 npm run mobile:sync`
   turns them off. The Next web build never defines it, so it is always off on the web, and Android
   ignores it.
+- A store build with Google's test IDs still in `AD_IDS` would show ads to paying Pro members,
+  because Pro is ignored for native ads while every ID is a test ID. Build it with real IDs in `AD_IDS`,
+  or with `NEXT_PUBLIC_IOS_ADS=0`.
 - On the web with only `NEXT_PUBLIC_IOS_ADS`, the skip is synchronous (`disabled`), so the plugin
   and the house ad are never imported and Text the crew still shares inside the click.
 
@@ -467,6 +495,17 @@ In the native app (never on the web) `src/ads/adLog.js` writes `[ads] ...` lines
 (Xcode, or Safari Web Inspector on the device): app start, consent status or consent error and
 fallback, ATT before and after, initialize, each preload and load, each gate decision, the show
 result and dismiss, and the invite gate. Filter the console on `[ads]`. No personal data is logged.
+
+- `start: pro known` or `start: pro wait timed out`: whether app start heard the entitlement.
+- `start: platform ios, enabled true, pro true (plan founder)`: the plan string only, for Pro.
+- `start: platform ios, enabled true, pro true (plan founder) ignored: test ids`: Pro, but ads
+  still run because `AD_IDS` are Google's test IDs. The gate adds the same note:
+  `gate invite: show-attempt, pro true (plan founder) ignored: test ids`.
+- `start: test ids, not waiting for pro`: app start did not wait for the entitlement. Once it is
+  known and Pro, `start: pro true (plan founder) ignored: test ids` follows.
+- `preload invite: queued until init`, then `preload invite: running queued` when it fires.
+- `show: timeout (init|load|present) after 5000ms`: the stage the show was waiting on, and the
+  wait it used.
 
 Capacitor only forwards JS console lines to the Xcode console in Debug builds (`loggingBehavior`
 defaults to `debug`), so run a Debug build from Xcode on the device to see them. A TestFlight

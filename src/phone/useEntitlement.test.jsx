@@ -5,6 +5,7 @@ import { __resetEntitlementForTests, refreshEntitlement, useEntitlement, useEnti
 import { isPro, whenProKnown } from '../ads/pro';
 import { __resetAdsForTests, canShowInterstitial, showInterstitial } from '../ads/adService';
 import { showHouseAd } from '../ads/HouseAd';
+import { AD_IDS } from '../ads/config';
 import EntitlementSync from './EntitlementSync';
 
 // The real entitlementApi on a fake Firestore: only onSnapshot is stubbed.
@@ -82,7 +83,13 @@ test('an expired Pro plan is not Pro', () => {
   expect(isPro()).toBe(false);
 });
 
-test('Pro fills the ad cache: showInterstitial skips with reason pro', async () => {
+// A non-Google publisher, so ads treat the config as real IDs.
+const REAL_IOS_AD = 'ca-app-pub-1111111111111111/2222222222';
+const testIosAd = AD_IDS.ios.interstitial;
+afterEach(() => { AD_IDS.ios.interstitial = testIosAd; });
+
+test('Pro fills the ad cache: with real IDs, showInterstitial skips with reason pro', async () => {
+  AD_IDS.ios.interstitial = REAL_IOS_AD;
   renderHook(() => useEntitlement());
   expect(canShowInterstitial('invite')).toBe(true);
   emit('entitlements/jack', { plan: 'founder', founderNumber: 3, expiresAt: null });
@@ -95,6 +102,15 @@ test('Pro fills the ad cache: showInterstitial skips with reason pro', async () 
   emit('entitlements/jack', null);
   expect(isPro()).toBe(false);
   await expect(showInterstitial({ placement: 'invite' })).resolves.toMatchObject({ shown: true, reason: 'shown' });
+});
+
+test('with test IDs a founder still reads as Pro, and the web skips ads for it', async () => {
+  renderHook(() => useEntitlement());
+  emit('entitlements/jack', { plan: 'founder', founderNumber: 3, expiresAt: null });
+  expect(isPro()).toBe(true);
+  // The test-ID exception is native only.
+  expect(canShowInterstitial('invite')).toBe(false);
+  await expect(showInterstitial({ placement: 'invite' })).resolves.toMatchObject({ shown: false, reason: 'pro' });
 });
 
 test('every caller shares one listener, which stops when the last one unmounts', () => {

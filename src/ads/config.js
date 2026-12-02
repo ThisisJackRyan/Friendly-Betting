@@ -19,6 +19,25 @@ export const AD_IDS = {
   },
 };
 
+// True only while every ID in AD_IDS (both platforms, every key) is one of
+// Google's test IDs. While true, Pro is ignored for native ad gating so a Pro
+// tester still sees test ads (never on web: the house ad always respects Pro). Swapping any real ID in makes this false and restores
+// Pro no-ads, with no separate flag to forget.
+const AD_ID_KEYS = ['appId', 'interstitial', 'banner', 'rewarded'];
+
+export function usingTestIds() {
+  try {
+    return ['ios', 'android'].every((os) => AD_ID_KEYS.every((key) => {
+      const id = AD_IDS[os]?.[key];
+      // The separator too, so a longer publisher ID cannot match.
+      return typeof id === 'string'
+        && (id.startsWith(`${GOOGLE_TEST_PUBLISHER}~`) || id.startsWith(`${GOOGLE_TEST_PUBLISHER}/`));
+    }));
+  } catch {
+    return false;
+  }
+}
+
 // Whether ads may show on this platform ('ios', 'android' or 'web'; anything
 // else counts as 'web'). NEXT_PUBLIC_ADS_ENABLED=1 turns them on everywhere.
 // NEXT_PUBLIC_IOS_ADS=1 turns them on in the iOS app only: dist-mobile is one
@@ -47,8 +66,13 @@ export const AD_LIMITS = {
   // or on a new day, starts a new ad session.
   sessionGapMs: 30 * 60 * 1000,
   // Longest wait for an ad to get on screen (init, load and present, or
-  // just present when it was preloaded).
+  // just present when it was preloaded). Used on web, and on native when a
+  // warm ad is already loaded at tap time.
   timeoutMs: 3000,
+  // The native wait instead of timeoutMs when, at tap time, no warm ad is
+  // loaded yet: a preload still loading, or none at all (even before init has
+  // started). 5 s was the product timeout before preload.
+  inFlightTimeoutMs: 5000,
   // A preloaded native ad older than this is dropped and loaded again (AdMob
   // ads expire after about an hour).
   preloadMaxAgeMs: 50 * 60 * 1000,

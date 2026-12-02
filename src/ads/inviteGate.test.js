@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { AdMob } from '@capacitor-community/admob';
 import { showHouseAd } from './HouseAd';
 import { isPro } from './pro';
-import { AD_LIMITS, placementLimits } from './config';
+import { AD_IDS, AD_LIMITS, placementLimits } from './config';
 import { __resetAdsForTests, canShowInterstitial, interstitialSkipReason } from './adService';
 import { INVITE_PLACEMENT, runInviteShare, thanksNeedsTap } from './inviteGate';
 
@@ -62,7 +62,12 @@ beforeEach(() => {
   AdMob.addListener.mockResolvedValue({ remove: jest.fn() });
 });
 
+// A non-Google publisher, so ads treat the config as real IDs.
+const testIosAd = AD_IDS.ios.interstitial;
+const withRealIds = () => { AD_IDS.ios.interstitial = 'ca-app-pub-1111111111111111/2222222222'; };
+
 afterEach(() => {
+  AD_IDS.ios.interstitial = testIosAd;
   jest.useRealTimers();
   setShare(undefined);
   if (flag === undefined) delete process.env.NEXT_PUBLIC_ADS_ENABLED;
@@ -85,8 +90,9 @@ test('flag off: shares synchronously, with no ad and no thank-you', async () => 
   expect(showHouseAd).not.toHaveBeenCalled();
 });
 
-test('Pro: never touches the plugin, shares synchronously', async () => {
+test('Pro, real IDs: never touches the plugin, shares synchronously', async () => {
   isPro.mockReturnValue(true);
+  withRealIds();
   onPlatform('ios');
   expect(canShowInterstitial('invite')).toBe(false);
   const { share, showThanks, done } = gate();
@@ -97,9 +103,23 @@ test('Pro: never touches the plugin, shares synchronously', async () => {
   Object.values(AdMob).forEach((fn) => expect(fn).not.toHaveBeenCalled());
 });
 
+test('Pro with test IDs on web: no house ad, shares synchronously', async () => {
+  // The test-ID exception is native only; the web house ad always respects Pro.
+  isPro.mockReturnValue(true);
+  expect(canShowInterstitial('invite')).toBe(false);
+  expect(interstitialSkipReason('invite')).toBe('pro');
+  const { share, showThanks, done } = gate();
+  expect(share).toHaveBeenCalledTimes(1);
+  await done;
+  await flush();
+  expect(showHouseAd).not.toHaveBeenCalled();
+  expect(showThanks).not.toHaveBeenCalled();
+});
+
 test('the no-ad log says why', async () => {
   const info = jest.spyOn(console, 'info').mockImplementation(() => {});
   isPro.mockReturnValue(true);
+  withRealIds();
   onPlatform('ios');
   expect(interstitialSkipReason('invite')).toBe('pro');
   await gate().done;
@@ -162,12 +182,12 @@ test('the web thank-you always needs a tap, with or without navigator.share; nat
   expect(native.showThanks.mock.calls[0][0].requireTap).toBe(false);
 });
 
-test('timeout fails open: an ad that never loads shares after 3 s, with no thank-you', async () => {
+test('timeout fails open: an ad that never loads shares after 5 s, with no thank-you', async () => {
   jest.useFakeTimers();
   onPlatform('ios');
   AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
   const { share, showThanks, done } = gate();
-  await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs - 1);
+  await jest.advanceTimersByTimeAsync(AD_LIMITS.inFlightTimeoutMs - 1);
   expect(share).not.toHaveBeenCalled();
   await jest.advanceTimersByTimeAsync(1);
   await expect(done).resolves.toBe('shared');
@@ -260,12 +280,12 @@ describe('the iOS only flag (NEXT_PUBLIC_IOS_ADS=1, NEXT_PUBLIC_ADS_ENABLED unse
     expect(showThanks).not.toHaveBeenCalled();
   });
 
-  test('iOS: an ad that never loads shares after 3 s', async () => {
+  test('iOS: an ad that never loads shares after 5 s', async () => {
     jest.useFakeTimers();
     onPlatform('ios');
     AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
     const { share, done } = gate();
-    await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs);
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.inFlightTimeoutMs);
     await expect(done).resolves.toBe('shared');
     expect(share).toHaveBeenCalledTimes(1);
   });

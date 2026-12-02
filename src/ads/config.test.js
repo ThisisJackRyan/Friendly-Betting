@@ -1,4 +1,4 @@
-import { AD_IDS, AD_LIMITS, GOOGLE_TEST_PUBLISHER, adsEnabled, placementLimits } from './config';
+import { AD_IDS, AD_LIMITS, GOOGLE_TEST_PUBLISHER, adsEnabled, placementLimits, usingTestIds } from './config';
 
 test("every ad ID is one of Google's public test IDs", () => {
   const ids = Object.values(AD_IDS).flatMap((platform) => Object.values(platform));
@@ -93,4 +93,50 @@ test('limits: 60 seconds between interstitials, 3 second timeout, preload kept 5
   expect(AD_LIMITS.placements.invite.maxPerSession).toBe(1);
   expect(AD_LIMITS.placements.settle.maxPerSession).toBe(1);
   expect(placementLimits('anything')).toBe(AD_LIMITS.placements.default);
+});
+
+describe('usingTestIds()', () => {
+  const saved = JSON.parse(JSON.stringify(AD_IDS));
+  afterEach(() => {
+    Object.keys(saved).forEach((os) => Object.assign(AD_IDS[os], saved[os]));
+  });
+  const slots = Object.entries(saved).flatMap(([os, ids]) => Object.keys(ids).map((key) => [os, key]));
+
+  test('true with the default config', () => {
+    expect(slots).toHaveLength(8);
+    expect(usingTestIds()).toBe(true);
+  });
+
+  test('true only when every AD_IDS entry is a Google test ID', () => {
+    slots.forEach(([os, key]) => {
+      expect(AD_IDS[os][key].startsWith(`${GOOGLE_TEST_PUBLISHER}`)).toBe(true);
+    });
+    expect(usingTestIds()).toBe(true);
+  });
+
+  test('a mix of real and test IDs is not usingTestIds', () => {
+    AD_IDS.ios.interstitial = 'ca-app-pub-1111111111111111/2222222222';
+    // Every other slot is still a Google test ID.
+    const others = slots.filter(([os, key]) => !(os === 'ios' && key === 'interstitial'));
+    expect(others).toHaveLength(7);
+    others.forEach(([os, key]) => expect(AD_IDS[os][key]).toBe(saved[os][key]));
+    expect(usingTestIds()).toBe(false);
+  });
+
+  test.each(slots)('false once %s %s is a real publisher ID', (os, key) => {
+    AD_IDS[os][key] = key === 'appId' ? 'ca-app-pub-1111111111111111~2222222222' : 'ca-app-pub-1111111111111111/2222222222';
+    expect(usingTestIds()).toBe(false);
+  });
+
+  test.each(slots)('false once %s %s is empty or missing', (os, key) => {
+    AD_IDS[os][key] = '';
+    expect(usingTestIds()).toBe(false);
+    delete AD_IDS[os][key];
+    expect(usingTestIds()).toBe(false);
+  });
+
+  test('false for a longer publisher ID that starts with the test digits', () => {
+    AD_IDS.ios.interstitial = `${GOOGLE_TEST_PUBLISHER}9/2222222222`;
+    expect(usingTestIds()).toBe(false);
+  });
 });

@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { AdMob } from '@capacitor-community/admob';
 import { showHouseAd } from './HouseAd';
 import { isPro } from './pro';
-import { AD_LIMITS, placementLimits } from './config';
+import { AD_IDS, AD_LIMITS, placementLimits } from './config';
 import { __resetAdsForTests, canShowInterstitial, showInterstitial } from './adService';
 import { capReason, notePause, noteResume, recordShow } from './caps';
 import { SETTLE_PLACEMENT, canTrySettleAd, runSettleAd } from './settleGate';
@@ -60,7 +60,12 @@ beforeEach(() => {
   AdMob.addListener.mockResolvedValue({ remove: jest.fn() });
 });
 
+// A non-Google publisher, so ads treat the config as real IDs.
+const testIosAd = AD_IDS.ios.interstitial;
+const withRealIds = () => { AD_IDS.ios.interstitial = 'ca-app-pub-1111111111111111/2222222222'; };
+
 afterEach(() => {
+  AD_IDS.ios.interstitial = testIosAd;
   jest.useRealTimers();
   if (flag === undefined) delete process.env.NEXT_PUBLIC_ADS_ENABLED;
   else process.env.NEXT_PUBLIC_ADS_ENABLED = flag;
@@ -183,8 +188,9 @@ test('flag off: opens the picker synchronously, with no ad and no thank-you', as
   expect(showHouseAd).not.toHaveBeenCalled();
 });
 
-test('Pro: never touches the plugin, opens the picker synchronously', async () => {
+test('Pro, real IDs: never touches the plugin, opens the picker synchronously', async () => {
   isPro.mockReturnValue(true);
+  withRealIds();
   onPlatform('ios');
   expect(canTrySettleAd()).toBe(false);
   const { open, showThanks, done } = gate();
@@ -193,6 +199,19 @@ test('Pro: never touches the plugin, opens the picker synchronously', async () =
   await flush();
   expect(showThanks).not.toHaveBeenCalled();
   Object.values(AdMob).forEach((fn) => expect(fn).not.toHaveBeenCalled());
+});
+
+test('Pro with test IDs on web: no house ad, opens the picker synchronously', async () => {
+  // The test-ID exception is native only; the web house ad always respects Pro.
+  isPro.mockReturnValue(true);
+  expect(canTrySettleAd()).toBe(false);
+  expect(canShowInterstitial('settle')).toBe(false);
+  const { open, showThanks, done } = gate();
+  expect(open).toHaveBeenCalledTimes(1);
+  await done;
+  await flush();
+  expect(showHouseAd).not.toHaveBeenCalled();
+  expect(showThanks).not.toHaveBeenCalled();
 });
 
 test('a shown ad leads to the thank-you, and the picker waits for it', async () => {
@@ -211,12 +230,12 @@ test('a shown ad leads to the thank-you, and the picker waits for it', async () 
   expect(canTrySettleAd()).toBe(false);
 });
 
-test('timeout fails open: an ad that never loads opens the picker after 3 s, with no thank-you', async () => {
+test('timeout fails open: an ad that never loads opens the picker after 5 s, with no thank-you', async () => {
   jest.useFakeTimers();
   onPlatform('ios');
   AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
   const { open, showThanks, done } = gate();
-  await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs - 1);
+  await jest.advanceTimersByTimeAsync(AD_LIMITS.inFlightTimeoutMs - 1);
   expect(open).not.toHaveBeenCalled();
   await jest.advanceTimersByTimeAsync(1);
   await expect(done).resolves.toBe(true);

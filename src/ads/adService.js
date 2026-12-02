@@ -1,25 +1,33 @@
 import { Capacitor } from '@capacitor/core';
-import { AD_IDS, AD_LIMITS, GOOGLE_TEST_PUBLISHER, adsEnabled } from './config';
+import { AD_IDS, AD_LIMITS, GOOGLE_TEST_PUBLISHER, adsEnabled, usingTestIds } from './config';
 import { capReason, notePause, noteResume, recordShow, resetCaps } from './caps';
-import { isPro } from './pro';
+import { isPro, proPlanForLog } from './pro';
 import { adLog, errText } from './adLog';
 
 // One entry point for interstitials, three backends:
 //   native  AdMob through @capacitor-community/admob (iOS and Android app)
 //   web     a house ad overlay (src/ads/HouseAd.jsx)
 //   none    flag off for this platform (config.adsEnabled) or a Pro member
+//           (on native, Pro is ignored while AD_IDS are Google's test IDs,
+//           see proSkipsAds; the web house ad always respects Pro)
 // showInterstitial never throws and never waits more than AD_LIMITS.timeoutMs
-// for an ad to get on screen. Ads are a bonus: every failure skips the ad.
+// (inFlightTimeoutMs on native unless a warm ad is loaded) for an ad to get on
+// screen. Ads are a bonus: every failure skips the ad.
 
 const TIMEOUT = Symbol('timeout');
 
 let initPromise = null;
+// The init attempt still running, or null once it has resolved.
+let initRunning = null;
 let busy = false;
 let started = false;
 // The one warm interstitial. Both placements use the same ad unit and the
 // plugin keeps one prepared ad per unit, so one slot is all there is.
 // { promise, loadedAt }: loadedAt is 0 while the load is in flight.
 let warm = null;
+// A preload asked for before any init had started: the placement name, run
+// once the next init can request ads. One slot, latest wins.
+let pendingPreload = null;
 
 const result = (shown, reason) => ({ shown, skipped: !shown, reason });
 
@@ -37,6 +45,33 @@ function proMember() {
   } catch {
     return false;
   }
+}
+
+// The plan string only, for the start log.
+function planForLog() {
+  try {
+    return proPlanForLog() || 'none';
+  } catch {
+    return 'none';
+  }
+}
+
+// True when Pro is ignored for ads: native only, while every AD_IDS entry is
+// a Google test ID. The web house ad does not use AD_IDS, so never on web.
+function testIdsIgnorePro() {
+  return usingTestIds() && platform() !== 'web';
+}
+
+// The one Pro rule for ads. Pro means no ads, except on native while AD_IDS
+// are Google's test IDs, so a Pro tester still sees test ads. On web, Pro
+// always skips. isPro() itself is never changed.
+function proSkipsAds() {
+  return proMember() && !testIdsIgnorePro();
+}
+
+// The log suffix when a Pro member gets native ads anyway because of test IDs, else ''.
+function proIgnoredNote() {
+  return proMember() && testIdsIgnorePro() ? `pro true (plan ${planForLog()}) ignored: test ids` : '';
 }
 
 // Loaded on first use so the web bundle never pulls in the plugin up front.
@@ -123,11 +158,12 @@ const NO_ADS = { ok: false, canRequestAds: false };
 // that throws uses consentFallback: with one, init goes on and the result
 // carries consent 'error' and npa true; without one, no ads and the next call
 // retries. A failed initialize is also retried on the next call.
+// Once an attempt can request ads, a queued preload (see preloadInterstitial) runs.
 export function initAds() {
   const os = platform();
-  if (os === 'web' || !adsEnabled(os) || proMember()) return Promise.resolve(NO_ADS);
+  if (os === 'web' || !adsEnabled(os) || proSkipsAds()) return Promise.resolve(NO_ADS);
   if (!initPromise) {
-    initPromise = (async () => {
+    const attempt = (async () => {
       const AdMob = await loadAdMob();
       let canRequestAds;
       let fallback = '';
@@ -159,7 +195,13 @@ export function initAds() {
       adLog(`init: error: ${errText(err)}`);
       initPromise = null;
       return NO_ADS;
+    }).then((init) => {
+      if (initRunning === attempt) initRunning = null;
+      runQueuedPreload(init);
+      return init;
     });
+    initPromise = attempt;
+    initRunning = attempt;
   }
   return initPromise;
 }
@@ -167,7 +209,8 @@ export function initAds() {
 // Native app start: runs initAds() (the consent form and iOS tracking prompt) as soon as
 // the app is active, not inside the first ad's timeoutMs. Also starts a new ad
 // session after a long background gap. Once per launch; does nothing on the
-// web or with the flag off, and never loads the SDK for Pro. Never rejects.
+// web or with the flag off, and never loads the SDK for Pro (unless Pro is
+// ignored for test IDs, see proSkipsAds). Never rejects.
 export async function startAdsOnAppActive() {
   const os = platform();
   const enabled = adsEnabled(os);
@@ -176,10 +219,12 @@ export async function startAdsOnAppActive() {
     return;
   }
   started = true;
-  adLog(`start: platform ${os}, enabled ${enabled}, pro ${proMember()}`);
+  const pro = proMember();
+  const ignored = pro && testIdsIgnorePro() ? ' ignored: test ids' : '';
+  adLog(`start: platform ${os}, enabled ${enabled}, pro ${pro}${pro ? ` (plan ${planForLog()})${ignored}` : ''}`);
   try {
     const { App } = await import('@capacitor/app');
-    // initAds() itself skips Pro, so the SDK never loads for a member.
+    // initAds() itself skips Pro (with real IDs), so the SDK never loads for a member.
     const whenActive = () => initAds();
     await App.addListener('pause', () => notePause());
     await App.addListener('resume', () => noteResume());
@@ -241,15 +286,22 @@ function warmEntry() {
 
 // Loads the interstitial ahead of a likely show, so the show only has to
 // present it. Native only, and only when a show for `placement` could happen
-// now (flag, Pro, busy, caps, interval). Only after app start has begun
-// initAds(), so a preload never brings up the consent form or the SDK on its
-// own. Counts nothing, never sets busy, never throws, never rejects.
+// now (flag, Pro, busy, caps, interval). Never starts initAds() itself, so a
+// preload never brings up the consent form or the SDK on its own: before any
+// init has started (or after one was reset) it is queued, and runs once the
+// next init can request ads. Counts nothing, never sets busy, never throws,
+// never rejects.
 export function preloadInterstitial(placement) {
   try {
     const os = platform();
     if (os !== 'ios' && os !== 'android') return Promise.resolve();
     const name = String(placement || 'default');
-    const skip = skipReason(name) || (initPromise ? '' : 'no-init') || (warmEntry() ? 'already-warm' : '');
+    const skip = skipReason(name) || (warmEntry() ? 'already-warm' : '');
+    if (!skip && !initPromise) {
+      pendingPreload = name;
+      adLog(`preload ${name}: queued until init`);
+      return Promise.resolve();
+    }
     if (skip) {
       adLog(`preload ${name}: skipped (${skip})`);
       return Promise.resolve();
@@ -258,6 +310,28 @@ export function preloadInterstitial(placement) {
     return loadWarm(os).promise.then(() => {});
   } catch {
     return Promise.resolve();
+  }
+}
+
+// Runs the queued preload once, after an init that can request ads, if a
+// show for it could still happen and the slot is empty. Passes the init
+// result on, so the load never calls initAds() again. Never throws.
+function runQueuedPreload(init) {
+  try {
+    const name = pendingPreload;
+    if (!name || !init?.canRequestAds) return;
+    pendingPreload = null;
+    const os = platform();
+    if (os !== 'ios' && os !== 'android') return;
+    const skip = skipReason(name) || (warmEntry() ? 'already-warm' : '');
+    if (skip) {
+      adLog(`preload ${name}: queued skipped (${skip})`);
+      return;
+    }
+    adLog(`preload ${name}: running queued`);
+    loadWarm(os, init);
+  } catch {
+    // A preload is never worth a failure.
   }
 }
 
@@ -282,13 +356,15 @@ async function showNative(os, placement, state) {
   const init = await initAds();
   if (state.cancelled) return result(false, 'timeout');
   if (!init?.canRequestAds) return result(false, 'consent');
+  state.stage = 'load';
   // The preloaded ad if there is one (waiting for a load in flight, inside
-  // the same timeoutMs), else a load now. A load that lands after the
+  // the same timeout), else a load now. A load that lands after the
   // timeout stays in the slot for the next show.
   const entry = warmEntry() || loadWarm(os, init);
   const loaded = await entry.promise;
   if (state.cancelled) return result(false, 'timeout');
   if (!loaded || warm !== entry) return result(false, 'not-loaded');
+  state.stage = 'present';
   // Shown or not, the plugin's prepared ad is spent.
   warm = null;
 
@@ -326,6 +402,15 @@ async function showNative(os, placement, state) {
   };
 }
 
+// The wait for this show, decided at tap time. Native: timeoutMs only when a
+// warm ad is already loaded (just the present left), else inFlightTimeoutMs
+// (a load still running, or none yet, even before init has started). Web:
+// always timeoutMs.
+function showTimeoutMs(os) {
+  if (os === 'web') return AD_LIMITS.timeoutMs;
+  return warmEntry()?.loadedAt ? AD_LIMITS.timeoutMs : AD_LIMITS.inFlightTimeoutMs;
+}
+
 async function showWeb(state) {
   const { showHouseAd } = await import('./HouseAd');
   if (state.cancelled) return result(false, 'timeout');
@@ -338,16 +423,18 @@ async function showWeb(state) {
 
 async function present(placement) {
   const os = platform();
-  const state = { cancelled: false };
+  // stage: what the show is waiting on, for the timeout log.
+  const state = { cancelled: false, stage: os === 'web' ? 'present' : 'init' };
+  const ms = showTimeoutMs(os);
   const attempt = os === 'web' ? showWeb(state) : showNative(os, placement, state);
   const failed = (err) => {
     adLog(`show: error: ${errText(err)}`);
     return result(false, 'error');
   };
-  const first = await withTimeout(attempt.catch(failed), AD_LIMITS.timeoutMs);
+  const first = await withTimeout(attempt.catch(failed), ms);
   if (first === TIMEOUT) {
     state.cancelled = true;
-    adLog('show: timeout');
+    adLog(`show: timeout (${state.stage}) after ${ms}ms`);
     return result(false, 'timeout');
   }
   if (!first.onScreen) {
@@ -363,8 +450,9 @@ async function present(placement) {
 // a click handler and keep the browser's user activation.
 function skipReason(placement) {
   if (!adsEnabled(platform())) return 'disabled';
-  // The Pro hook: pro.js isPro() gates every ad, on every platform.
-  if (proMember()) return 'pro';
+  // The Pro hook: isPro() gates every ad, on every platform, except on native
+  // while AD_IDS are Google's test IDs (proSkipsAds). Web always skips Pro.
+  if (proSkipsAds()) return 'pro';
   if (busy) return 'busy';
   return capReason(placement);
 }
@@ -397,8 +485,11 @@ export async function showInterstitial(options) {
   try {
     const placement = String(options?.placement || 'default');
     const skip = skipReason(placement);
-    adLog(`gate ${placement}: ${skip ? `skip (${skip})` : 'show-attempt'}`);
+    const note = skip ? '' : proIgnoredNote();
+    adLog(`gate ${placement}: ${skip ? `skip (${skip})` : 'show-attempt'}${note ? `, ${note}` : ''}`);
     if (skip) return result(false, skip);
+    // A show replaces any queued preload.
+    pendingPreload = null;
     busy = true;
     try {
       const outcome = await present(placement);
@@ -415,8 +506,10 @@ export async function showInterstitial(options) {
 // Tests only: forget init, the in-flight guard, the warm ad and every cap.
 export function __resetAdsForTests() {
   initPromise = null;
+  initRunning = null;
   busy = false;
   started = false;
   warm = null;
+  pendingPreload = null;
   resetCaps();
 }
