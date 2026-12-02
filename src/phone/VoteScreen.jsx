@@ -41,7 +41,7 @@ import { CLOSED_LINE_CREATOR, useCreatorTools } from './useCreatorTools';
 
 const LOAD_ERROR = 'Could not open this bet.';
 // The invite caption when the creator views their own bet.
-export const CREATOR_INVITE_CAPTION = 'Your friendly wager';
+export const CREATOR_INVITE_CAPTION = 'You started this friendly wager';
 export const CREATOR_SETTLED_CAPTION = 'You settled this friendly wager';
 // How long after the closed block (and its empty live region) mounts the
 // late-pick note goes in, so assistive tech has the region before its text
@@ -228,6 +228,7 @@ const VoteScreen = () => {
   }, [lateShown]);
 
   const final = Boolean(settled);
+  const ownBet = Boolean(bet?.createdByID) && bet.createdByID === user?.uid;
   const inviteCaption = creator.isCreator
     ? (settled ? CREATOR_SETTLED_CAPTION : CREATOR_INVITE_CAPTION)
     : (settled ? 'settled this friendly wager' : 'has a friendly wager for you');
@@ -403,11 +404,16 @@ const VoteScreen = () => {
                 <span className="invite-avatar" aria-hidden="true">
                   {(bet.createdByName || 'F').charAt(0).toUpperCase()}
                 </span>
+                {/* The creator's header drops their own name, so their Pro
+                    badge sits after the avatar instead. */}
+                {creator.isCreator && ownBet && <ProBadge badge={proBadge} />}
                 <p>
-                  <span className="inviter">
-                    {bet.createdByName || 'A friend'}
-                    {Boolean(bet.createdByID) && bet.createdByID === user?.uid && <ProBadge badge={proBadge} />}
-                  </span>
+                  {!creator.isCreator && (
+                    <span className="inviter">
+                      {bet.createdByName || 'A friend'}
+                      {ownBet && <ProBadge badge={proBadge} />}
+                    </span>
+                  )}
                   <span className="invite-caption">{inviteCaption}</span>
                 </p>
               </div>

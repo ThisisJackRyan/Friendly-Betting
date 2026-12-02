@@ -171,10 +171,21 @@ describe('the creator', () => {
   test('sees their own invite header, not the voter invite', async () => {
     await show(creator, openBet);
     const header = document.querySelector('.invite-line');
-    expect(header.querySelector('.invite-avatar')).toHaveTextContent('M');
-    expect(header.querySelector('.inviter')).toHaveTextContent('Maya');
+    expect(header.querySelector('.invite-avatar')).toHaveTextContent(/^M$/);
+    expect(header.querySelector('.inviter')).toBeNull();
     expect(header.querySelector('.invite-caption')).toHaveTextContent(CREATOR_INVITE_CAPTION);
-    expect(screen.queryByText('has a friendly wager for you')).not.toBeInTheDocument();
+    expect(CREATOR_INVITE_CAPTION).toBe('You started this friendly wager');
+    expect(header).not.toHaveTextContent('Maya');
+    expect(header).toHaveTextContent(/^M\s*You started this friendly wager$/);
+    expect(screen.queryByText(/has a friendly wager for you/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Your friendly wager')).not.toBeInTheDocument();
+  });
+
+  test('header keeps a min-height, so the title does not move without the name', () => {
+    // jsdom has no layout; the screenshots measure the real height.
+    const css = require('fs').readFileSync(require('path').join(__dirname, 'phone.css'), 'utf8');
+    const rule = css.match(/\n\.invite-line \{([^}]*)\}/);
+    expect(rule && rule[1]).toMatch(/min-height:\s*\d+px/);
   });
 
   test('sees their own settled header, while a voter keeps the voter caption', async () => {
@@ -187,9 +198,13 @@ describe('the creator', () => {
     };
     await show(creator, settled);
     expect(document.querySelector('.invite-caption')).toHaveTextContent(CREATOR_SETTLED_CAPTION);
-    expect(document.querySelector('.inviter')).toHaveTextContent('Maya');
+    expect(CREATOR_SETTLED_CAPTION).toBe('You settled this friendly wager');
+    expect(document.querySelector('.invite-avatar')).toHaveTextContent(/^M$/);
+    expect(document.querySelector('.inviter')).toBeNull();
+    expect(document.querySelector('.invite-line')).not.toHaveTextContent('Maya');
     cleanup();
     await show(voter, settled);
+    expect(document.querySelector('.inviter')).toHaveTextContent(/^Maya$/);
     expect(document.querySelector('.invite-caption')).toHaveTextContent('settled this friendly wager');
     expect(document.querySelector('.invite-caption')).not.toHaveTextContent(CREATOR_SETTLED_CAPTION);
   });

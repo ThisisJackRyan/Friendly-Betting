@@ -119,8 +119,7 @@ function renderAt(path, element) {
 
 test('a shared link opens the vote screen and records a one-tap choice', async () => {
   renderAt('/b/abc123', <VoteScreen />);
-  expect(await screen.findByText('Maya')).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Who is late' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Who is late' })).toBeInTheDocument();
   expect(screen.queryByText(/place bet/i)).not.toBeInTheDocument();
   expect(NAME_PLACEHOLDER).toBe('First name is fine');
   expect(screen.getByLabelText(/your name/i)).toHaveAttribute('placeholder', 'First name is fine');

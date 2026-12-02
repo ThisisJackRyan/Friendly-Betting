@@ -952,8 +952,10 @@ test('a Pro member sees their badge, and with ads on Text the crew shares with n
   await page.goto('/b/crew123');
   const own = page.locator('.voter-name', { hasText: 'Jack' });
   await expect(own.locator('.pro-badge')).toHaveText('Pro');
-  // Their own name in the tally and the creator's line on the bet page.
-  await expect(page.locator('.inviter .pro-badge')).toHaveText('Pro');
+  // Their own name in the tally, and after the avatar on the bet page's
+  // header, which drops the creator's own name.
+  await expect(page.locator('.invite-line > .pro-badge')).toHaveText('Pro');
+  await expect(page.locator('.inviter')).toHaveCount(0);
   await expect(page.locator('.pro-badge')).toHaveCount(2);
   await page.getByRole('button', { name: 'Text the crew', exact: true }).click();
   await expect.poll(() => crewShares(page)).toEqual([crewInvite]);
