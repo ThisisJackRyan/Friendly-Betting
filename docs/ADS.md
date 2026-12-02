@@ -7,7 +7,8 @@ winner, before the winner picker opens (see [Settle interstitial](#settle-inters
 On the web and Android, ads are off unless `NEXT_PUBLIC_ADS_ENABLED=1`. The iOS app shows
 Google test interstitials by default: `npm run mobile:sync` builds with `NEXT_PUBLIC_IOS_ADS=1`
 (see [Flags](#flags)). With ads off for a platform every flow there behaves exactly as it did
-before ads.
+before ads. In the app the ad is loaded ahead of time (see [Preload](#preload)), so the tap
+usually only has to present it.
 
 ## Release TODOs
 
@@ -168,7 +169,7 @@ GDPR message needs one, it needs a settings row (and UX copy).
 | File | What it does |
 | --- | --- |
 | `src/ads/config.js` | Test IDs, the env flag, frequency caps and timeouts. The only place to tune ads. |
-| `src/ads/adService.js` | `showInterstitial`, `initAds`, `__resetAdsForTests`. Picks a backend. |
+| `src/ads/adService.js` | `showInterstitial`, `preloadInterstitial`, `initAds`, `__resetAdsForTests`. Picks a backend and keeps the one warm native ad. |
 | `src/ads/caps.js` | Frequency caps (session, day, minimum interval). |
 | `src/ads/HouseAd.jsx` | The web stand-in: a neutral full-screen overlay. |
 | `src/ads/inviteGate.js` | `runInviteShare`: the ad, the thank-you, then the share, for every tally invite. |
@@ -213,7 +214,7 @@ closed, or as soon as it is skipped. It never rejects and never throws.
 | `busy` | Another interstitial is already in progress. |
 | `capped` | This placement hit its per-session or per-day limit. |
 | `interval` | Any interstitial was shown less than `minIntervalMs` ago. |
-| `timeout` | The ad was not on screen within `timeoutMs` (5 s). |
+| `timeout` | The ad was not on screen within `timeoutMs` (3 s). |
 | `consent` | Native only: UMP did not allow ad requests (`canRequestAds` false), or the consent request failed. No ad is requested. Not counted. |
 | `not-loaded` | AdMob could not load an ad (no fill, network). |
 | `error` | Anything else: plugin missing, show failed, house ad could not mount. |
@@ -229,7 +230,7 @@ on the next call. It does nothing on the web, with the flag off, or for Pro
 (`src/ads/startAds.js`) at boot (`mobile/main.jsx`). It waits until the entitlement has loaded
 (or auth says nobody is signed in), at most 5 s, so a Pro member's cold start never inits the
 SDK or sees the consent form or the ATT prompt, then calls `startAdsOnAppActive()`, which runs `initAds()` once the
-app is active, so the consent form, the ATT prompt and SDK startup stay out of the first ad's 5 s budget.
+app is active, so the consent form, the ATT prompt and SDK startup stay out of the first ad's 3 s budget.
 `showInterstitial` still calls `initAds()` as a backstop.
 
 ## Invite interstitial
@@ -254,7 +255,7 @@ one-time share sheet right after Create. The result texts (`ResultShare`) do not
 If the tally unmounts while the ad or thank-you is up, nothing is shared, including after a
 skip or timeout that lands once the tally is gone.
 
-Caps: `placements.invite` is 1 per session, 3 per day, plus the global 3 minute interval.
+Caps: `placements.invite` is 1 per session, 3 per day, plus the global 60 second interval.
 
 ### The web user-gesture problem
 
@@ -292,7 +293,7 @@ save, but a fresh settle always has Undo and skipped it, so in practice it never
    the tap, exactly as before ads.
 2. Otherwise `await showInterstitial({ placement: 'settle' })`. Pick the winner and the other open
    bet actions (Text the crew, Wanna vote?, Stop voting, close time, Call off) are inert until it
-   ends, and a second tap is ignored. Any skip (`timeout` after 5 s, `error`, `not-loaded`, ...)
+   ends, and a second tap is ignored. Any skip (`timeout` after 3 s, `error`, `not-loaded`, ...)
    or a throw opens the picker, with no thank-you.
 3. Only when `shown` is true: the same `AdThanks` overlay and line. No share follows, so there
    is no gesture rule: it continues by itself after 1.5 s, or on a tap, on every platform.
@@ -313,18 +314,64 @@ and the Undo countdown run as they did before ads. Share the result (`ResultShar
 the ad flow never calls it, and on the web it still opens only from the person's own tap.
 
 Caps: `placements.settle` is 1 per session, 3 per day, counted apart from `invite`. The global
-3 minute interval still applies across both, so an invite ad a minute ago skips the settle ad,
-and so does the global `maxPerDay` of 4 ads a day across all placements.
+60 second interval still applies across both, so an invite ad less than a minute ago skips the
+settle ad, and so does the global `maxPerDay` of 4 ads a day across all placements.
 
 Tests: `src/ads/settleGate.test.js` (the gate on the real ad service), and
 `src/phone/TallyScreen.settleAd.test.jsx` (the picker with no ad, after a shown ad, after skips,
 timeouts and throws, double taps, unmount, and Settle & notify never calling the ad service).
 
+## Preload
+
+Native only. `preloadInterstitial(placement)` loads the interstitial ahead of the tap, so
+`showInterstitial` only has to present it.
+
+**One shared slot.** Both placements use the same interstitial ad unit, and the plugin keeps one
+prepared ad per ad unit (a second `prepareInterstitial` for the same unit replaces the first, and
+`showInterstitial` with no `adId` shows the last one prepared). So there is one warm ad at a time,
+for whichever placement shows next, tracked in `adService.js` as a load in flight or a loaded ad
+with its `loadedAt`.
+
+**When it preloads.** Creators only:
+
+- Create (`src/phone/CreateForm.jsx`), once on mount, for `invite`: the share sheet after Create
+  may open with the invite ad.
+- The creator's own bet page (`useCreatorTools`: the bet page and the tally), once per bet code,
+  only when `canSettleBet` is true and the bet is not settled or called off (open, or picks
+  closed). Right after Create (or Run it back, which arrives the same way) it asks for `invite`
+  while that placement may still show, otherwise `settle`. Usually Create's ad is still loaded
+  or loading, so this does nothing.
+
+Bettors, the vote page for anyone but the creator, the web, Pro and a platform with the flag
+off never preload.
+
+**When it does nothing.** It returns at once, with no plugin import, on the web or an unknown
+platform, when `canShowInterstitial(placement)` is false (flag off, Pro, busy, capped, too soon
+after the last ad), before app start has begun `initAds()` (so a preload never brings up the
+consent form or starts the SDK by itself), or when the slot already holds a fresh ad or a load
+in flight. Without consent nothing is requested. It never records a show, never counts against
+a cap and never sets `busy`. It never throws or rejects, and a failure is silent.
+
+**The show.** `showInterstitial` takes the slot: a load in flight is awaited inside the same
+`timeoutMs`; a loaded ad goes straight to `showInterstitial`; an empty slot loads on demand, as
+before preload. After any show attempt the slot is empty (the plugin drops the ad once it is
+dismissed or fails to present), so the next preload loads a new one. A load that finishes after
+a show timed out stays in the slot for the next show.
+
+**Staleness.** AdMob ads expire after about an hour, so a loaded ad older than
+`preloadMaxAgeMs` (50 min) is dropped and loaded again by the next preload or show.
+
+**Limits.** One ad at a time, so a preload for one placement serves the other too. The first
+show after a cold start with no preload (or after a failed one) still loads on demand within the
+3 s. A placement that is capped or inside the interval is not preloaded. A failed load is not
+retried until the next preload or show.
+
 ## Backends
 
 1. **Disabled**: ads off for this platform, or Pro. Resolves immediately, touches nothing.
 2. **Native** (`Capacitor.isNativePlatform()`): `initAds()` (consent, ATT, init), then, only if
-   `canRequestAds`, `prepareInterstitial` with the platform's interstitial unit, listeners for
+   `canRequestAds`, the preloaded ad or else `prepareInterstitial` with the platform's
+   interstitial unit (see [Preload](#preload)), listeners for
    dismissed and failed-to-show, then `showInterstitial`. Resolves `shown` when the ad is
    dismissed. No consent is `consent`, with no ad request. If `initialize` fails after consent, it
    still tries to load the ad (fail open); a load failure is then `not-loaded`.
@@ -335,12 +382,14 @@ timeouts and throws, double taps, unmount, and Settle & notify never calling the
 
 ### Timeouts
 
-- `timeoutMs` (5000) covers everything up to the ad being on screen: plugin import, consent
+- `timeoutMs` (3000) covers everything up to the ad being on screen: plugin import, consent
   (and its form, when `showInterstitial` is the first to run it), ATT, init, load and present.
+  With a preloaded ad that is only the present; with a preload in flight, the rest of its load.
   A consent form left open past it skips that ad as `timeout`; the answer still applies to the
   next one. Past it the call resolves `timeout`, and a load that finishes later is
-  not shown.
-- Once a native ad is on screen there is no 5 s limit (people watch ads longer than that).
+  not shown (it stays preloaded for the next show). A timeout never blocks the share or the
+  picker: both run on any skip.
+- Once a native ad is on screen there is no 3 s limit (people watch ads longer than that).
   `dismissTimeoutMs` (2 min) is a safety net in case the dismiss event never arrives.
 - The house ad closes itself after `houseAdAutoCloseMs` (10 s) and resolves `shown`, so a flow
   never waits on a web overlay forever.
@@ -355,7 +404,7 @@ Set in `AD_LIMITS` in `src/ads/config.js`:
 - `placements.<name>.maxPerSession` / `maxPerDay`. Unknown placements use `placements.default`
   (2 per session, 4 per day). Each placement is counted on its own.
 - `maxPerDay` (4) caps the sum of all placements' shows for the day, on top of the above.
-- `minIntervalMs` (3 min) applies across all placements.
+- `minIntervalMs` (60 s) applies across all placements.
 - `sessionGapMs` (30 min): the native app process lives for days, so a resume after at least
   this long in the background starts a new session. A new calendar day does too.
 
@@ -423,7 +472,8 @@ From Google's sample ad units (they always serve test ads, safe to click):
   Tracking, or by deleting the app; reset consent by deleting the app. The plugin's
   `resetConsentInfo()` and debug geography (`requestConsentInfo({ debugGeography, testDeviceIdentifiers })`)
   are for local testing only and are not wired.
-- Clear caps between tries: `localStorage.removeItem('fb.ads.caps.v1')` and reload.
+- A second ad needs at least 60 s after the first (`minIntervalMs`), and each placement shows
+  once per session. Clear caps between tries: `localStorage.removeItem('fb.ads.caps.v1')` and reload.
 
 ## Native build notes
 
