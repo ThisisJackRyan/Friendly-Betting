@@ -66,6 +66,8 @@ const nextSlot = () => { clock += AD_LIMITS.minIntervalMs; };
 const flush = () => new Promise((resolve) => { jest.requireActual('timers').setImmediate(resolve); });
 
 // Stands in for real (non Google sample) ad units; afterEach puts the test IDs back.
+// Only the interstitial slots change; the app IDs stay Google test IDs, so this is a
+// mix of real and test IDs, which usingTestIds() treats as real: Pro skips ads.
 const testIds = { ios: AD_IDS.ios.interstitial, android: AD_IDS.android.interstitial };
 const REAL_IOS_AD = 'ca-app-pub-1111111111111111/2222222222';
 function withRealIds() {
@@ -169,13 +171,35 @@ describe('iOS only flag (NEXT_PUBLIC_IOS_ADS=1)', () => {
     expect(showHouseAd).not.toHaveBeenCalled();
   });
 
-  test('Pro still skips on iOS', async () => {
+  test('Pro with real IDs still skips on iOS', async () => {
     onPlatform('ios');
+    withRealIds();
     isPro.mockReturnValue(true);
     expect(canShowInterstitial('invite')).toBe(false);
     await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(skipped('pro'));
     await expect(initAds()).resolves.toEqual(noAds);
     expect(AdMob.prepareInterstitial).not.toHaveBeenCalled();
+  });
+
+  test('Pro with a mix of real and test IDs (only ios.interstitial real) skips as pro', async () => {
+    onPlatform('ios');
+    AD_IDS.ios.interstitial = REAL_IOS_AD;
+    isPro.mockReturnValue(true);
+    expect(interstitialSkipReason('invite')).toBe('pro');
+    expect(canShowInterstitial('invite')).toBe(false);
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(skipped('pro'));
+    expect(AdMob.prepareInterstitial).not.toHaveBeenCalled();
+  });
+
+  test.each(['pro', 'founder'])('Pro (%s) with test IDs still gets the test ad on iOS', async (plan) => {
+    onPlatform('ios');
+    isPro.mockReturnValue(true);
+    proPlanForLog.mockReturnValue(plan);
+    expect(canShowInterstitial('invite')).toBe(true);
+    expect(interstitialSkipReason('invite')).toBe('');
+    await expect(initAds()).resolves.toEqual(ready);
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(shown);
+    expect(AdMob.showInterstitial).toHaveBeenCalledTimes(1);
   });
 
   test('an iOS ad that never loads times out and the flow continues', async () => {
@@ -215,7 +239,8 @@ describe('gates', () => {
     });
   });
 
-  test('Pro members never see an ad, on web or native', async () => {
+  test('with real IDs, Pro members never see an ad, on web or native', async () => {
+    withRealIds();
     isPro.mockReturnValue(true);
     await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(skipped('pro'));
     onPlatform('ios');
@@ -227,6 +252,16 @@ describe('gates', () => {
     expect(AdMob.trackingAuthorizationStatus).not.toHaveBeenCalled();
     expect(AdMob.requestTrackingAuthorization).not.toHaveBeenCalled();
     expect(AdMob.initialize).not.toHaveBeenCalled();
+  });
+
+  test('with test IDs, Pro is ignored for ads on web and native', async () => {
+    isPro.mockReturnValue(true);
+    await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(shown);
+    expect(showHouseAd).toHaveBeenCalledTimes(1);
+    onPlatform('android');
+    nextSlot();
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(shown);
+    expect(AdMob.initialize).toHaveBeenCalledTimes(1);
   });
 
   test('a throwing Pro check counts as not Pro', async () => {
@@ -712,7 +747,11 @@ describe('canShowInterstitial, the synchronous precheck', () => {
     process.env.NEXT_PUBLIC_ADS_ENABLED = '1';
 
     isPro.mockReturnValue(true);
+    expect(canShowInterstitial('invite')).toBe(true);
+    withRealIds();
     expect(canShowInterstitial('invite')).toBe(false);
+    AD_IDS.ios.interstitial = testIds.ios;
+    AD_IDS.android.interstitial = testIds.android;
     isPro.mockReturnValue(false);
 
     let close;
@@ -740,6 +779,8 @@ describe('canShowInterstitial, the synchronous precheck', () => {
   test('interstitialSkipReason names the skip, is empty when allowed, and is error on a throw', () => {
     expect(interstitialSkipReason('invite')).toBe('');
     isPro.mockReturnValue(true);
+    expect(interstitialSkipReason('invite')).toBe('');
+    withRealIds();
     expect(interstitialSkipReason('invite')).toBe('pro');
     isPro.mockReturnValue(false);
     delete process.env.NEXT_PUBLIC_ADS_ENABLED;
@@ -807,7 +848,7 @@ describe('startAdsOnAppActive, at native app start', () => {
   test.each([
     ['web', () => onPlatform('web')],
     ['flag off', () => { onPlatform('ios'); delete process.env.NEXT_PUBLIC_ADS_ENABLED; }],
-    ['Pro', () => { onPlatform('ios'); isPro.mockReturnValue(true); }],
+    ['Pro, real IDs', () => { onPlatform('ios'); withRealIds(); isPro.mockReturnValue(true); }],
   ])('%s: never loads the ad SDK', async (_case, arrange) => {
     arrange();
     await startAdsOnAppActive();
@@ -817,6 +858,15 @@ describe('startAdsOnAppActive, at native app start', () => {
     Object.values(AdMob).forEach((fn) => {
       if (typeof fn === 'function') expect(fn).not.toHaveBeenCalled();
     });
+  });
+
+  test('Pro with test IDs: inits at app start like anyone else', async () => {
+    onPlatform('ios');
+    isPro.mockReturnValue(true);
+    await startAdsOnAppActive();
+    await flush();
+    expect(AdMob.requestConsentInfo).toHaveBeenCalledTimes(1);
+    expect(AdMob.initialize).toHaveBeenCalledTimes(1);
   });
 
   test('never rejects when the App plugin fails', async () => {
@@ -1003,11 +1053,19 @@ describe('preloadInterstitial, the one warm ad', () => {
     expect(AdMob.prepareInterstitial).toHaveBeenCalledWith({ adId: 'ca-app-pub-3940256099942544/1033173712' });
   });
 
-  test('Pro: a no-op', async () => {
+  test('Pro with real IDs: a no-op', async () => {
     await iosStarted();
+    withRealIds();
     isPro.mockReturnValue(true);
     await preloadInterstitial('invite');
     untouched();
+  });
+
+  test('Pro with test IDs: loads like anyone else', async () => {
+    await iosStarted();
+    isPro.mockReturnValue(true);
+    await preloadInterstitial('invite');
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith(iosAd);
   });
 
   test('capped, or too soon after the last ad: a no-op', async () => {
@@ -1124,8 +1182,9 @@ describe('queued preload, before init has started', () => {
     expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
   });
 
-  test('not fired when Pro by the time init resolves', async () => {
+  test('not fired when Pro (real IDs) by the time init resolves', async () => {
     onPlatform('ios');
+    withRealIds();
     let answer;
     AdMob.requestConsentInfo.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
     await preloadInterstitial('invite');
@@ -1305,6 +1364,7 @@ describe('debug logs', () => {
     lines.forEach((line) => expect(line).toMatch(/^\[ads\] /));
     const text = lines.join('\n');
     expect(text).toContain('start: platform ios, enabled true, pro false');
+    expect(text).not.toContain('ignored');
     expect(text).toContain('init: consent status NOT_REQUIRED, form available false, canRequestAds true');
     expect(text).toContain('init: ATT before notDetermined');
     expect(text).toContain('init: initialize ok');
@@ -1320,13 +1380,35 @@ describe('debug logs', () => {
     expect(text).not.toMatch(/uid|phone|token|email|name/i);
   });
 
-  test('start logs the plan kind for Pro, and only the plan', async () => {
+  test('start logs the plan kind for Pro, and only the plan (real IDs)', async () => {
     onPlatform('ios');
+    withRealIds();
     isPro.mockReturnValue(true);
     proPlanForLog.mockReturnValue('founder');
     await startAdsOnAppActive();
     expect(lines).toContain('[ads] start: platform ios, enabled true, pro true (plan founder)');
+    expect(lines.join('\n')).not.toContain('ignored');
     expect(AdMob.requestConsentInfo).not.toHaveBeenCalled();
+  });
+
+  test('Pro with test IDs: start and gate say Pro was ignored, plan only', async () => {
+    onPlatform('ios');
+    isPro.mockReturnValue(true);
+    proPlanForLog.mockReturnValue('founder');
+    await startAdsOnAppActive();
+    await flush();
+    await showInterstitial({ placement: 'invite' });
+    expect(lines).toContain('[ads] start: platform ios, enabled true, pro true (plan founder) ignored: test ids');
+    expect(lines).toContain('[ads] gate invite: show-attempt, pro true (plan founder) ignored: test ids');
+    expect(lines.join('\n')).not.toMatch(/uid|phone|token|email/i);
+  });
+
+  test('Pro with test IDs on the web logs nothing', async () => {
+    isPro.mockReturnValue(true);
+    proPlanForLog.mockReturnValue('founder');
+    await startAdsOnAppActive();
+    await showInterstitial({ placement: 'invite' });
+    expect(lines).toEqual([]);
   });
 
   test('preload logs why it skipped', async () => {

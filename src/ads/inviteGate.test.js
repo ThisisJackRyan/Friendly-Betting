@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { AdMob } from '@capacitor-community/admob';
 import { showHouseAd } from './HouseAd';
 import { isPro } from './pro';
-import { AD_LIMITS, placementLimits } from './config';
+import { AD_IDS, AD_LIMITS, placementLimits } from './config';
 import { __resetAdsForTests, canShowInterstitial, interstitialSkipReason } from './adService';
 import { INVITE_PLACEMENT, runInviteShare, thanksNeedsTap } from './inviteGate';
 
@@ -62,7 +62,12 @@ beforeEach(() => {
   AdMob.addListener.mockResolvedValue({ remove: jest.fn() });
 });
 
+// A non-Google publisher, so ads treat the config as real IDs.
+const testIosAd = AD_IDS.ios.interstitial;
+const withRealIds = () => { AD_IDS.ios.interstitial = 'ca-app-pub-1111111111111111/2222222222'; };
+
 afterEach(() => {
+  AD_IDS.ios.interstitial = testIosAd;
   jest.useRealTimers();
   setShare(undefined);
   if (flag === undefined) delete process.env.NEXT_PUBLIC_ADS_ENABLED;
@@ -85,8 +90,9 @@ test('flag off: shares synchronously, with no ad and no thank-you', async () => 
   expect(showHouseAd).not.toHaveBeenCalled();
 });
 
-test('Pro: never touches the plugin, shares synchronously', async () => {
+test('Pro, real IDs: never touches the plugin, shares synchronously', async () => {
   isPro.mockReturnValue(true);
+  withRealIds();
   onPlatform('ios');
   expect(canShowInterstitial('invite')).toBe(false);
   const { share, showThanks, done } = gate();
@@ -97,9 +103,22 @@ test('Pro: never touches the plugin, shares synchronously', async () => {
   Object.values(AdMob).forEach((fn) => expect(fn).not.toHaveBeenCalled());
 });
 
+test('Pro with test IDs: ads ignore Pro, the gate tries the ad', async () => {
+  isPro.mockReturnValue(true);
+  expect(canShowInterstitial('invite')).toBe(true);
+  expect(interstitialSkipReason('invite')).toBe('');
+  const { share, showThanks, done } = gate();
+  await flush();
+  expect(showHouseAd).toHaveBeenCalledTimes(1);
+  showThanks.mock.calls[0][0].proceed();
+  await done;
+  expect(share).toHaveBeenCalledTimes(1);
+});
+
 test('the no-ad log says why', async () => {
   const info = jest.spyOn(console, 'info').mockImplementation(() => {});
   isPro.mockReturnValue(true);
+  withRealIds();
   onPlatform('ios');
   expect(interstitialSkipReason('invite')).toBe('pro');
   await gate().done;

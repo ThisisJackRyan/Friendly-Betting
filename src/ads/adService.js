@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { AD_IDS, AD_LIMITS, GOOGLE_TEST_PUBLISHER, adsEnabled } from './config';
+import { AD_IDS, AD_LIMITS, GOOGLE_TEST_PUBLISHER, adsEnabled, usingTestIds } from './config';
 import { capReason, notePause, noteResume, recordShow, resetCaps } from './caps';
 import { isPro, proPlanForLog } from './pro';
 import { adLog, errText } from './adLog';
@@ -8,6 +8,7 @@ import { adLog, errText } from './adLog';
 //   native  AdMob through @capacitor-community/admob (iOS and Android app)
 //   web     a house ad overlay (src/ads/HouseAd.jsx)
 //   none    flag off for this platform (config.adsEnabled) or a Pro member
+//           (Pro is ignored while AD_IDS are Google's test IDs, see proSkipsAds)
 // showInterstitial never throws and never waits more than AD_LIMITS.timeoutMs
 // (inFlightTimeoutMs while init or a load is in flight) for an ad to get on
 // screen. Ads are a bonus: every failure skips the ad.
@@ -52,6 +53,18 @@ function planForLog() {
   } catch {
     return 'none';
   }
+}
+
+// The one Pro rule for ads. While every AD_IDS entry is a Google test ID,
+// Pro is ignored for ads only, so a Pro tester still sees test ads. With
+// real IDs, Pro means no ads. isPro() itself is never changed.
+function proSkipsAds() {
+  return proMember() && !usingTestIds();
+}
+
+// The log suffix when a Pro member gets ads anyway because of test IDs, else ''.
+function proIgnoredNote() {
+  return proMember() && usingTestIds() ? `pro true (plan ${planForLog()}) ignored: test ids` : '';
 }
 
 // Loaded on first use so the web bundle never pulls in the plugin up front.
@@ -141,7 +154,7 @@ const NO_ADS = { ok: false, canRequestAds: false };
 // Once an attempt can request ads, a queued preload (see preloadInterstitial) runs.
 export function initAds() {
   const os = platform();
-  if (os === 'web' || !adsEnabled(os) || proMember()) return Promise.resolve(NO_ADS);
+  if (os === 'web' || !adsEnabled(os) || proSkipsAds()) return Promise.resolve(NO_ADS);
   if (!initPromise) {
     const attempt = (async () => {
       const AdMob = await loadAdMob();
@@ -189,7 +202,8 @@ export function initAds() {
 // Native app start: runs initAds() (the consent form and iOS tracking prompt) as soon as
 // the app is active, not inside the first ad's timeoutMs. Also starts a new ad
 // session after a long background gap. Once per launch; does nothing on the
-// web or with the flag off, and never loads the SDK for Pro. Never rejects.
+// web or with the flag off, and never loads the SDK for Pro (unless Pro is
+// ignored for test IDs, see proSkipsAds). Never rejects.
 export async function startAdsOnAppActive() {
   const os = platform();
   const enabled = adsEnabled(os);
@@ -199,10 +213,11 @@ export async function startAdsOnAppActive() {
   }
   started = true;
   const pro = proMember();
-  adLog(`start: platform ${os}, enabled ${enabled}, pro ${pro}${pro ? ` (plan ${planForLog()})` : ''}`);
+  const ignored = pro && usingTestIds() ? ' ignored: test ids' : '';
+  adLog(`start: platform ${os}, enabled ${enabled}, pro ${pro}${pro ? ` (plan ${planForLog()})${ignored}` : ''}`);
   try {
     const { App } = await import('@capacitor/app');
-    // initAds() itself skips Pro, so the SDK never loads for a member.
+    // initAds() itself skips Pro (with real IDs), so the SDK never loads for a member.
     const whenActive = () => initAds();
     await App.addListener('pause', () => notePause());
     await App.addListener('resume', () => noteResume());
@@ -428,8 +443,9 @@ async function present(placement) {
 // a click handler and keep the browser's user activation.
 function skipReason(placement) {
   if (!adsEnabled(platform())) return 'disabled';
-  // The Pro hook: pro.js isPro() gates every ad, on every platform.
-  if (proMember()) return 'pro';
+  // The Pro hook: isPro() gates every ad, on every platform, except while
+  // AD_IDS are Google's test IDs (proSkipsAds).
+  if (proSkipsAds()) return 'pro';
   if (busy) return 'busy';
   return capReason(placement);
 }
@@ -462,7 +478,8 @@ export async function showInterstitial(options) {
   try {
     const placement = String(options?.placement || 'default');
     const skip = skipReason(placement);
-    adLog(`gate ${placement}: ${skip ? `skip (${skip})` : 'show-attempt'}`);
+    const note = skip ? '' : proIgnoredNote();
+    adLog(`gate ${placement}: ${skip ? `skip (${skip})` : 'show-attempt'}${note ? `, ${note}` : ''}`);
     if (skip) return result(false, skip);
     // A show replaces any queued preload.
     pendingPreload = null;

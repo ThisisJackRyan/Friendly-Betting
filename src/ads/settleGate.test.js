@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { AdMob } from '@capacitor-community/admob';
 import { showHouseAd } from './HouseAd';
 import { isPro } from './pro';
-import { AD_LIMITS, placementLimits } from './config';
+import { AD_IDS, AD_LIMITS, placementLimits } from './config';
 import { __resetAdsForTests, canShowInterstitial, showInterstitial } from './adService';
 import { capReason, notePause, noteResume, recordShow } from './caps';
 import { SETTLE_PLACEMENT, canTrySettleAd, runSettleAd } from './settleGate';
@@ -60,7 +60,12 @@ beforeEach(() => {
   AdMob.addListener.mockResolvedValue({ remove: jest.fn() });
 });
 
+// A non-Google publisher, so ads treat the config as real IDs.
+const testIosAd = AD_IDS.ios.interstitial;
+const withRealIds = () => { AD_IDS.ios.interstitial = 'ca-app-pub-1111111111111111/2222222222'; };
+
 afterEach(() => {
+  AD_IDS.ios.interstitial = testIosAd;
   jest.useRealTimers();
   if (flag === undefined) delete process.env.NEXT_PUBLIC_ADS_ENABLED;
   else process.env.NEXT_PUBLIC_ADS_ENABLED = flag;
@@ -183,8 +188,9 @@ test('flag off: opens the picker synchronously, with no ad and no thank-you', as
   expect(showHouseAd).not.toHaveBeenCalled();
 });
 
-test('Pro: never touches the plugin, opens the picker synchronously', async () => {
+test('Pro, real IDs: never touches the plugin, opens the picker synchronously', async () => {
   isPro.mockReturnValue(true);
+  withRealIds();
   onPlatform('ios');
   expect(canTrySettleAd()).toBe(false);
   const { open, showThanks, done } = gate();
@@ -193,6 +199,16 @@ test('Pro: never touches the plugin, opens the picker synchronously', async () =
   await flush();
   expect(showThanks).not.toHaveBeenCalled();
   Object.values(AdMob).forEach((fn) => expect(fn).not.toHaveBeenCalled());
+});
+
+test('Pro with test IDs: ads ignore Pro, the gate tries the ad', async () => {
+  isPro.mockReturnValue(true);
+  expect(canTrySettleAd()).toBe(true);
+  expect(canShowInterstitial('settle')).toBe(true);
+  const { showThanks } = gate();
+  await flush();
+  expect(showHouseAd).toHaveBeenCalledTimes(1);
+  expect(showThanks).toHaveBeenCalledTimes(1);
 });
 
 test('a shown ad leads to the thank-you, and the picker waits for it', async () => {

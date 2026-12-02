@@ -19,6 +19,25 @@ export const AD_IDS = {
   },
 };
 
+// True only while every ID in AD_IDS (both platforms, every key) is one of
+// Google's test IDs. While true, Pro is ignored for ad gating so a Pro tester
+// still sees test ads. Swapping any real ID in makes this false and restores
+// Pro no-ads, with no separate flag to forget.
+const AD_ID_KEYS = ['appId', 'interstitial', 'banner', 'rewarded'];
+
+export function usingTestIds() {
+  try {
+    return ['ios', 'android'].every((os) => AD_ID_KEYS.every((key) => {
+      const id = AD_IDS[os]?.[key];
+      // The separator too, so a longer publisher ID cannot match.
+      return typeof id === 'string'
+        && (id.startsWith(`${GOOGLE_TEST_PUBLISHER}~`) || id.startsWith(`${GOOGLE_TEST_PUBLISHER}/`));
+    }));
+  } catch {
+    return false;
+  }
+}
+
 // Whether ads may show on this platform ('ios', 'android' or 'web'; anything
 // else counts as 'web'). NEXT_PUBLIC_ADS_ENABLED=1 turns them on everywhere.
 // NEXT_PUBLIC_IOS_ADS=1 turns them on in the iOS app only: dist-mobile is one

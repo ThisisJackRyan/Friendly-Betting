@@ -7,11 +7,13 @@ import { subscribeEntitlement } from './entitlementApi';
 import { __resetEntitlementForTests } from './useEntitlement';
 import { __resetAdsForTests } from '../ads/adService';
 import { showHouseAd } from '../ads/HouseAd';
+import { AD_IDS } from '../ads/config';
 import { navigation } from 'next/navigation';
 
 // A Pro creator on the tally with ads on, through the real entitlement store,
-// pro.js and ad service, on the native app: no ad call reaches the plugin,
-// the settle goes straight to the reveal and the invite straight to the share.
+// pro.js and ad service, on the native app. With real ad IDs no ad call
+// reaches the plugin: the settle goes straight to the reveal and the invite
+// straight to the share. With Google's test IDs, Pro is ignored for ads.
 jest.mock('next/navigation');
 jest.mock('next/link');
 
@@ -117,7 +119,12 @@ beforeEach(() => {
   });
 });
 
+// A non-Google publisher, so ads treat the config as real IDs.
+const testIosAd = AD_IDS.ios.interstitial;
+const withRealIds = () => { AD_IDS.ios.interstitial = 'ca-app-pub-1111111111111111/2222222222'; };
+
 afterEach(() => {
+  AD_IDS.ios.interstitial = testIosAd;
   if (flag === undefined) delete process.env.NEXT_PUBLIC_ADS_ENABLED;
   else process.env.NEXT_PUBLIC_ADS_ENABLED = flag;
 });
@@ -137,7 +144,8 @@ async function renderTally() {
   });
 }
 
-test('Pro: Settle & notify goes straight to the reveal, no ad and no plugin call', async () => {
+test('Pro, real IDs: Settle & notify goes straight to the reveal, no ad and no plugin call', async () => {
+  withRealIds();
   await renderTally();
   await tap(screen.getByRole('button', { name: 'Pick the winner' }));
   await tap(screen.getByRole('button', { name: 'No' }));
@@ -149,7 +157,8 @@ test('Pro: Settle & notify goes straight to the reveal, no ad and no plugin call
   expect(showHouseAd).not.toHaveBeenCalled();
 });
 
-test('Pro: Text the crew shares with no ad and no plugin call', async () => {
+test('Pro, real IDs: Text the crew shares with no ad and no plugin call', async () => {
+  withRealIds();
   await renderTally();
   await tap(screen.getByRole('button', { name: 'Text the crew' }));
   await act(async () => {});
@@ -157,4 +166,11 @@ test('Pro: Text the crew shares with no ad and no plugin call', async () => {
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(adCalls()).toBe(0);
   expect(showHouseAd).not.toHaveBeenCalled();
+});
+
+test('Pro, test IDs: Text the crew tries the test ad first', async () => {
+  await renderTally();
+  await tap(screen.getByRole('button', { name: 'Text the crew' }));
+  await act(async () => {});
+  expect(adCalls()).toBeGreaterThan(0);
 });

@@ -1,4 +1,5 @@
-import { __resetProForTests, noteProKnown, proPlanForLog, setProEntitlement, whenProKnown } from './pro';
+import { __resetProForTests, isPro, noteProKnown, proPlanForLog, setProEntitlement, whenProKnown } from './pro';
+import { usingTestIds } from './config';
 
 beforeEach(() => __resetProForTests());
 afterEach(() => jest.useRealTimers());
@@ -23,4 +24,12 @@ test('whenProKnown resolves true once known, false when the wait runs out', asyn
   const known = whenProKnown(100);
   noteProKnown();
   await expect(known).resolves.toBe(true);
+});
+
+test('isPro still reports Pro and founder while ads use test IDs', () => {
+  expect(usingTestIds()).toBe(true);
+  setProEntitlement({ plan: 'founder', founderNumber: 7, source: 'grant' });
+  expect(isPro()).toBe(true);
+  setProEntitlement({ plan: 'pro', source: 'stripe', expiresAt: null });
+  expect(isPro()).toBe(true);
 });
