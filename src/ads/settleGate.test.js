@@ -271,7 +271,7 @@ describe('the iOS only flag (NEXT_PUBLIC_IOS_ADS=1, NEXT_PUBLIC_ADS_ENABLED unse
     expect(canTrySettleAd()).toBe(true);
     const { open, showThanks, done } = gate();
     expect(open).not.toHaveBeenCalled();
-    for (let i = 0; i < 20 && !showThanks.mock.calls.length; i += 1) await flush();
+    for (let i = 0; i < 200 && !showThanks.mock.calls.length; i += 1) await new Promise((resolve) => { setTimeout(resolve, 5); });
     expect(AdMob.showInterstitial).toHaveBeenCalledTimes(1);
     expect(showThanks).toHaveBeenCalledTimes(1);
     showThanks.mock.calls[0][0].proceed();

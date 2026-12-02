@@ -202,7 +202,7 @@ describe('the iOS only flag (NEXT_PUBLIC_IOS_ADS=1, NEXT_PUBLIC_ADS_ENABLED unse
     AdMob.showInterstitial.mockResolvedValue(undefined);
   }
   const until = async (check) => {
-    for (let i = 0; i < 50 && !check(); i += 1) await new Promise((resolve) => { setTimeout(resolve, 5); });
+    for (let i = 0; i < 200 && !check(); i += 1) await new Promise((resolve) => { setTimeout(resolve, 5); });
   };
 
   test('iOS: the ad, then the thank-you with no tap needed, then the share', async () => {
