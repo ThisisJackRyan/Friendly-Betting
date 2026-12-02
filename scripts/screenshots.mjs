@@ -12,8 +12,8 @@
 // tally-called-off.png and vote-called-off.png, and a settled bet whose winners all skipped their
 // name, reveal-unnamed-winners.png, and with ads on, the web house ad over the
 // tally, house-ad.png, and the thank-you after it, thank-you.png, and the
-// same after a Settle & notify with no Undo, settle-house-ad.png, settle-thank-you.png, and
-// the reveal once the thank-you continues, settle-reveal-after-ad.png, and Pro:
+// same on Pick the winner, settle-house-ad.png, settle-thank-you.png, and
+// the winner picker once the thank-you continues, settle-picker-after-ad.png, and Pro:
 // the paywall at /pro, paywall.png, a Pro member's own badge on the tally,
 // pro-badge.png, and a Pro creator's Text the crew with ads on and no ad,
 // tally-pro-no-ad.png, and Friends on My bets, friends.png, with Maya opened,
@@ -218,13 +218,11 @@ async function startServer() {
 // `plan` is the signed-in user's entitlement (src/phone/entitlementApi.js is
 // swapped too), and `paywall` turns the paywall flag on in proConfig.js.
 // `bets` is My bets' whole list, when it should hold more than `bet`.
-// `noUndo` makes Settle & notify come back with a number settledAt, as an
-// older build wrote: no Undo, the one settle the ad still shows on.
 // `push` turns the push flag on in pushConfig.js and, since Chromium is not
 // the native app, lets pushTokens.js's pushAvailable() follow the flag alone;
 // pushOptIn.js then reads an OS permission that is granted with the in-app
 // choice on, and never syncs a token (no plugin exists here).
-async function fixtures(page, { user, name, bet, bets = null, settled = false, shareSheet = null, ads = false, plan = null, paywall = false, noUndo = false, push = false }) {
+async function fixtures(page, { user, name, bet, bets = null, settled = false, shareSheet = null, ads = false, plan = null, paywall = false, push = false }) {
   const winnerId = settled === true ? 'a' : settled;
   await page.route(/(?:googleapis\.com|firebaseio\.com|firebaseapp\.com|gstatic\.com|google\.com)/, (route) => route.abort());
   await page.route('**/src/phone/identity.js*', (route) => route.fulfill({
@@ -258,7 +256,7 @@ async function fixtures(page, { user, name, bet, bets = null, settled = false, s
       export const renameVote = async () => {};
       export const readVoteName = async () => null;
       // settledAt null, as the real settleBet returns before the server time.
-      export const settleBet = async (code, id) => ({ ...bet, status: 'closed', winnerId: id, settledAt: ${noUndo ? 'Date.now()' : 'null'}, settlement: buildSettlement(bet, id) });
+      export const settleBet = async (code, id) => ({ ...bet, status: 'closed', winnerId: id, settledAt: null, settlement: buildSettlement(bet, id) });
       export const undoSettle = async () => ({ ...bet, status: 'open', winnerId: null });
       export const callOffBet = async () => ({ ...bet, status: 'closed', calledOff: true, settledAt: null });
       export const deleteBet = async () => {};`,
@@ -308,7 +306,7 @@ async function fixtures(page, { user, name, bet, bets = null, settled = false, s
     await page.route('**/src/ads/config.js*', async (route) => {
       const response = await route.fetch();
       const body = (await response.text()).replace(
-        /export function adsEnabled\(\) \{[\s\S]*?\n\}/,
+        /export function adsEnabled\([^)]*\) \{[\s\S]*?\n\}/,
         'export function adsEnabled() { return true; }',
       );
       await route.fulfill({ response, body });
@@ -370,13 +368,11 @@ async function inviteAd(page) {
   await page.getByRole('dialog', { name: 'Ad', exact: true }).waitFor();
 }
 
-// Pick the winner on the tally with ads on, Chiefs -3 wins: the house ad comes up.
+// Pick the winner on the tally with ads on: the house ad comes up before the picker.
 async function settleAd(page) {
   await page.goto(`/b/${CODE}`);
   await page.locator('.bars').first().waitFor();
   await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
-  await page.getByRole('button', { name: 'Chiefs -3', exact: true }).click();
-  await page.getByRole('button', { name: 'Settle & notify', exact: true }).click();
   await page.getByRole('dialog', { name: 'Ad', exact: true }).waitFor();
 }
 
@@ -701,7 +697,6 @@ const SHOTS = [
     user: JACK,
     bet: OPEN_BET,
     ads: true,
-    noUndo: true,
     run: settleAd,
   },
   {
@@ -710,7 +705,6 @@ const SHOTS = [
     user: JACK,
     bet: OPEN_BET,
     ads: true,
-    noUndo: true,
     async run(page) {
       // Held on the thank-you, which would otherwise continue after 1.5 s.
       await page.clock.install();
@@ -721,17 +715,16 @@ const SHOTS = [
     },
   },
   {
-    file: 'settle-reveal-after-ad.png',
+    file: 'settle-picker-after-ad.png',
     docs: false,
     user: JACK,
     bet: OPEN_BET,
     ads: true,
-    noUndo: true,
     async run(page) {
       await settleAd(page);
       await page.getByRole('button', { name: 'Close ad' }).click();
       await page.getByRole('dialog', { name: 'Thanks for watching. That keeps Friendly free.' }).waitFor({ state: 'detached' });
-      await page.getByRole('region', { name: 'Settled result' }).waitFor();
+      await page.getByText('Who won?').waitFor();
     },
   },
   {
@@ -944,7 +937,7 @@ try {
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await fixtures(page, { user: shot.user, name: shot.name || '', bet: shot.bet, bets: shot.bets, settled: shot.settled, shareSheet: shot.shareSheet, ads: shot.ads, plan: shot.plan, paywall: shot.paywall, noUndo: shot.noUndo, push: shot.push });
+    await fixtures(page, { user: shot.user, name: shot.name || '', bet: shot.bet, bets: shot.bets, settled: shot.settled, shareSheet: shot.shareSheet, ads: shot.ads, plan: shot.plan, paywall: shot.paywall, push: shot.push });
     await shot.run(page);
     await settle(page);
     if (errors.length) throw new Error(`${shot.file}: ${errors.join('; ')}`);
