@@ -48,6 +48,9 @@ export const AD_LIMITS = {
   sessionGapMs: 30 * 60 * 1000,
   // Longest wait for an ad to get on screen (init, load and present).
   timeoutMs: 5000,
+  // A preloaded native ad older than this is dropped and loaded again (AdMob
+  // ads expire after about an hour).
+  preloadMaxAgeMs: 50 * 60 * 1000,
   // Once a native ad is up, stop waiting for its dismiss event after this.
   dismissTimeoutMs: 2 * 60 * 1000,
   // The web house ad closes itself after this, so a flow never hangs on it.

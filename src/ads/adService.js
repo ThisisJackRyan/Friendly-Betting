@@ -15,6 +15,10 @@ const TIMEOUT = Symbol('timeout');
 let initPromise = null;
 let busy = false;
 let started = false;
+// The one warm interstitial. Both placements use the same ad unit and the
+// plugin keeps one prepared ad per unit, so one slot is all there is.
+// { promise, loadedAt }: loadedAt is 0 while the load is in flight.
+let warm = null;
 
 const result = (shown, reason) => ({ shown, skipped: !shown, reason });
 
@@ -133,6 +137,60 @@ export async function startAdsOnAppActive() {
   }
 }
 
+// Starts one load into the warm slot. Never rejects: resolves true once an ad
+// is loaded. A failed or refused load empties the slot, so the next preload or
+// show tries again. Without consent nothing is requested.
+// `init: false` when the caller has already run initAds() and checked consent.
+function loadWarm(os, { init = true } = {}) {
+  const adId = AD_IDS[os]?.interstitial;
+  const entry = { loadedAt: 0, promise: null };
+  warm = entry;
+  entry.promise = (async () => {
+    if (!adId) return false;
+    if (init && !(await initAds())?.canRequestAds) return false;
+    const AdMob = await loadAdMob();
+    await AdMob.prepareInterstitial({ adId, isTesting: adId.startsWith(GOOGLE_TEST_PUBLISHER) });
+    return true;
+  })().then(
+    (loaded) => {
+      if (warm === entry) {
+        if (loaded) entry.loadedAt = Date.now();
+        else warm = null;
+      }
+      return loaded;
+    },
+    () => {
+      if (warm === entry) warm = null;
+      return false;
+    },
+  );
+  return entry;
+}
+
+// A loaded ad past preloadMaxAgeMs is dropped (AdMob ads expire after about
+// an hour). An in-flight load counts as fresh.
+function warmEntry() {
+  if (warm?.loadedAt && Date.now() - warm.loadedAt >= AD_LIMITS.preloadMaxAgeMs) warm = null;
+  return warm;
+}
+
+// Loads the interstitial ahead of a likely show, so the show only has to
+// present it. Native only, and only when a show for `placement` could happen
+// now (flag, Pro, busy, caps, interval). Only after app start has begun
+// initAds(), so a preload never brings up the consent form or the SDK on its
+// own. Counts nothing, never sets busy, never throws, never rejects.
+export function preloadInterstitial(placement) {
+  try {
+    const os = platform();
+    if (os !== 'ios' && os !== 'android') return Promise.resolve();
+    if (!canShowInterstitial(placement) || !initPromise) return Promise.resolve();
+    if (warmEntry()) return Promise.resolve();
+    return loadWarm(os).promise.then(() => {});
+  } catch {
+    return Promise.resolve();
+  }
+}
+
 async function listen(AdMob, eventName, handler) {
   try {
     return await AdMob.addListener(eventName, handler);
@@ -151,12 +209,15 @@ async function showNative(os, placement, state) {
   const init = await initAds();
   if (state.cancelled) return result(false, 'timeout');
   if (!init?.canRequestAds) return result(false, 'consent');
-  try {
-    await AdMob.prepareInterstitial({ adId, isTesting: adId.startsWith(GOOGLE_TEST_PUBLISHER) });
-  } catch {
-    return result(false, 'not-loaded');
-  }
+  // The preloaded ad if there is one (waiting for a load in flight, inside
+  // the same timeoutMs), else a load now. A load that lands after the
+  // timeout stays in the slot for the next show.
+  const entry = warmEntry() || loadWarm(os, { init: false });
+  const loaded = await entry.promise;
   if (state.cancelled) return result(false, 'timeout');
+  if (!loaded || warm !== entry) return result(false, 'not-loaded');
+  // Shown or not, the plugin's prepared ad is spent.
+  warm = null;
 
   let settle;
   const closed = new Promise((resolve) => { settle = resolve; });
@@ -252,10 +313,11 @@ export async function showInterstitial(options) {
   }
 }
 
-// Tests only: forget init, the in-flight guard and every cap.
+// Tests only: forget init, the in-flight guard, the warm ad and every cap.
 export function __resetAdsForTests() {
   initPromise = null;
   busy = false;
   started = false;
+  warm = null;
   resetCaps();
 }
