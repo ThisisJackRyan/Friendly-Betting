@@ -2272,6 +2272,8 @@ html[data-arrive='home'] .landing-body.screen-fade {
   gap: 12px;
   padding: 25px 28px;
   border-bottom: 1px solid var(--line);
+  /* Room for the 44px Results button, so the title holds still when it appears. */
+  min-height: calc(44px + 50px + 1px);
   background: var(--raised);
   flex: none;
 }
@@ -3007,6 +3009,7 @@ html[data-arrive='home'] .landing-body.screen-fade {
   }
   .vote-header {
     padding: calc(20px + env(safe-area-inset-top)) 24px 20px;
+    min-height: calc(44px + 40px + 1px + env(safe-area-inset-top));
   }
   .vote-screen {
     padding: 26px 24px calc(26px + env(safe-area-inset-bottom));

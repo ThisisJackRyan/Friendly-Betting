@@ -188,6 +188,36 @@ describe('the creator', () => {
     expect(rule && rule[1]).toMatch(/min-height:\s*\d+px/);
   });
 
+  test('vote header reserves the Results button height, so the title holds still after a pick', () => {
+    // ResultsMenu renders nothing until a pick is remembered; then its 44px
+    // button would grow the header. jsdom has no layout, so check the CSS.
+    const css = require('fs').readFileSync(require('path').join(__dirname, 'phone.css'), 'utf8');
+    const button = css.match(/\n\.header-results \{([^}]*)\}/)[1];
+    expect(button).toMatch(/min-height:\s*44px/);
+    const rules = [...css.matchAll(/\n\s*\.vote-header \{([^}]*)\}/g)].map((m) => m[1]);
+    expect(rules.length).toBeGreaterThanOrEqual(2);
+    rules.forEach((body) => {
+      const padding = body.match(/padding:\s*([^;]+);/)?.[1];
+      if (!padding) return;
+      const minHeight = body.match(/min-height:\s*calc\(([^;]+)\);/)?.[1];
+      expect(minHeight).toBeDefined();
+      // Button, vertical padding, and the 1px bottom border.
+      const sum = (expr) => [...expr.matchAll(/(\d+)px/g)].reduce((total, m) => total + Number(m[1]), 0);
+      // Split the shorthand on spaces outside calc() and env().
+      const parts = [''];
+      let depth = 0;
+      [...padding.trim()].forEach((ch) => {
+        if (ch === '(') depth += 1;
+        if (ch === ')') depth -= 1;
+        if (ch === ' ' && depth === 0) parts.push('');
+        else parts[parts.length - 1] += ch;
+      });
+      const [top, , bottom = top] = parts;
+      expect(sum(minHeight)).toBe(44 + sum(top) + sum(bottom) + 1);
+      expect(minHeight.includes('safe-area-inset-top')).toBe(padding.includes('safe-area-inset-top'));
+    });
+  });
+
   test('header caption takes the name line style when there is no name', async () => {
     await show(creator, openBet);
     expect(document.querySelector('.invite-line')).toHaveClass('invite-line--creator');
