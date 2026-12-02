@@ -292,10 +292,10 @@ test('the opt-in module is only used by the first-bet path, the row, the auth sy
     'src/phone/PushOptInSheet.jsx',
     'src/phone/PushSettingsRow.jsx',
     'src/phone/PushSync.jsx',
-    'src/phone/TallyScreen.jsx',
     'src/phone/creatorAuth.js',
+    'src/phone/useCreatorTools.jsx',
   ]);
-  // Never the vote page.
+  // The bet page only through the creator's tools, never on its own.
   const vote = appSources().find(({ file }) => file === 'src/phone/VoteScreen.jsx');
   expect(vote.text).not.toMatch(/push/i);
 });

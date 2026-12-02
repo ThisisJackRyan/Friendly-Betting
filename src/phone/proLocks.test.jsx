@@ -121,7 +121,7 @@ describe('Run it back', () => {
     expect(chip(button())).toBeNull();
     await userEvent.click(button());
     expect(saveBet).toHaveBeenCalledTimes(1);
-    expect(navigation.push).toHaveBeenCalledWith('/t/new123');
+    expect(navigation.push).toHaveBeenCalledWith('/b/new123');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -165,7 +165,7 @@ describe('Run it back', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(saveBet).toHaveBeenCalledTimes(2);
-    expect(navigation.push).toHaveBeenCalledWith('/t/new123');
+    expect(navigation.push).toHaveBeenCalledWith('/b/new123');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
   });

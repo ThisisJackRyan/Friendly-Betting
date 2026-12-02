@@ -290,7 +290,7 @@ test('stake is the last step for a creator: optional, with closes, and Text frie
     target: { value: '2099-10-02T18:30' },
   });
   await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
   expect(saveBet).toHaveBeenCalledWith(null, expect.objectContaining({
     question: 'Who is late',
     closesAt: expect.any(Number),
@@ -337,7 +337,7 @@ describe('close time', () => {
     renderForm('/new/money-line');
     await goToStake('Who is late');
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBeNull();
     expect(screen.queryByText(PAST_MSG)).not.toBeInTheDocument();
   });
@@ -347,7 +347,7 @@ describe('close time', () => {
     await goToStake('Who is late');
     fireEvent.change(closesInput(), { target: { value: '2026-11-29T12:01' } });
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBe(new Date(2026, 10, 29, 12, 1).getTime());
   });
 
@@ -559,10 +559,10 @@ test('Text friends saves once, then replaces Create with the live tally', async 
     finishSave('abc123');
   });
 
-  await waitFor(() => expect(window.location.pathname).toBe('/t/abc123'));
-  expect(navigation.replace).toHaveBeenCalledWith('/t/abc123');
+  await waitFor(() => expect(window.location.pathname).toBe('/b/abc123'));
+  expect(navigation.replace).toHaveBeenCalledWith('/b/abc123');
   expect(navigation.push).not.toHaveBeenCalledWith(expect.stringMatching(/^\/t\//), expect.anything());
-  expect(navigation.push).not.toHaveBeenCalledWith('/t/abc123');
+  expect(navigation.push).not.toHaveBeenCalledWith('/b/abc123');
   expect(saveBet).toHaveBeenCalledTimes(1);
   expect(saveBet).toHaveBeenCalledWith(null, expect.objectContaining({
     type: 'money-line',
@@ -586,7 +586,7 @@ describe('the tally handoff when the walk back never lands', () => {
   const pastFallback = () => new Promise((resolve) => {
     window.setTimeout(resolve, TALLY_HANDOFF_FALLBACK_MS + 100);
   });
-  const tallyReplaces = () => navigation.replace.mock.calls.filter(([url]) => url === '/t/abc123');
+  const tallyReplaces = () => navigation.replace.mock.calls.filter(([url]) => url === '/b/abc123');
 
   afterEach(() => {
     disarmLateWalkGuard();
@@ -604,7 +604,7 @@ describe('the tally handoff when the walk back never lands', () => {
       timeout: TALLY_HANDOFF_FALLBACK_MS + 1000,
     });
     // The tally took the spent step entry, so nothing is left waiting on it.
-    expect(window.location.pathname).toBe('/t/abc123');
+    expect(window.location.pathname).toBe('/b/abc123');
   });
 
   test('a traversal that lands hands off once, and the fallback never adds another', async () => {
@@ -667,7 +667,7 @@ describe('the tally handoff when the walk back never lands', () => {
 
 describe('a walk back that lands after the fallback', () => {
   const realGo = History.prototype.go;
-  const tallyReplaces = () => navigation.replace.mock.calls.filter(([url]) => url === '/t/abc123');
+  const tallyReplaces = () => navigation.replace.mock.calls.filter(([url]) => url === '/b/abc123');
   const settle = () => act(() => new Promise((resolve) => window.setTimeout(resolve, 50)));
   const land = async (url) => {
     window.history.replaceState({}, '', url);
@@ -683,7 +683,7 @@ describe('a walk back that lands after the fallback', () => {
     await waitFor(() => expect(tallyReplaces()).toHaveLength(1), {
       timeout: TALLY_HANDOFF_FALLBACK_MS + 1000,
     });
-    expect(window.location.pathname).toBe('/t/abc123');
+    expect(window.location.pathname).toBe('/b/abc123');
   }
 
   afterEach(() => {
@@ -697,7 +697,7 @@ describe('a walk back that lands after the fallback', () => {
     realGo.call(window.history, -1);
     await back;
     await waitFor(() => expect(tallyReplaces()).toHaveLength(2));
-    expect(window.location.pathname).toBe('/t/abc123');
+    expect(window.location.pathname).toBe('/b/abc123');
     expect(window.location.hash).toBe('');
     // Same end state as a normal handoff, so the fallback note is gone.
     expect(window.sessionStorage.getItem(FALLBACK_NOTE)).toBeNull();
@@ -783,9 +783,9 @@ test('a failed save stays on the stake step with the error and can try again', a
   await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('offline');
   expect(screen.getByRole('heading', { name: 'Stake' })).toBeInTheDocument();
-  expect(navigation.replace).not.toHaveBeenCalledWith('/t/abc123');
+  expect(navigation.replace).not.toHaveBeenCalledWith('/b/abc123');
   await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
   expect(saveBet).toHaveBeenCalledTimes(2);
 });
 
@@ -801,7 +801,7 @@ test.each([
   expect(await screen.findByRole('alert')).toHaveTextContent(/^Couldn’t save this bet\. Try again\.$/);
   expect(screen.queryByRole('button', { name: /^(Go Pro|Try again)$/ })).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
   expect(saveBet).toHaveBeenCalledTimes(2);
   expect(saveBet.mock.calls[1]).toEqual(saveBet.mock.calls[0]);
 });
@@ -821,7 +821,7 @@ describe('a save the server refuses', () => {
     const highlighted = Array.from(document.querySelectorAll('.pro-benefits li.is-highlighted')).map((li) => li.textContent);
     expect(highlighted).toEqual(['Run it back in one tap']);
     expect(saveBet).toHaveBeenCalledTimes(1);
-    expect(navigation.replace).not.toHaveBeenCalledWith('/t/abc123');
+    expect(navigation.replace).not.toHaveBeenCalledWith('/b/abc123');
   });
 
   test('not-configured: the check-Pro line, and Try again saves again', async () => {
@@ -832,7 +832,7 @@ describe('a save the server refuses', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Couldn’t check Pro right now\. Try again in a bit\.$/);
     expect(screen.queryByRole('button', { name: 'Go Pro' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet).toHaveBeenCalledTimes(2);
     expect(saveBet.mock.calls[1]).toEqual(saveBet.mock.calls[0]);
   });
@@ -940,7 +940,7 @@ describe('the draft survives fast typing and taps', () => {
       await landSlide();
       if (stake) await userEvent.click(screen.getByRole('button', { name: stake, exact: true }));
       await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-      await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith(`/t/bet${index}`));
+      await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith(`/b/bet${index}`));
       view.unmount();
     }
     expect(saveBet.mock.calls.map(([, fields]) => [fields.question, fields.stake])).toEqual(made);
@@ -1028,7 +1028,7 @@ test('a signed-in creator skips the phone and code slides', async () => {
   renderForm('/new/money-line');
   await goToStake('Who is late');
   await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
   expect(screen.queryByRole('heading', { name: 'Phone' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Send code' })).not.toBeInTheDocument();
   expect(screen.queryByText(AUTH_COPY.textLine)).not.toBeInTheDocument();
@@ -1134,7 +1134,7 @@ test('create slides run type, details, stake, phone, code, then the bet opens it
   });
 
   // Verified: the bet saves on its own and the tally takes Create's place.
-  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
   expect(saveBet).toHaveBeenCalledTimes(1);
   expect(saveBet).toHaveBeenCalledWith(null, expect.objectContaining({
     createdByID: 'anon-1',
@@ -1314,7 +1314,7 @@ test('an autofilled code in box 1 verifies once and a Verify tap does not confir
   await act(async () => {
     finishVerify();
   });
-  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
   expect(verifyPhoneCode).toHaveBeenCalledTimes(1);
 });
 
@@ -1623,7 +1623,7 @@ describe('the code boxes', () => {
       await userEvent.keyboard('4');
       expect(verifyPhoneCode).toHaveBeenCalledTimes(3);
       expect(verifyPhoneCode).toHaveBeenLastCalledWith('vid-1', '123456');
-      await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+      await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     } finally {
       console.warn.mockRestore();
     }
@@ -1919,9 +1919,9 @@ describe('create steps are history entries', () => {
     expect(window.location.hash).toBe('#step-3');
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
 
-    await waitFor(() => expect(window.location.pathname).toBe('/t/abc123'));
+    await waitFor(() => expect(window.location.pathname).toBe('/b/abc123'));
     expect(window.location.hash).toBe('');
-    expect(navigation.replace.mock.calls).toEqual([['/t/abc123']]);
+    expect(navigation.replace.mock.calls).toEqual([['/b/abc123']]);
     // The walk back is not a slide: Create never shows a step on its way out.
     expect(activeStep()).toBe('3');
     // Back from the tally (iOS swipe, Android back, browser back) is My bets.
@@ -2040,8 +2040,8 @@ describe('create steps are history entries', () => {
     '123456'.split('').forEach((digit, index) => {
       fireEvent.change(screen.getByLabelText(`Digit ${index + 1}`), { target: { value: digit } });
     });
-    await waitFor(() => expect(window.location.pathname).toBe('/t/abc123'));
-    expect(navigation.replace).toHaveBeenCalledWith('/t/abc123');
+    await waitFor(() => expect(window.location.pathname).toBe('/b/abc123'));
+    expect(navigation.replace).toHaveBeenCalledWith('/b/abc123');
     expect(saveBet).toHaveBeenCalledTimes(1);
 
     const back = popped();
@@ -2069,7 +2069,7 @@ describe('create steps are history entries', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('offline');
     expect(window.location.hash).toBe('#step-3');
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet).toHaveBeenCalledTimes(2);
   });
 
@@ -2099,7 +2099,7 @@ describe('the first-bet note for the push opt-in', () => {
     renderForm('/new/money-line');
     await goToStake('Who is late');
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
   }
 
   test('push off: no lookup, and the tally gets the plain fresh-bet note as today', async () => {

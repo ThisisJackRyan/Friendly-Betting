@@ -97,7 +97,7 @@ beforeEach(() => {
   saveBet.mockReset();
   navigation.push.mockClear();
   navigation.replace.mockClear();
-  navigation.pathname = '/t/old123';
+  navigation.pathname = '/b/old123';
   navigation.params = { code: 'old123' };
   window.sessionStorage.clear();
   openShareSheet.mockClear();
@@ -179,7 +179,7 @@ test('one tap makes the same bet, marks it fresh, and pushes its tally', async (
     createdByID: 'creator-1',
     createdByName: 'Maya',
   });
-  expect(navigation.push).toHaveBeenCalledWith('/t/new456');
+  expect(navigation.push).toHaveBeenCalledWith('/b/new456');
   expect(navigation.replace).not.toHaveBeenCalled();
   expect(takeFreshBet('new456')).toBe(true);
 });
@@ -223,7 +223,7 @@ test('a failed save shows the shared fallback and lets the creator try again', a
   saveBet.mockResolvedValueOnce('new456');
   await userEvent.click(runItBack());
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  expect(navigation.push).toHaveBeenCalledWith('/t/new456');
+  expect(navigation.push).toHaveBeenCalledWith('/b/new456');
 });
 
 test('offline or a dropped network shows the shared fallback, never the raw message, and retries', async () => {
@@ -237,7 +237,7 @@ test('offline or a dropped network shows the shared fallback, never the raw mess
 
   saveBet.mockResolvedValueOnce('new456');
   await userEvent.click(runItBack());
-  expect(navigation.push).toHaveBeenCalledWith('/t/new456');
+  expect(navigation.push).toHaveBeenCalledWith('/b/new456');
 });
 
 test('leaving mid-save opens no tally', async () => {
@@ -263,11 +263,11 @@ test('the new code gets a fresh tally that opens the invite once', async () => {
   };
   const view = await renderTally(creator);
   await userEvent.click(runItBack());
-  expect(navigation.push).toHaveBeenCalledWith('/t/new456');
+  expect(navigation.push).toHaveBeenCalledWith('/b/new456');
 
   // React Router keeps the same element for a param change; the tally is
   // keyed by code, so it starts over for the new bet.
-  navigation.pathname = '/t/new456';
+  navigation.pathname = '/b/new456';
   navigation.params = { code: 'new456' };
   jest.useFakeTimers();
   try {

@@ -422,7 +422,7 @@ export function MyBetsList({ user }) {
                     const result = settlementOf(bet);
                     return (
                       <div key={bet.id} className="bet-item">
-                        <Link className="bet-card press" href={`/t/${bet.id}`}>
+                        <Link className="bet-card press" href={`/b/${bet.id}`}>
                           <span className="bet-card-top">
                             <span className="chip">{typeLabelOf(bet)}</span>
                             <span className={`status ${status.toLowerCase()}`}>{status}</span>

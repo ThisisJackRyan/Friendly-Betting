@@ -1,0 +1,239 @@
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import VoteScreen from './VoteScreen';
+import { CLOSED_LINE_CREATOR } from './useCreatorTools';
+import { settleBet, subscribeBet } from './api';
+import { useIdentity } from './identity';
+import { buildSettlement } from './settlement';
+import { navigation } from 'next/navigation';
+
+// /b/{code} is the one bet link: voters pick and see the tally with names,
+// and the creator gets the tally's tools on the same page.
+
+jest.mock('next/navigation');
+jest.mock('next/link');
+
+const openBet = {
+  id: 'abc123',
+  code: 'abc123',
+  schemaVersion: 2,
+  type: 'money-line',
+  typeLabel: 'Money Line',
+  question: 'Who is late',
+  createdByName: 'Maya',
+  createdByID: 'creator-1',
+  status: 'open',
+  stake: 'a coffee',
+  closesAt: Date.now() + 24 * 60 * 60 * 1000,
+  options: [
+    { id: 'a', label: 'Yes' },
+    { id: 'b', label: 'No' },
+  ],
+  votes: [
+    { voterId: 'sam', name: 'Sam', optionId: 'a' },
+    { voterId: 'tyler', name: 'Tyler', optionId: 'b' },
+  ],
+};
+
+const mockBet = { current: openBet };
+
+jest.mock('./api', () => ({
+  subscribeBet: jest.fn((_code, onChange) => {
+    onChange(mockBet.current);
+    return () => {};
+  }),
+  hydrateBet: async (bet) => bet,
+  castVote: jest.fn(async () => {}),
+  renameVote: jest.fn(async () => {}),
+  readVoteName: jest.fn(async () => null),
+  settleBet: jest.fn(async () => {}),
+  saveBet: jest.fn(async () => {}),
+  callOffBet: jest.fn(async () => {}),
+  undoSettle: jest.fn(async () => {}),
+}));
+
+jest.mock('./identity', () => ({
+  useIdentity: jest.fn(),
+  rememberName: jest.fn(),
+  savedName: () => 'Maya',
+  creatorName: () => 'Maya',
+}));
+
+jest.mock('./share', () => ({
+  shareMessage: jest.fn(async () => 'copied'),
+  hasShareSheet: jest.fn(() => false),
+  openShareSheet: jest.fn(),
+}));
+
+jest.mock('../ads/adService', () => ({
+  canShowInterstitial: jest.fn(() => false),
+  showInterstitial: jest.fn(),
+}));
+
+jest.mock('./ResultsMenu', () => () => <span data-testid="results-menu" />);
+
+const creator = { uid: 'creator-1', phoneNumber: '+15551234567', providerData: [{ providerId: 'phone' }] };
+const voter = { uid: 'sam', isAnonymous: true, providerData: [{ providerId: 'anonymous' }] };
+const stranger = { uid: 'zed', isAnonymous: true, providerData: [{ providerId: 'anonymous' }] };
+const stamp = (ms) => ({ seconds: Math.floor(ms / 1000), nanoseconds: (ms % 1000) * 1e6 });
+const withCreatorPick = { ...openBet, votes: [...openBet.votes, { voterId: 'creator-1', name: 'Maya', optionId: 'a' }] };
+
+const button = (name) => screen.queryByRole('button', { name });
+const pickedBy = () => [...document.querySelectorAll('.voter-list')].map((list) => list.getAttribute('aria-label'));
+const CLOSED_HEADING = 'Picks are closed. The final call is coming.';
+
+async function show(user, bet) {
+  useIdentity.mockReturnValue(user);
+  mockBet.current = bet;
+  navigation.pathname = '/b/abc123';
+  navigation.params = { code: 'abc123' };
+  jest.useFakeTimers();
+  try {
+    render(<VoteScreen />);
+    act(() => {
+      jest.advanceTimersByTime(450);
+    });
+  } finally {
+    jest.useRealTimers();
+  }
+  await act(async () => {});
+}
+
+function expectNoTallyLinks() {
+  expect(screen.queryByRole('link', { name: 'Wanna vote?' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'See the picks' })).not.toBeInTheDocument();
+}
+
+function expectNoCreatorTools() {
+  ['Text the crew', 'Pick the winner', 'Stop voting', 'Call off', 'Set close time', 'Change close time', 'Reopen voting', 'Undo', 'Run it back']
+    .forEach((name) => expect(button(name)).not.toBeInTheDocument());
+}
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+  settleBet.mockClear();
+});
+
+afterEach(cleanup);
+
+describe('a voter', () => {
+  test('who picked sees the tally with voter names and no creator tools', async () => {
+    await show(voter, openBet);
+    expect(screen.getByText(/you’re on/i)).toHaveTextContent('Yes');
+    const voted = document.querySelector('.voted-in');
+    expect(within(voted).getAllByRole('list').map((list) => list.getAttribute('aria-label'))).toEqual(['Picked by Sam', 'Picked by Tyler']);
+    expectNoCreatorTools();
+    expectNoTallyLinks();
+  });
+
+  test('who never picked sees the closed heading and the tally with voter names once picks close', async () => {
+    await show(stranger, { ...openBet, closesAt: Date.now() - 60000 });
+    expect(screen.getByText(CLOSED_HEADING)).toBeInTheDocument();
+    expect(screen.queryByText(CLOSED_LINE_CREATOR)).not.toBeInTheDocument();
+    expect(pickedBy()).toEqual(['Picked by Sam', 'Picked by Tyler']);
+    expectNoCreatorTools();
+    expectNoTallyLinks();
+  });
+
+  test('who never picked on an open bet gets the vote, not the tally or the tools', async () => {
+    await show(stranger, openBet);
+    expect(screen.getByRole('heading', { name: 'What’s your call?' })).toBeInTheDocument();
+    expect(screen.queryByText('The group’s picks')).not.toBeInTheDocument();
+    expect(pickedBy()).toEqual([]);
+    expectNoCreatorTools();
+  });
+});
+
+describe('the creator', () => {
+  test('who has not picked gets the vote, then the group’s picks with names, then the tools', async () => {
+    await show(creator, openBet);
+    expect(screen.getByRole('heading', { name: 'What’s your call?' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'The group’s picks' })).toBeInTheDocument();
+    expect(pickedBy()).toEqual(['Picked by Sam', 'Picked by Tyler']);
+    const share = button('Text the crew');
+    const pick = button('Pick the winner');
+    expect(share).toBeInTheDocument();
+    expect(pick).toHaveClass('secondary');
+    expect(button('Stop voting')).toBeInTheDocument();
+    expect(button('Call off')).toBeInTheDocument();
+    expect(button('Change close time')).toBeInTheDocument();
+    const choices = document.querySelector('.choices');
+    expect(choices.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(share.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expectNoTallyLinks();
+  });
+
+  test('with no close time gets Set close time, which opens the editor', async () => {
+    await show(creator, { ...openBet, closesAt: null });
+    await userEvent.click(button('Set close time'));
+    expect(button('Save close time')).toBeInTheDocument();
+  });
+
+  test('who has picked gets the voted block with names, then the tools', async () => {
+    await show(creator, withCreatorPick);
+    const voted = document.querySelector('.voted-in');
+    expect(within(voted).getByText(/you’re on/i)).toHaveTextContent('Yes');
+    expect(within(voted).getAllByRole('list').map((list) => list.getAttribute('aria-label'))).toEqual(['Picked by Sam and Maya', 'Picked by Tyler']);
+    // The creator settles it themselves: no "when your friend settles".
+    expect(screen.queryByText(/when your friend settles/)).not.toBeInTheDocument();
+    const share = button('Text the crew');
+    expect(voted.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button('Pick the winner')).toBeInTheDocument();
+    expect(button('Stop voting')).toBeInTheDocument();
+    expect(button('Call off')).toBeInTheDocument();
+    expectNoTallyLinks();
+  });
+
+  test('once picks close gets the creator line, the names, Pick the winner, Reopen voting and Call off', async () => {
+    await show(creator, { ...openBet, closesAt: Date.now() - 60000 });
+    expect(screen.getByText(CLOSED_LINE_CREATOR)).toBeInTheDocument();
+    expect(screen.queryByText(CLOSED_HEADING)).not.toBeInTheDocument();
+    expect(pickedBy()).toEqual(['Picked by Sam', 'Picked by Tyler']);
+    expect(button('Pick the winner')).toHaveClass('cta');
+    expect(button('Reopen voting')).toBeInTheDocument();
+    expect(button('Call off')).toBeInTheDocument();
+    expect(button('Text the crew')).not.toBeInTheDocument();
+    expect(button('Stop voting')).not.toBeInTheDocument();
+    expectNoTallyLinks();
+  });
+
+  test('picks the winner on the bet page', async () => {
+    await show(creator, withCreatorPick);
+    await userEvent.click(button('Pick the winner'));
+    const picker = document.querySelector('.settle');
+    await userEvent.click(within(picker).getByRole('button', { name: 'No' }));
+    await userEvent.click(button('Settle & notify'));
+    expect(settleBet).toHaveBeenCalledWith('abc123', 'b');
+  });
+
+  test('a fresh settle shows the reveal with Undo and Run it back', async () => {
+    const settled = {
+      ...withCreatorPick,
+      status: 'closed',
+      winnerId: 'a',
+      settledAt: stamp(Date.now()),
+      settlement: buildSettlement(withCreatorPick, 'a'),
+    };
+    await show(creator, settled);
+    expect(screen.getByRole('region', { name: 'Settled result' })).toBeInTheDocument();
+    expect(within(document.querySelector('.reveal-wrap')).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    expect(button('Run it back')).toBeInTheDocument();
+    expect(button('Pick the winner')).not.toBeInTheDocument();
+    expect(button('Text the crew')).not.toBeInTheDocument();
+    expectNoTallyLinks();
+  });
+
+  test('a voter on the same settled bet gets neither Undo nor Run it back', async () => {
+    const settled = {
+      ...withCreatorPick,
+      status: 'closed',
+      winnerId: 'a',
+      settledAt: stamp(Date.now()),
+      settlement: buildSettlement(withCreatorPick, 'a'),
+    };
+    await show(voter, settled);
+    expect(screen.getByRole('region', { name: 'Settled result' })).toBeInTheDocument();
+    expectNoCreatorTools();
+  });
+});

@@ -81,7 +81,7 @@ test('filters real bets by status, including expired bets, and preserves tally l
   await userEvent.click(within(filters).getByRole('button', { name: 'Open 1' }));
   expect(screen.getByRole('link', { name: /Will Alex break 90/ })).toHaveAttribute(
     'href',
-    '/t/golf',
+    '/b/golf',
   );
   expect(screen.getByText('1 pick')).toBeInTheDocument();
   expect(screen.queryByText('Who wins game night?')).not.toBeInTheDocument();
@@ -594,7 +594,7 @@ describe('Friends', () => {
     expect(rows[0]).toHaveAttribute('aria-expanded', 'true');
     const history = document.getElementById(rows[0].getAttribute('aria-controls'));
     const links = within(history).getAllByRole('link');
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/t/won', '/t/lost', '/t/off', '/t/live']);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/b/won', '/b/lost', '/b/off', '/b/live']);
     expect(links[0]).toHaveTextContent('Settled');
     expect(within(links[0]).getByRole('img', { name: 'Won' })).toHaveClass('friend-pill', 'win');
     expect(within(links[0]).getByRole('img', { name: 'Won' })).toHaveTextContent('W');

@@ -1,5 +1,5 @@
-// A one-time note from Create to the live tally: this tab just made the bet
-// with this code, so the tally may open the share sheet on arrival. The tally
+// A one-time note from Create to the bet page: this tab just made the bet
+// with this code, so the bet page may open the share sheet on arrival. It
 // takes it on its first mount, so a reload, back, or forward never sees it.
 // A sibling note says that send was the creator's first bet (only written when
 // push opt-in could follow, see pushOptIn.js).

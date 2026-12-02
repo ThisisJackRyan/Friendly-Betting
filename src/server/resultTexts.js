@@ -73,7 +73,7 @@ export function gsm7Septets(text) {
 // a multi-part text as one bubble, so the question goes out whole.
 export function buildResultSms({ bet, calledOff, code, origin = DEFAULT_ORIGIN }) {
   const question = bet.settlement?.question || questionOf(bet);
-  const url = `${origin}/t/${code}`;
+  const url = `${origin}/b/${code}`;
   if (calledOff) return formatCalledOffText({ question, url, clean: toGsm7 });
   // The snapshot fills an empty stake with "Bragging rights"; only a stake
   // the creator set goes in the text.

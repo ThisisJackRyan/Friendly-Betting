@@ -46,7 +46,7 @@ export function votingOpen(bet, now = Date.now()) {
   return !isClosed(bet, now);
 }
 
-// The pill on My Bets, /t/ and /b/.
+// The pill on My Bets, /b/ and the legacy tally.
 export function statusLabel(bet, now = Date.now()) {
   if (!bet) return '';
   if (isSettled(bet)) return 'Settled';

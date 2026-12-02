@@ -97,7 +97,7 @@ test('settled: Share as image hands the share sheet a 1080x1350 PNG', async ({ p
   page.on('pageerror', (error) => errors.push(error.message));
   await mockBet(page);
   await fileShareSheet(page);
-  await page.goto('/t/crew123');
+  await page.goto('/b/crew123');
   await expect(page.getByRole('region', { name: 'Settled result' })).toContainText('Bears won');
   await expect(page.getByRole('button', { name: 'Share the result', exact: true })).toBeVisible();
   await expect(imageButton(page)).toBeVisible();
@@ -160,7 +160,7 @@ test('in the app with no web view share sheet, Share as image hands the native s
   await nativeShare(page);
   await mockBet(page);
   await noShareSheet(page);
-  await page.goto('/t/crew123');
+  await page.goto('/b/crew123');
   await imageButton(page).click();
   await expect(page.getByRole('status').filter({ hasText: 'The group chat gets the final word.' })).toBeVisible();
   const { written, shares } = await page.evaluate(() => ({ written: window.written, shares: window.nativeShares }));
@@ -178,7 +178,7 @@ test('in the app, a native image share that fails sends the result text instead'
   await nativeShare(page, { fail: true });
   await mockBet(page);
   await noShareSheet(page);
-  await page.goto('/t/crew123');
+  await page.goto('/b/crew123');
   await imageButton(page).click();
   await expect(page.getByRole('status').filter({ hasText: 'The group chat gets the final word.' })).toBeVisible();
   const shares = await page.evaluate(() => window.nativeShares);
@@ -187,11 +187,11 @@ test('in the app, a native image share that fails sends the result text instead'
   expect(shares[1].text).toMatch(/^Bet settled:\nWho takes the win\?\n\nWinning pick:\nBears\n\nStakes:\n\$20 pot\n\nSee who called it:\n\S+\/b\/crew123\?s=settled$/);
 });
 
-for (const [state, route] of ['called-off', 'called-off-flag'].flatMap((name) => [[name, '/t/crew123'], [name, '/b/crew123']])) {
-  test(`${state} on ${route}: no Share as image`, async ({ page }) => {
-    await mockBet(page, { state, uid: route.startsWith('/t/') ? 'jack' : 'maya' });
+for (const [state, uid] of ['called-off', 'called-off-flag'].flatMap((name) => [[name, 'jack'], [name, 'maya']])) {
+  test(`${state} for ${uid === 'jack' ? 'the creator' : 'a voter'}: no Share as image`, async ({ page }) => {
+    await mockBet(page, { state, uid });
     await fileShareSheet(page);
-    await page.goto(route);
+    await page.goto('/b/crew123');
     await expect(page.getByRole('region', { name: 'Settled result' })).toContainText('This bet was called off.');
     await expect(imageButton(page)).toHaveCount(0);
   });
@@ -200,7 +200,7 @@ for (const [state, route] of ['called-off', 'called-off-flag'].flatMap((name) =>
 test('an open tally has no Share as image', async ({ page }) => {
   await mockBet(page, { state: 'open' });
   await fileShareSheet(page);
-  await page.goto('/t/crew123');
+  await page.goto('/b/crew123');
   await expect(page.getByRole('button', { name: 'Text the crew', exact: true })).toBeVisible();
   await expect(imageButton(page)).toHaveCount(0);
 });

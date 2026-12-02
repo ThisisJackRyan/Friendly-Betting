@@ -2,8 +2,7 @@ import { oneLine } from './inviteCopy.js';
 
 // Every user-facing string for a bet once it is settled, called off, or has
 // its picks in: the settle and called-off texts (the app's Share the result
-// and the server's result SMS) and the /b/ and /t/ link preview card and
-// og tags.
+// and the server's result SMS) and the /b/ link preview card and og tags.
 
 // Text templates. Plain GSM-7 (straight quotes, no dashes, no middle dot, no
 // ellipsis character) so the fixed wording never forces UCS-2. Same rules as

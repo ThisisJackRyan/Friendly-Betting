@@ -24,6 +24,16 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // /b/{code} is the one bet link. Old tally links (result texts sent
+      // before the switch, shared /t/ URLs) land there. Next passes the
+      // request's query through to the destination, so /t/x?s=settled goes
+      // to /b/x?s=settled. /t/* stays in the AASA files and the Android
+      // manifest so the app still opens those links (mobile/deepLinks.js).
+      {
+        source: '/t/:code',
+        destination: '/b/:code',
+        permanent: true,
+      },
       {
         source: '/Friendly-Betting',
         destination: '/',

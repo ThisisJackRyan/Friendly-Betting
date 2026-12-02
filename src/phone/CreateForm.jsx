@@ -324,7 +324,7 @@ const CreateForm = () => {
   // A fallback leaves a note (spent steps are behind the tally, see the mount
   // effect above) and guards against the walk back landing late.
   const leaveForTally = (id) => {
-    const href = `/t/${encodeURIComponent(id)}`;
+    const href = `/b/${encodeURIComponent(id)}`;
     const behind = stepHistory.current.index;
     leavingRef.current = true;
     disarmLateWalk?.();

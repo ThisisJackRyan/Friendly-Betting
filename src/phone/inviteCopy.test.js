@@ -81,7 +81,7 @@ test.each([
 
 test('the tally builds its one invite from the invite copy, not formatSms', () => {
   const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
-  expect(read('TallyScreen.jsx')).toMatch(/formatInvite\(/);
+  expect(read('useCreatorTools.jsx')).toMatch(/formatInvite\(/);
   expect(read('CreateForm.jsx')).not.toMatch(/formatInvite|shareMessage/);
   expect(read('model.js')).not.toMatch(/formatSms/);
 });

@@ -49,6 +49,14 @@ It must not exist.
 - `NEXT_PUBLIC_RESULT_TEXTS=1`: shows the card and fires the send call after settling.
   Leave unset until the SMS provider and the service account are configured.
 
+## The link
+
+The text ends with the bet's one link, `/b/{code}?s=settled` (or `?s=off` for a call off),
+built by `buildResultSms` in `src/server/resultTexts.js`. `/b/` is the same length as the
+old `/t/`, so the septet count is unchanged. Texts sent before the switch link to
+`/t/{code}?s=...`; that path permanently redirects to `/b/{code}` with the query kept
+(`next.config.js`), and the app routes it the same way (`mobile/App.jsx`).
+
 ## SMS provider
 
 `sendResultSms` in `src/server/sms.js` is a `TODO(notify)` hook that throws
