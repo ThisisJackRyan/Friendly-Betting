@@ -118,6 +118,8 @@ function renderAt(path, element) {
 }
 
 test('a shared link opens the vote screen and records a one-tap choice', async () => {
+  // A friend on the link: the creator with a name on file has no name field.
+  useIdentity.mockReturnValue({ uid: 'friend-1', isAnonymous: true, providerData: [{ providerId: 'anonymous' }] });
   renderAt('/b/abc123', <VoteScreen />);
   expect(await screen.findByRole('heading', { name: 'Who is late' })).toBeInTheDocument();
   expect(screen.queryByText(/place bet/i)).not.toBeInTheDocument();
@@ -128,7 +130,7 @@ test('a shared link opens the vote screen and records a one-tap choice', async (
 
   await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
   expect(castVote).toHaveBeenCalledWith('abc123', {
-    voterId: 'user-1',
+    voterId: 'friend-1',
     name: 'Sam',
     optionId: 'a',
   });

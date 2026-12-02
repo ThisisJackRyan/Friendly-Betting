@@ -20,7 +20,7 @@
 // friends-open.png, and the settled reveal with Share as image under Share
 // the result, winner-card-reveal.png, and the winner card PNG that button
 // makes, winner-card.png, and the same for long text and many winners,
-// winner-card-long.png, and F8: Call off on an open tally,
+// winner-card-long.png, and F8: Call off in the Manage bet sheet on an open bet,
 // f8-call-off-button.png, its confirm, f8-call-off-confirm.png, the reveal
 // with its Undo countdown, f8-undo-countdown.png, and the tally once called
 // off, f8-called-off.png, and Account on My bets at 390px wide: the sheet,
@@ -357,7 +357,21 @@ async function makeBet(page) {
   await page.getByLabel('Stake', { exact: true }).fill('$20 pot');
   await page.getByRole('button', { name: 'Text friends', exact: true }).click();
   await page.waitForURL(`**/b/${CODE}`);
-  await page.locator('.tally-share.is-nudge').waitFor();
+  await page.locator('.tally-share').waitFor();
+}
+
+// The creator's Manage bet sheet on /b/, once it is up. Pick the winner (while
+// picks are open), the close time, Stop voting and Call off live there.
+async function openManage(page) {
+  await page.getByRole('button', { name: 'Manage bet', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Manage bet' });
+  await sheet.waitFor();
+  return sheet;
+}
+
+async function tapManageRow(page, row) {
+  const sheet = await openManage(page);
+  await sheet.getByRole('button', { name: row, exact: true }).click();
 }
 
 // The tally's Text the crew with ads on: the web house ad comes up first.
@@ -372,24 +386,17 @@ async function inviteAd(page) {
 async function settleAd(page) {
   await page.goto(`/b/${CODE}`);
   await page.locator('.bars').first().waitFor();
-  await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
+  await tapManageRow(page, 'Pick the winner');
   await page.getByRole('dialog', { name: 'Ad', exact: true }).waitFor();
 }
 
-// Bring a control into view near the bottom of the tally.
-async function showControl(page, locator) {
-  await locator.evaluate((node) => {
-    const scroller = node.closest('.scroll');
-    scroller.scrollTop += node.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom + 24;
-  });
-}
-
+// Call off, in the Manage bet sheet on the creator's open bet.
 async function openCallOff(page) {
   await page.goto(`/b/${CODE}`);
   await page.locator('.bars').first().waitFor();
-  const button = page.getByRole('button', { name: 'Call off', exact: true });
+  const sheet = await openManage(page);
+  const button = sheet.getByRole('button', { name: 'Call off', exact: true });
   await button.waitFor();
-  await showControl(page, button);
   return button;
 }
 
@@ -490,7 +497,7 @@ const SHOTS = [
     async run(page) {
       await page.goto(`/b/${CODE}`);
       await page.locator('.bars').first().waitFor();
-      await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
+      await tapManageRow(page, 'Pick the winner');
       await page.getByRole('button', { name: 'Chiefs -3', exact: true }).click();
       await page.getByRole('button', { name: 'Settle & notify', exact: true }).click();
       const undo = page.getByRole('button', { name: 'Undo', exact: true });
@@ -878,7 +885,7 @@ const SHOTS = [
       async run(page) {
         await page.goto(`/b/${CODE}`);
         await page.locator('.bars').first().waitFor();
-        await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
+        await tapManageRow(page, 'Pick the winner');
         await page.getByRole('button', { name: PROPS10_LABELS[9], exact: true }).click();
         await page.getByRole('button', { name: 'Settle & notify', exact: true }).waitFor();
         await showBars(page, '.settle');

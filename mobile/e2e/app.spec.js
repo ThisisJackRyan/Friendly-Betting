@@ -110,6 +110,15 @@ test('browser back walks the create steps and keeps the draft', async ({ page })
 // returns them before the server time arrives, so the Undo countdown runs.
 // Without it settledAt is a number, as an older build wrote: no Undo, like a
 // settle already saved past its window.
+// The creator's bet page keeps Pick the winner, the close time, Stop voting
+// and Call off in the Manage bet sheet. Opens it and taps `row`.
+const manageBet = (page) => page.getByRole('button', { name: 'Manage bet', exact: true });
+const manageSheet = (page) => page.getByRole('dialog', { name: 'Manage bet' });
+async function tapManageRow(page, row) {
+  await manageBet(page).click();
+  await manageSheet(page).getByRole('button', { name: row, exact: true }).click();
+}
+
 async function mockCrew(page, { votes, share, patch, serverTime = false } = {}) {
   const bet = {
     id: 'crew123', code: 'crew123', schemaVersion: 2, type: 'money-line',
@@ -233,8 +242,10 @@ test('making a bet lands on its bet page, opens the share sheet once, and back g
   await expect(page.getByRole('heading', { name: 'What’s your call?' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'The group’s picks' })).toHaveCount(0);
   const button = page.getByRole('button', { name: 'Text the crew', exact: true });
-  await expect(button).toHaveClass(/cta-nudge/);
-  await expect(page.locator('.tally-share.is-nudge')).toBeVisible();
+  await expect(button).toHaveClass(/cta/);
+  // The plain green button, no halo; Manage bet under it.
+  await expect(page.locator('.is-nudge, .cta-nudge')).toHaveCount(0);
+  await expect(manageBet(page)).toHaveAttribute('aria-haspopup', 'dialog');
   // No link under the invite: no raw vote URL, and no Wanna vote? (the creator picks right here).
   await expect(page.locator('.tally-share a')).toHaveCount(0);
   await expect(page.locator('.tally-share')).not.toContainText('/b/crew123');
@@ -342,7 +353,12 @@ test('after Create, the creator picks on the same page and keeps the tally with 
   await expect(page.getByRole('heading', { name: 'What’s your call?' })).toBeVisible();
   // The vote first: no tally or voter names until the creator picks.
   await expect(page.locator('.bars, .voter-list')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Pick the winner', exact: true })).toBeVisible();
+  // 0 picks: no picks and stakes row, no helper line, no name field.
+  await expect(page.locator('.bet-facts')).toHaveCount(0);
+  await expect(page.getByText('One pick. No account needed.')).toHaveCount(0);
+  await expect(page.getByLabel(/Your name/)).toHaveCount(0);
+  await expect(manageBet(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pick the winner', exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('creator-bet-page.png'), animations: 'disabled', scale: 'css' });
 
   await page.getByRole('button', { name: 'Bears', exact: true }).click();
@@ -350,9 +366,16 @@ test('after Create, the creator picks on the same page and keeps the tally with 
   await expect(page).toHaveURL(/\/b\/crew123$/);
   await expect(page.locator('.voted-in .voter-list')).toContainText('Jack');
   await expect(page.getByRole('button', { name: 'Text the crew', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Pick the winner', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Stop voting', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Call off', exact: true })).toBeVisible();
+  await expect(page.locator('.bet-facts')).toContainText('1 pick');
+  await manageBet(page).click();
+  const sheet = manageSheet(page);
+  for (const row of ['Pick the winner', 'Set close time', 'Stop voting', 'Call off', 'Cancel']) {
+    await expect(sheet.getByRole('button', { name: row, exact: true })).toBeVisible();
+  }
+  await page.screenshot({ path: testInfo.outputPath('manage-bet-sheet.png'), animations: 'disabled', scale: 'css' });
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(manageBet(page)).toBeFocused();
   await expect(page.getByRole('link', { name: 'Wanna vote?', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'See the picks', exact: true })).toHaveCount(0);
   // Picking never reopens the share sheet, nor does a reload.
@@ -397,7 +420,7 @@ test('with no share sheet and no clipboard, the bet page shows the whole invite 
   page.on('pageerror', (error) => errors.push(error.message));
   await mockCrew(page, { votes: [], share: 'none' });
   await page.goto('/b/crew123');
-  const card = page.locator('.tally-share.is-nudge');
+  const card = page.locator('.tally-share');
   await expect(card).toBeVisible();
   await expect(card.locator('.manual-message')).toHaveCount(0);
   await page.getByRole('button', { name: 'Text the crew', exact: true }).click();
@@ -541,7 +564,7 @@ test('with ads on, the share sheet after Create goes through the ad and thank-yo
 // Pick the winner on the bet page, Packers wins (Sam's pick).
 async function settleOnPackers(page) {
   await page.goto('/b/crew123');
-  await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
+  await tapManageRow(page, 'Pick the winner');
   await page.getByRole('button', { name: 'Packers', exact: true }).click();
   await page.getByRole('button', { name: 'Settle & notify', exact: true }).click();
 }
@@ -567,13 +590,13 @@ test('Pick the winner with ads on: the house ad, the thank-you, then the picker;
   await mockCrew(page, { share: 'dismiss', serverTime: true });
   await enableAds(page);
   await page.goto('/b/crew123');
-  const pickWinner = page.getByRole('button', { name: 'Pick the winner', exact: true });
-  await pickWinner.click();
+  await tapManageRow(page, 'Pick the winner');
 
   const ad = page.getByRole('dialog', { name: 'Ad', exact: true });
   await expect(ad).toBeVisible();
   await expect(page.getByText('Who won?')).toHaveCount(0);
-  await expect(pickWinner).toBeDisabled();
+  await expect(manageSheet(page)).toHaveCount(0);
+  await expect(manageBet(page)).toBeDisabled();
   await ad.getByRole('button', { name: 'Close ad' }).click();
   await expect(ad).toHaveCount(0);
 
@@ -617,7 +640,7 @@ test('with ads on, a settle with no Undo (an older settledAt) still has no ad af
   await mockCrew(page, { share: 'dismiss' });
   await enableAds(page);
   await page.goto('/b/crew123');
-  await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
+  await tapManageRow(page, 'Pick the winner');
   const ad = page.getByRole('dialog', { name: 'Ad', exact: true });
   await ad.getByRole('button', { name: 'Close ad' }).click();
   await page.getByRole('dialog', { name: thanksLine }).click();
@@ -655,8 +678,10 @@ test('after a settle the creator can Undo for 30s, back to the open bet', async 
   await expect(page.getByRole('button', { name: 'Share the result', exact: true })).toHaveCount(0);
   await expect(shareImage).toHaveCount(0);
   await expect(page.locator('.voted-in .voter-list').first()).toContainText('Jack');
-  await expect(page.getByRole('button', { name: 'Pick the winner', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Call off', exact: true })).toBeVisible();
+  await manageBet(page).click();
+  await expect(manageSheet(page).getByRole('button', { name: 'Pick the winner', exact: true })).toBeVisible();
+  await expect(manageSheet(page).getByRole('button', { name: 'Call off', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   expect(await page.evaluate(() => window.undoCalls)).toBe(1);
   expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('crew-bet')))).toMatchObject({ status: 'open', winnerId: null });
 
@@ -674,24 +699,25 @@ test('Call off on an open bet: confirm, then the called-off result', async ({ pa
   page.on('pageerror', (error) => errors.push(error.message));
   await mockCrew(page, { share: 'dismiss' });
   await page.goto('/b/crew123');
-  const callOff = page.getByRole('button', { name: 'Call off', exact: true });
-  await expect(callOff).toBeVisible();
+  await expect(manageBet(page)).toBeVisible();
 
-  await callOff.click();
+  await tapManageRow(page, 'Call off');
+  await expect(manageSheet(page)).toHaveCount(0);
   const dialog = page.getByRole('dialog', { name: 'Call off this bet?' });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Nobody wins this one.');
   await page.screenshot({ path: testInfo.outputPath('call-off-confirm.png'), animations: 'disabled', scale: 'css' });
   await dialog.getByRole('button', { name: 'Keep it', exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(manageBet(page)).toBeFocused();
   expect(await page.evaluate(() => window.callOffCalls)).toBeUndefined();
 
-  await callOff.click();
+  await tapManageRow(page, 'Call off');
   await dialog.getByRole('button', { name: 'Call off bet', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(settledRegion(page)).toContainText('This bet was called off.');
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
-  await expect(callOff).toHaveCount(0);
+  await expect(manageBet(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Pick the winner', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Text the crew', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Share the result', exact: true })).toHaveCount(0);
@@ -729,7 +755,7 @@ for (const [side, winner, ping, headline, subline, previewLines] of [
     page.on('pageerror', (error) => console.error('App preview error:', error.message));
     await mockCrew(page);
     await page.goto('/b/crew123');
-    await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
+    await tapManageRow(page, 'Pick the winner');
     await page.getByRole('button', { name: side, exact: true }).click();
     const preview = page.getByRole('region', { name: 'Result preview' });
     await expect(preview.getByRole('heading', { level: 2 })).toHaveText(previewLines[0]);
@@ -1160,7 +1186,8 @@ test('My bets with the paywall on: the Go Pro chip right of the heading, and Fri
 test('a pick and a name edit land in the tally, merged with the older picks', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await mockCrew(page, { votes: [{ voterId: 'sam', name: 'Sam', optionId: 'b' }], share: 'dismiss' });
+  // Jack as a friend on Maya's bet: the creator has no name field.
+  await mockCrew(page, { votes: [{ voterId: 'sam', name: 'Sam', optionId: 'b' }], share: 'dismiss', patch: { createdByID: 'maya', createdByName: 'Maya' } });
 
   await page.goto('/b/crew123');
   const name = page.getByLabel(/Your name/);
