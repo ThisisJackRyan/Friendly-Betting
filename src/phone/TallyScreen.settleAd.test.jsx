@@ -99,6 +99,7 @@ jest.mock('./share', () => ({
 jest.mock('../ads/adService', () => ({
   canShowInterstitial: jest.fn(() => true),
   showInterstitial: jest.fn(),
+  preloadInterstitial: jest.fn(async () => {}),
 }));
 
 jest.mock('../ads/HouseAd', () => ({ showHouseAd: jest.fn() }));

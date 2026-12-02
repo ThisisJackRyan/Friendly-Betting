@@ -30,6 +30,7 @@ import { buildReveal } from './reveal';
 import { prefersReducedMotion } from './createMotion';
 import { useInviteShare } from '../ads/useInviteShare';
 import { useSettleAd } from '../ads/useSettleAd';
+import { canShowInterstitial, preloadInterstitial } from '../ads/adService';
 import { focusIsFree } from '../ads/AdThanks';
 import CloseTimeEditor from './CloseTimeEditor';
 import { CLOSE_TIME_COPY, useCloseTick } from './closeTime';
@@ -201,6 +202,18 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
         setOptIn('done');
       });
   }, [betId]);
+
+  // The creator's own unsettled bet: load the next likely ad, once per bet.
+  // Right after Create that is the invite (the share sheet opens by itself),
+  // otherwise the settle ad on Pick the winner. Never for anyone else.
+  const preloadedFor = useRef('');
+  const ownOpenBet = Boolean(bet) && canSettleBet(user, bet) && !isFinished(bet);
+  useEffect(() => {
+    if (!ownOpenBet || preloadedFor.current === betId) return;
+    preloadedFor.current = betId;
+    const placement = fresh.current && votingOpen(bet) && canShowInterstitial('invite') ? 'invite' : 'settle';
+    preloadInterstitial(placement);
+  }, [betId, ownOpenBet]);
 
   // Either button (or Escape, or the scrim): the sheet goes, then the share.
   const closeOptIn = () => {

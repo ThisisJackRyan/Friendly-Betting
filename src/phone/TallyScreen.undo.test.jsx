@@ -92,6 +92,7 @@ jest.mock('./share', () => ({
 jest.mock('../ads/adService', () => ({
   canShowInterstitial: jest.fn(() => false),
   showInterstitial: jest.fn(),
+  preloadInterstitial: jest.fn(async () => {}),
 }));
 
 const creator = { uid: 'creator-1', providerData: [{ providerId: 'phone' }] };

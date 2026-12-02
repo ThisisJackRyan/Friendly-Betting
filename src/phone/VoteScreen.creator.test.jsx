@@ -69,6 +69,7 @@ jest.mock('./share', () => ({
 jest.mock('../ads/adService', () => ({
   canShowInterstitial: jest.fn(() => false),
   showInterstitial: jest.fn(),
+  preloadInterstitial: jest.fn(async () => {}),
 }));
 
 jest.mock('./ResultsMenu', () => () => <span data-testid="results-menu" />);
