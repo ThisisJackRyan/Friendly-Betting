@@ -33,6 +33,7 @@ import { checkFirstBet, firstBetCheckPossible } from './pushOptIn';
 import CreatePick from './CreatePick';
 import Landing from './Landing';
 import AppHeader from './AppHeader';
+import { preloadInterstitial } from '../ads/adService';
 
 const COPY = {
   newBet: 'New bet',
@@ -230,6 +231,11 @@ const CreateForm = () => {
   useLayoutEffect(() => {
     setPinPhoneTabs(false);
   }, [setPinPhoneTabs]);
+
+  // The share sheet after Create may open with the invite ad: load it now.
+  useEffect(() => {
+    preloadInterstitial('invite');
+  }, []);
 
   useEffect(() => {
     if (invalidRoute) router.replace('/new');

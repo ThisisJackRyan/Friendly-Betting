@@ -77,6 +77,7 @@ jest.mock('../platform/runtime', () => ({
 jest.mock('../ads/adService', () => ({
   canShowInterstitial: jest.fn(() => true),
   showInterstitial: jest.fn(),
+  preloadInterstitial: jest.fn(async () => {}),
 }));
 
 const creator = { uid: 'creator-1', phoneNumber: '+15551234567', providerData: [{ providerId: 'phone' }] };

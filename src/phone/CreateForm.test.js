@@ -13,6 +13,7 @@ import { checkFirstBet, firstBetCheckPossible } from './pushOptIn';
 import { sendPhoneCode, verifyPhoneCode } from './creatorAuth';
 import { AUTH_COPY, codeSentCopy, PERSON_CHECK_CANCELLED } from './creatorSession';
 import { shareMessage } from './share';
+import { preloadInterstitial } from '../ads/adService';
 import { navigation } from 'next/navigation';
 import { SLIDE_MS } from './createMotion';
 
@@ -57,6 +58,8 @@ jest.mock('./identity', () => ({
 jest.mock('./share', () => ({
   shareMessage: jest.fn(async () => 'copied'),
 }));
+
+jest.mock('../ads/adService', () => ({ preloadInterstitial: jest.fn(async () => {}) }));
 
 beforeEach(() => {
   mockIdentity.user = phoneCreator;
@@ -118,6 +121,15 @@ function expectAuthHeaderHome(pane, title) {
   expect(row.textContent).not.toMatch(/friendly/i);
   expect(pane.querySelector('.wordmark')).toBeNull();
 }
+
+test('Create preloads the invite ad once, on mount', async () => {
+  preloadInterstitial.mockClear();
+  const view = renderForm();
+  expect(preloadInterstitial.mock.calls).toEqual([['invite']]);
+  await userEvent.click(screen.getAllByRole('button')[0]);
+  view.rerender(<CreateForm />);
+  expect(preloadInterstitial).toHaveBeenCalledTimes(1);
+});
 
 test('step 1 is the type picker and back returns home', async () => {
   renderForm();
@@ -430,7 +442,7 @@ describe('close time', () => {
     expect(removeButton()).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBeNull();
   });
 
@@ -445,7 +457,7 @@ describe('close time', () => {
     expect(screen.queryByText(PAST_MSG)).not.toBeInTheDocument();
     expect(closesInput()).not.toHaveAttribute('aria-invalid');
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBeNull();
   });
 
@@ -459,7 +471,7 @@ describe('close time', () => {
     expect(removeButton()).not.toBeInTheDocument();
     expect(placeholder()).toHaveTextContent('No cutoff');
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBeNull();
   });
 
@@ -484,7 +496,7 @@ describe('close time', () => {
     expect(removeButton()).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBeNull();
   });
 
@@ -499,7 +511,7 @@ describe('close time', () => {
     expect(removeButton()).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBe(new Date(2026, 10, 29, 12, 1).getTime());
   });
 
@@ -521,7 +533,7 @@ describe('close time', () => {
     expect(removeButton()).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBe(new Date(2026, 10, 29, 12, 1).getTime());
   });
 

@@ -109,7 +109,7 @@ test('browser back walks the create steps and keeps the draft', async ({ page })
 // `serverTime`: settles come back with settledAt null, as the real settleBet
 // returns them before the server time arrives, so the Undo countdown runs.
 // Without it settledAt is a number, as an older build wrote: no Undo, like a
-// settle already saved past its window, the one case the settle ad covers.
+// settle already saved past its window.
 async function mockCrew(page, { votes, share, patch, serverTime = false } = {}) {
   const bet = {
     id: 'crew123', code: 'crew123', schemaVersion: 2, type: 'money-line',
@@ -416,7 +416,7 @@ async function enableAds(page, { lastShownAt, cappedToday } = {}) {
   await page.route('**/src/ads/config.js*', async (route) => {
     const response = await route.fetch();
     const body = (await response.text()).replace(
-      /export function adsEnabled\(\) \{[\s\S]*?\n\}/,
+      /export function adsEnabled\([^)]*\) \{[\s\S]*?\n\}/,
       'export function adsEnabled() { return true; }',
     );
     if (!body.includes('return true;')) throw new Error('adsEnabled not found in config.js');
@@ -558,61 +558,73 @@ test('settle with ads off (the default): straight to the reveal as before', asyn
   expect(errors).toEqual([]);
 });
 
-test('settle with ads on: no ad and no thank-you, straight to the reveal with the full 30s Undo', async ({ page }) => {
+test('Pick the winner with ads on: the house ad, the thank-you, then the picker; the settle has no ad and the full 30s Undo', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.clock.install();
   await mockCrew(page, { share: 'dismiss', serverTime: true });
   await enableAds(page);
-  await settleOnPackers(page);
-  await expect(settledRegion(page)).toContainText('Packers won');
-  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
-  await expect(page.locator('.undo-settle-count')).toHaveText('30s');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator('[data-house-ad-host]')).toHaveCount(0);
-  // Not later either, and the settle caps are not touched.
-  await page.clock.runFor(31000);
-  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator('[data-house-ad-host]')).toHaveCount(0);
-  expect(await page.evaluate(() => localStorage.getItem('fb.ads.caps.v1'))).toBeNull();
-  expect(errors).toEqual([]);
-});
-
-test('settle with ads on and no Undo (an older settledAt): the house ad, then the thank-you, then the reveal once', async ({ page }) => {
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await mockCrew(page, { share: 'dismiss' });
-  await enableAds(page);
-  await settleOnPackers(page);
+  await page.goto('/b/crew123');
+  const pickWinner = page.getByRole('button', { name: 'Pick the winner', exact: true });
+  await pickWinner.click();
 
   const ad = page.getByRole('dialog', { name: 'Ad', exact: true });
   await expect(ad).toBeVisible();
-  // Saved already (the snapshot flipped), but the reveal waits behind the ad.
-  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('crew-bet')).winnerId)).toBe('b');
-  await expect(settledRegion(page)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Settling…', exact: true })).toBeDisabled();
+  await expect(page.getByText('Who won?')).toHaveCount(0);
+  await expect(pickWinner).toBeDisabled();
   await ad.getByRole('button', { name: 'Close ad' }).click();
   await expect(ad).toHaveCount(0);
 
   const thanks = page.getByRole('dialog', { name: thanksLine });
   await expect(thanks).toBeVisible();
-  await expect(thanks).toContainText(thanksLine);
-  await expect(settledRegion(page)).toHaveCount(0);
   // No button text; the whole layer is the control, named by the line.
   await expect(thanks.getByRole('button', { name: thanksLine })).toBeFocused();
+  await expect(page.getByText('Who won?')).toHaveCount(0);
   // It continues by itself after 1.5 s, with no tap.
-  await expect(thanks).toHaveCount(0, { timeout: 4000 });
-  await expect(settledRegion(page)).toHaveCount(1);
+  await page.clock.runFor(1600);
+  await expect(thanks).toHaveCount(0);
+  await expect(page.getByText('Who won?')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bears', exact: true })).toBeFocused();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fb.ads.caps.v1')).counts)).toEqual({ settle: 1 });
+
+  await page.getByRole('button', { name: 'Packers', exact: true }).click();
+  await page.getByRole('button', { name: 'Settle & notify', exact: true }).click();
   await expect(settledRegion(page)).toContainText('Packers won');
-  await expect(page.getByRole('button', { name: 'Pick the winner', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+  await expect(page.locator('.undo-settle-count')).toHaveText('30s');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('[data-house-ad-host]')).toHaveCount(0);
+  // Not later either.
+  await page.clock.runFor(31000);
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('[data-house-ad-host]')).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('fb.ads.caps.v1')).counts)).toEqual({ settle: 1 });
 
   // Share the result was not opened by the ad flow; it still takes a tap.
   expect(await crewShares(page)).toEqual([]);
   await page.getByRole('button', { name: 'Share the result', exact: true }).click();
   await expect.poll(() => crewShares(page)).toHaveLength(1);
   expect((await crewShares(page))[0]).toContain('Winning pick:\nPackers\n\nStakes:\n$20 pot\n');
+  expect(errors).toEqual([]);
+});
+
+test('with ads on, a settle with no Undo (an older settledAt) still has no ad after Settle & notify', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await mockCrew(page, { share: 'dismiss' });
+  await enableAds(page);
+  await page.goto('/b/crew123');
+  await page.getByRole('button', { name: 'Pick the winner', exact: true }).click();
+  const ad = page.getByRole('dialog', { name: 'Ad', exact: true });
+  await ad.getByRole('button', { name: 'Close ad' }).click();
+  await page.getByRole('dialog', { name: thanksLine }).click();
+  await page.getByRole('button', { name: 'Packers', exact: true }).click();
+  await page.getByRole('button', { name: 'Settle & notify', exact: true }).click();
+  await expect(settledRegion(page)).toContainText('Packers won');
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('[data-house-ad-host]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -694,7 +706,7 @@ test('Call off on an open bet: confirm, then the called-off result', async ({ pa
   expect(errors).toEqual([]);
 });
 
-test('settle with ads on but the settle ad capped for today: straight to the reveal', async ({ page }) => {
+test('settle with ads on but the settle ad capped for today: the picker opens at once, then the reveal', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await mockCrew(page, { share: 'dismiss' });

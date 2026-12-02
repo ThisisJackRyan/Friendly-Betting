@@ -39,23 +39,58 @@ test('Info.plist: the ATT string is the final UX copy, and the SKAdNetwork list 
   expect(block.match(/<dict>/g)).toHaveLength(entries.length);
 });
 
-test('ads are off unless the flag is exactly 1', () => {
-  const flag = process.env.NEXT_PUBLIC_ADS_ENABLED;
-  try {
-    delete process.env.NEXT_PUBLIC_ADS_ENABLED;
+describe('adsEnabled(os)', () => {
+  const saved = {
+    ads: process.env.NEXT_PUBLIC_ADS_ENABLED,
+    ios: process.env.NEXT_PUBLIC_IOS_ADS,
+  };
+  const restore = (key, value) => {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  };
+  const setFlags = ({ ads, ios }) => {
+    restore('NEXT_PUBLIC_ADS_ENABLED', ads);
+    restore('NEXT_PUBLIC_IOS_ADS', ios);
+  };
+  afterEach(() => setFlags(saved));
+
+  const PLATFORMS = ['web', 'android', 'ios', undefined, 'windows'];
+
+  test('everything off with neither flag', () => {
+    setFlags({});
+    PLATFORMS.forEach((os) => expect(adsEnabled(os)).toBe(false));
+  });
+
+  test('NEXT_PUBLIC_ADS_ENABLED=1 turns every platform on, and only exactly "1"', () => {
+    setFlags({ ads: '1' });
+    PLATFORMS.forEach((os) => expect(adsEnabled(os)).toBe(true));
+    setFlags({ ads: 'true' });
+    PLATFORMS.forEach((os) => expect(adsEnabled(os)).toBe(false));
+  });
+
+  test('NEXT_PUBLIC_IOS_ADS=1 turns on iOS only: web, Android and unknown stay off', () => {
+    setFlags({ ios: '1' });
+    expect(adsEnabled('ios')).toBe(true);
+    expect(adsEnabled('web')).toBe(false);
+    expect(adsEnabled('android')).toBe(false);
     expect(adsEnabled()).toBe(false);
-    process.env.NEXT_PUBLIC_ADS_ENABLED = 'true';
-    expect(adsEnabled()).toBe(false);
-    process.env.NEXT_PUBLIC_ADS_ENABLED = '1';
-    expect(adsEnabled()).toBe(true);
-  } finally {
-    if (flag === undefined) delete process.env.NEXT_PUBLIC_ADS_ENABLED;
-    else process.env.NEXT_PUBLIC_ADS_ENABLED = flag;
-  }
+    expect(adsEnabled('windows')).toBe(false);
+  });
+
+  test('NEXT_PUBLIC_IOS_ADS anything but "1" leaves iOS off', () => {
+    ['', '0', 'true'].forEach((ios) => {
+      setFlags({ ios });
+      expect(adsEnabled('ios')).toBe(false);
+    });
+  });
 });
 
-test('limits: 3 minutes between interstitials, 5 second timeout, a default placement', () => {
-  expect(AD_LIMITS.minIntervalMs).toBe(180000);
-  expect(AD_LIMITS.timeoutMs).toBe(5000);
+test('limits: 60 seconds between interstitials, 3 second timeout, preload kept 50 minutes, a default placement', () => {
+  expect(AD_LIMITS.minIntervalMs).toBe(60000);
+  expect(AD_LIMITS.timeoutMs).toBe(3000);
+  expect(AD_LIMITS.preloadMaxAgeMs).toBe(50 * 60 * 1000);
+  expect(AD_LIMITS.maxPerDay).toBe(4);
+  expect(AD_LIMITS.placements.invite.maxPerSession).toBe(1);
+  expect(AD_LIMITS.placements.settle.maxPerSession).toBe(1);
   expect(placementLimits('anything')).toBe(AD_LIMITS.placements.default);
 });

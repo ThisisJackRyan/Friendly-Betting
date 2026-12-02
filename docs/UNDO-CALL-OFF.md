@@ -47,13 +47,10 @@ countdown then runs from the moment this screen's settle saved.
 
 ## Ads
 
-A settle with Undo shows no ad: it saves, then goes straight to the reveal with the full
-30s countdown. No interstitial and no thank-you, before or after, and nothing counts
-against the settle caps. Time on an ad would come out of the window, and an ad later on
-is not at a natural transition (docs/ADS.md, Settle interstitial). Undoing and settling
-again is the same. The settle ad gate is left in place for a settle that comes back with
-no Undo (one already saved past its window, from a stale screen). Undo and Call off never
-show an ad.
+Settle & notify shows no ad: it saves, then goes straight to the reveal with the full 30s
+countdown. No interstitial and no thank-you, before or after, so the whole window is there to
+use. The settle ad runs earlier, on Pick the winner, before the picker opens (docs/ADS.md,
+Settle interstitial). Undo and Call off never show an ad.
 
 ## Result texts
 

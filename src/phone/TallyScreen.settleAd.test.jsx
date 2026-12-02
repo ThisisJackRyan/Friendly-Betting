@@ -7,16 +7,16 @@ import { canShowInterstitial, showInterstitial } from '../ads/adService';
 import { AD_THANKS_LINE } from '../ads/AdThanks';
 import { showHouseAd } from '../ads/HouseAd';
 import { capReason } from '../ads/caps';
+import { AD_LIMITS } from '../ads/config';
 import { buildSettlement } from './settlement';
 import { navigation } from 'next/navigation';
 
-// The settle ad on the tally. A fresh settle has Undo, so it goes straight
-// to the reveal with no ad and no thank-you (docs/ADS.md). The gate is still
-// there for a settle that comes back with no Undo: one already saved, past
-// its window, that a stale screen settles again. settleBet is the real one
-// (src/phone/api.js) on a mocked Firestore transaction, so the result-text
-// request it makes is the real call; the ad service is mocked, and a few
-// tests hand it to the real one (src/ads/settleGate.test.js covers the gate).
+// The settle ad on the tally: on the creator's tap on Pick the winner, before
+// the winner picker opens (docs/ADS.md). Settle & notify, the reveal and Undo
+// never wait on an ad. settleBet is the real one (src/phone/api.js) on a
+// mocked Firestore transaction, so the result-text request it makes is the
+// real call; the ad service is mocked, and a few tests hand it to the real
+// one (src/ads/settleGate.test.js covers the gate).
 jest.mock('next/navigation');
 jest.mock('next/link');
 
@@ -100,6 +100,7 @@ jest.mock('./share', () => ({
 jest.mock('../ads/adService', () => ({
   canShowInterstitial: jest.fn(() => true),
   showInterstitial: jest.fn(),
+  preloadInterstitial: jest.fn(async () => {}),
 }));
 
 jest.mock('../ads/HouseAd', () => ({ showHouseAd: jest.fn() }));
@@ -111,6 +112,8 @@ const thanks = () => screen.queryByRole('dialog', { name: AD_THANKS_LINE });
 const revealRegion = () => screen.queryByRole('region', { name: 'Settled result' });
 const undoButton = () => screen.queryByRole('button', { name: 'Undo' });
 const undoCount = () => document.querySelector('.undo-settle-count');
+const pickWinner = () => screen.queryByRole('button', { name: 'Pick the winner' });
+const picker = () => screen.queryByText('Who won?');
 const CAPS_KEY = 'fb.ads.caps.v1';
 const adsFlag = process.env.NEXT_PUBLIC_ADS_ENABLED;
 let stored;
@@ -182,253 +185,116 @@ async function advance(ms) {
   }
 }
 
-// Pick the winner, pick No, then Settle & notify.
-async function settleOnNo() {
-  await tap(screen.getByRole('button', { name: 'Pick the winner' }));
+const pushSettled = () => act(async () => { mockSnapshot.push?.({ ...stored }); });
+
+// Pick the winner, through the thank-you if an ad showed.
+async function openPicker() {
+  await tap(pickWinner());
+  if (thanks()) await tap(screen.getByText(AD_THANKS_LINE));
+}
+
+// Pick No, then Settle & notify.
+async function settleNo() {
   await tap(screen.getByRole('button', { name: 'No' }));
   await tap(screen.getByRole('button', { name: 'Settle & notify' }));
 }
 
-// What Firestore's listener does once the write lands.
-const pushSettled = () => act(async () => { mockSnapshot.push?.({ ...stored }); });
-
 // The stale screen: the tally still shows the bet open, but it was settled
 // on No already (another of the creator's tabs), so settleBet hands that
-// settle back. By default it was two minutes ago, past the Undo window.
+// settle back. Two minutes ago, past the Undo window.
 const longAgo = () => ({ seconds: Math.floor(Date.now() / 1000) - 120, nanoseconds: 0 });
 function alreadySettled(settledAt = longAgo()) {
   stored = { ...JSON.parse(JSON.stringify(openBet)), status: 'closed', winnerId: 'b', settlement: buildSettlement(openBet, 'b'), settledAt };
 }
 
-// The real ad service and caps (flag on, web, house ad mocked) in place of the mock.
-function useRealAdService() {
-  process.env.NEXT_PUBLIC_ADS_ENABLED = '1';
+// The real ad service and caps (web, house ad mocked) in place of the mock.
+function useRealAdService({ enabled = true } = {}) {
+  if (enabled) process.env.NEXT_PUBLIC_ADS_ENABLED = '1';
+  else delete process.env.NEXT_PUBLIC_ADS_ENABLED;
   const real = jest.requireActual('../ads/adService');
   real.__resetAdsForTests();
   canShowInterstitial.mockImplementation(real.canShowInterstitial);
   showInterstitial.mockImplementation(real.showInterstitial);
 }
 
-describe('a fresh settle, with Undo', () => {
-  test('no settle ad and no thank-you: the reveal right after the save, with the full 30s Undo', async () => {
+describe('Pick the winner with no ad to try', () => {
+  test('the picker opens synchronously inside the tap, with no ad call (flag off, Pro, capped)', async () => {
+    canShowInterstitial.mockReturnValue(false);
     await renderTally();
-    jest.useFakeTimers();
-    await settleOnNo();
-    await settle();
+    act(() => { fireEvent.click(pickWinner()); });
+    expect(picker()).toBeInTheDocument();
+    expect(canShowInterstitial).toHaveBeenCalledWith('settle');
     expect(showInterstitial).not.toHaveBeenCalled();
     expect(thanks()).not.toBeInTheDocument();
-    expect(mockLog).toEqual(['saved', 'texts:abc123']);
-    expect(stored).toMatchObject({ status: 'closed', winnerId: 'b' });
-    expect(revealRegion()).toHaveTextContent('No won');
-    expect(undoButton()).toBeEnabled();
-    expect(undoCount()).toHaveTextContent('30s');
-    // Nothing comes later either: no ad while the window runs, or after it.
-    await advance(10000);
-    expect(undoCount()).toHaveTextContent('20s');
-    await advance(25000);
-    expect(undoButton()).not.toBeInTheDocument();
-    expect(showInterstitial).not.toHaveBeenCalled();
-    expect(thanks()).not.toBeInTheDocument();
-    expect(revealRegion()).toHaveTextContent('No won');
   });
 
-  test('the snapshot landing first is no hold: the reveal and Undo as soon as the save resolves', async () => {
-    let saved;
-    runTransaction.mockImplementation((_db, run) => new Promise((resolve) => { saved = () => resolve(run({
-      get: async () => ({ exists: () => true, data: () => JSON.parse(JSON.stringify(stored)) }),
-      update: (_ref, patch) => { stored = { ...stored, ...patch }; },
-    })); }));
+  test('with the real ad service and the flag off: synchronous, and no caps touched', async () => {
+    useRealAdService({ enabled: false });
     await renderTally();
-    await settleOnNo();
-    await act(async () => { saved(); });
-    await pushSettled();
+    act(() => { fireEvent.click(pickWinner()); });
+    expect(picker()).toBeInTheDocument();
     expect(showInterstitial).not.toHaveBeenCalled();
-    expect(thanks()).not.toBeInTheDocument();
-    expect(screen.getAllByRole('region', { name: 'Settled result' })).toHaveLength(1);
-    expect(undoCount()).toHaveTextContent('30s');
-  });
-
-  test('with the real ad service and the flag on: no ad, and the settle caps are not touched', async () => {
-    useRealAdService();
-    await renderTally();
-    await settleOnNo();
-    await settle();
-    expect(showHouseAd).not.toHaveBeenCalled();
-    expect(showInterstitial).not.toHaveBeenCalled();
-    expect(thanks()).not.toBeInTheDocument();
-    expect(undoCount()).toHaveTextContent('30s');
-    expect(window.localStorage.getItem(CAPS_KEY)).toBeNull();
-    expect(capReason('settle')).toBe('');
-
-    // Undo and settle again: still no ad, still nothing counted.
-    await tap(undoButton());
-    expect(revealRegion()).not.toBeInTheDocument();
-    await settleOnNo();
-    await settle();
-    expect(revealRegion()).toHaveTextContent('No won');
-    expect(undoCount()).toHaveTextContent('30s');
     expect(showHouseAd).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(CAPS_KEY)).toBeNull();
-    expect(capReason('settle')).toBe('');
   });
 
-  test('a settle already saved but still in its window has Undo too: no ad', async () => {
-    alreadySettled({ seconds: Math.floor(Date.now() / 1000) - 10, nanoseconds: 0 });
+  test('a throwing precheck opens the picker', async () => {
+    canShowInterstitial.mockImplementation(() => { throw new Error('boom'); });
     await renderTally();
-    await settleOnNo();
-    await settle();
+    act(() => { fireEvent.click(pickWinner()); });
+    expect(picker()).toBeInTheDocument();
     expect(showInterstitial).not.toHaveBeenCalled();
-    expect(thanks()).not.toBeInTheDocument();
-    expect(revealRegion()).toHaveTextContent('No won');
-    expect(undoButton()).toBeEnabled();
   });
 });
 
-describe('a settle with no Undo (already saved, from a stale screen)', () => {
-  beforeEach(() => {
-    alreadySettled();
-  });
-
-  test('with the real ad service: the settle ad shows and is counted', async () => {
-    useRealAdService();
-    await renderTally();
-    await settleOnNo();
-    await settle();
-    expect(showHouseAd).toHaveBeenCalledTimes(1);
-    expect(thanks()).toBeInTheDocument();
-    expect(JSON.parse(window.localStorage.getItem(CAPS_KEY)).counts).toEqual({ settle: 1 });
-    expect(capReason('settle')).not.toBe('');
-    await tap(screen.getByText(AD_THANKS_LINE));
-    expect(revealRegion()).toHaveTextContent('No won');
-    expect(undoButton()).not.toBeInTheDocument();
-  });
-
-  test('an older build’s number settledAt has no Undo either: the ad', async () => {
-    alreadySettled(123);
-    await renderTally();
-    await settleOnNo();
-    await settle();
-    expect(showInterstitial).toHaveBeenCalledWith({ placement: 'settle' });
-    expect(thanks()).toBeInTheDocument();
-  });
-
-  test('the save and its result-text request come first; the ad starts only after the save resolves', async () => {
-    let saved;
-    runTransaction.mockImplementation((_db, run) => new Promise((resolve) => { saved = async () => {
-      const out = await run({ get: async () => ({ exists: () => true, data: () => JSON.parse(JSON.stringify(stored)) }), update: () => {} });
-      mockLog.push('saved');
-      resolve(out);
-    }; }));
-    await renderTally();
-    jest.useFakeTimers();
-    await settleOnNo();
-    expect(runTransaction).toHaveBeenCalledTimes(1);
-    // Still saving: no ad yet.
-    expect(showInterstitial).not.toHaveBeenCalled();
-    expect(requestResultTexts).not.toHaveBeenCalled();
-    await act(async () => { await saved(); });
-    expect(mockLog).toEqual(['saved', 'texts:abc123', 'ad']);
-    expect(showInterstitial).toHaveBeenCalledWith({ placement: 'settle' });
-    await act(async () => { jest.advanceTimersByTime(1500); });
-    expect(revealRegion()).toHaveTextContent('No won');
-  });
-
-  test('an ad shown: the reveal is held behind the ad and thank-you, then shows once after 1.5 s', async () => {
+describe('Pick the winner with an ad', () => {
+  test('ad shown: no picker while it is up, then the thank-you, then the picker after 1.5 s', async () => {
     let close;
     showInterstitial.mockImplementation(() => new Promise((resolve) => { close = resolve; }));
     await renderTally();
     jest.useFakeTimers();
-    await settleOnNo();
-    // The live snapshot catches up to the settle while the ad is up.
-    await pushSettled();
-    expect(revealRegion()).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Settling…' })).toBeDisabled();
-    expect(screen.getByText('Who won?')).toBeInTheDocument();
+    await tap(pickWinner());
+    expect(showInterstitial).toHaveBeenCalledWith({ placement: 'settle' });
+    expect(picker()).not.toBeInTheDocument();
+    expect(pickWinner()).toBeDisabled();
     await act(async () => { close(shownResult); });
     expect(thanks()).toBeInTheDocument();
-    expect(screen.getByText(AD_THANKS_LINE)).toBeInTheDocument();
     // No new copy: the only control is named by the thank-you line.
     expect(within(thanks()).getByRole('button')).toHaveAccessibleName(AD_THANKS_LINE);
     expect(within(thanks()).getByRole('button')).toHaveTextContent('');
-    expect(revealRegion()).not.toBeInTheDocument();
+    expect(picker()).not.toBeInTheDocument();
     await act(async () => { jest.advanceTimersByTime(1499); });
     expect(thanks()).toBeInTheDocument();
     await act(async () => { jest.advanceTimersByTime(1); });
     expect(thanks()).not.toBeInTheDocument();
-    expect(screen.getAllByRole('region', { name: 'Settled result' })).toHaveLength(1);
-    expect(revealRegion()).toHaveTextContent('No won');
-    expect(screen.queryByText('Who won?')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Pick the winner' })).not.toBeInTheDocument();
+    expect(picker()).toBeInTheDocument();
+    expect(pickWinner()).not.toBeInTheDocument();
+    // Nothing settled: the creator still picks.
+    expect(runTransaction).not.toHaveBeenCalled();
+    expect(revealRegion()).not.toBeInTheDocument();
   });
 
-  test('the thank-you also continues on a tap', async () => {
+  test('a tap on the thank-you opens the picker and puts focus on the first choice', async () => {
     await renderTally();
-    await settleOnNo();
-    await settle();
-    expect(thanks()).toBeInTheDocument();
+    await tap(pickWinner());
+    expect(within(thanks()).getByRole('button')).toHaveFocus();
     await tap(screen.getByText(AD_THANKS_LINE));
     expect(thanks()).not.toBeInTheDocument();
-    expect(revealRegion()).toHaveTextContent('No won');
-  });
-
-  test('focus stays on the thank-you, then moves to the reveal headline when it closes', async () => {
-    await renderTally();
-    jest.useFakeTimers();
-    await settleOnNo();
-    await settle();
-    const control = within(thanks()).getByRole('button');
-    expect(control).toHaveFocus();
-    act(() => { screen.getByRole('button', { name: 'Settling…' }).focus(); });
-    expect(control).toHaveFocus();
-    await act(async () => { jest.advanceTimersByTime(1500); });
-    expect(thanks()).not.toBeInTheDocument();
-    const headline = within(revealRegion()).getByRole('heading', { level: 2 });
-    expect(headline).toHaveClass('reveal-headline');
-    expect(headline).toHaveAttribute('tabindex', '-1');
-    expect(headline).toHaveFocus();
-  });
-
-  test('a tap on the thank-you also puts focus on the reveal headline', async () => {
-    await renderTally();
-    await settleOnNo();
-    await settle();
-    await tap(screen.getByText(AD_THANKS_LINE));
-    expect(document.querySelector('.reveal-headline')).toHaveFocus();
-  });
-
-  test('the headline takes focus without scrolling: the reveal scrolls itself into place', async () => {
-    const focus = jest.spyOn(HTMLElement.prototype, 'focus');
-    try {
-      await renderTally();
-      await settleOnNo();
-      await settle();
-      focus.mockClear();
-      await tap(screen.getByText(AD_THANKS_LINE));
-      const headline = document.querySelector('.reveal-headline');
-      expect(headline).toHaveFocus();
-      const onHeadline = focus.mock.contexts.map((element, i) => [element, focus.mock.calls[i]])
-        .filter(([element]) => element === headline);
-      expect(onHeadline).toEqual([[headline, [{ preventScroll: true }]]]);
-    } finally {
-      focus.mockRestore();
-    }
+    expect(picker()).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Yes' })).toHaveFocus();
   });
 
   test('focus the user has put somewhere else is left there as the thank-you closes', async () => {
     const elsewhere = document.createElement('input');
     document.body.appendChild(elsewhere);
     await renderTally();
-    await settleOnNo();
-    await settle();
-    expect(within(thanks()).getByRole('button')).toHaveFocus();
-    // What the page sees as the layer goes: focus already on another control.
+    await tap(pickWinner());
     const active = jest.spyOn(document, 'activeElement', 'get').mockReturnValue(elsewhere);
     try {
       await tap(screen.getByText(AD_THANKS_LINE));
-      expect(thanks()).not.toBeInTheDocument();
-      expect(revealRegion()).toHaveTextContent('No won');
+      expect(picker()).toBeInTheDocument();
       active.mockRestore();
-      expect(document.querySelector('.reveal-headline')).not.toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Yes' })).not.toHaveFocus();
     } finally {
       active.mockRestore();
       elsewhere.remove();
@@ -436,92 +302,85 @@ describe('a settle with no Undo (already saved, from a stale screen)', () => {
   });
 
   test.each(['disabled', 'pro', 'capped', 'interval', 'busy', 'timeout', 'error', 'not-loaded'])(
-    'an ad skipped as %s reveals directly, with no thank-you',
+    'an ad skipped as %s opens the picker, with no thank-you',
     async (reason) => {
       showInterstitial.mockResolvedValue(skippedResult(reason));
       await renderTally();
-      await settleOnNo();
-      await settle();
+      await tap(pickWinner());
       expect(showInterstitial).toHaveBeenCalledWith({ placement: 'settle' });
       expect(thanks()).not.toBeInTheDocument();
-      expect(revealRegion()).toHaveTextContent('No won');
+      expect(picker()).toBeInTheDocument();
     },
   );
 
-  test('timeout fails open: an ad that resolves timeout after 5 s reveals, with no thank-you', async () => {
+  test('timeout fails open: an ad that resolves timeout after 3 s opens the picker', async () => {
     showInterstitial.mockImplementation(() => new Promise((resolve) => {
-      setTimeout(() => resolve(skippedResult('timeout')), 5000);
+      setTimeout(() => resolve(skippedResult('timeout')), AD_LIMITS.timeoutMs);
     }));
     await renderTally();
     jest.useFakeTimers();
-    await settleOnNo();
-    await pushSettled();
-    await act(async () => { jest.advanceTimersByTime(4999); });
-    expect(revealRegion()).not.toBeInTheDocument();
+    await tap(pickWinner());
+    await act(async () => { jest.advanceTimersByTime(AD_LIMITS.timeoutMs - 1); });
+    expect(picker()).not.toBeInTheDocument();
     await act(async () => { jest.advanceTimersByTime(1); });
     expect(thanks()).not.toBeInTheDocument();
-    expect(revealRegion()).toHaveTextContent('No won');
+    expect(picker()).toBeInTheDocument();
   });
 
-  test('nothing to try (flag off, Pro, capped): no ad call, and the reveal is exactly as before', async () => {
-    canShowInterstitial.mockReturnValue(false);
-    await renderTally();
-    await settleOnNo();
-    await settle();
-    expect(canShowInterstitial).toHaveBeenCalledWith('settle');
-    expect(showInterstitial).not.toHaveBeenCalled();
-    expect(thanks()).not.toBeInTheDocument();
-    expect(revealRegion()).toHaveTextContent('No won');
-    expect(mockLog).toEqual(['saved', 'texts:abc123']);
-  });
-
-  test('a throwing ad service never blocks the reveal', async () => {
+  test('a throwing ad service opens the picker', async () => {
     showInterstitial.mockRejectedValue(new Error('boom'));
     await renderTally();
-    await settleOnNo();
-    await settle();
-    expect(revealRegion()).toHaveTextContent('No won');
-
-    cleanup();
-    canShowInterstitial.mockImplementation(() => { throw new Error('boom'); });
-    await renderTally();
-    await settleOnNo();
-    await settle();
-    expect(revealRegion()).toHaveTextContent('No won');
+    await tap(pickWinner());
+    expect(picker()).toBeInTheDocument();
+    expect(thanks()).not.toBeInTheDocument();
   });
 
-  test('Share the result is never opened by the ad flow; it still takes its own tap', async () => {
-    await renderTally();
-    jest.useFakeTimers();
-    await settleOnNo();
-    await settle();
-    await act(async () => { jest.advanceTimersByTime(1500); });
-    expect(revealRegion()).toBeInTheDocument();
-    await act(async () => { jest.advanceTimersByTime(30000); });
-    expect(shareMessage).not.toHaveBeenCalled();
-    await tap(screen.getByRole('button', { name: 'Share the result' }));
-    expect(shareCalls).toHaveLength(1);
-    expect(shareCalls[0].inClick).toBe(true);
-    expect(shareCalls[0].text).toContain('Winning pick:\nNo\n');
-  });
-
-  test('leaving the tally during the ad: no thank-you, no reveal, nothing left behind', async () => {
+  test('double taps while the ad is in flight start one ad', async () => {
     let close;
     showInterstitial.mockImplementation(() => new Promise((resolve) => { close = resolve; }));
     await renderTally();
-    await settleOnNo();
+    const button = pickWinner();
+    await tap(button);
+    await tap(button);
+    // Even a tap the disabled attribute misses is ignored.
+    await act(async () => { button.disabled = false; fireEvent.click(button); });
+    expect(showInterstitial).toHaveBeenCalledTimes(1);
+    expect(picker()).not.toBeInTheDocument();
+    await act(async () => { close(skippedResult('timeout')); });
+    expect(picker()).toBeInTheDocument();
+  });
+
+  test('leaving the tally during the ad: no thank-you, no picker, nothing left behind', async () => {
+    let close;
+    showInterstitial.mockImplementation(() => new Promise((resolve) => { close = resolve; }));
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await renderTally();
+      await tap(pickWinner());
+      cleanup();
+      await act(async () => { close(shownResult); });
+      expect(thanks()).not.toBeInTheDocument();
+      expect(document.body).toBeEmptyDOMElement();
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  test('leaving the tally during the ad that then skips: nothing opens', async () => {
+    let close;
+    showInterstitial.mockImplementation(() => new Promise((resolve) => { close = resolve; }));
+    await renderTally();
+    await tap(pickWinner());
     cleanup();
-    await act(async () => { close(shownResult); });
-    expect(thanks()).not.toBeInTheDocument();
+    await act(async () => { close(skippedResult('timeout')); });
     expect(document.body).toBeEmptyDOMElement();
-    expect(requestResultTexts).toHaveBeenCalledTimes(1);
   });
 
   test('leaving the tally during the thank-you: it goes away with the screen and its timer is cleared', async () => {
     await renderTally();
     jest.useFakeTimers();
-    await settleOnNo();
-    await settle();
+    await tap(pickWinner());
     expect(thanks()).toBeInTheDocument();
     const error = jest.spyOn(console, 'error').mockImplementation(() => {});
     const clear = jest.spyOn(global, 'clearTimeout');
@@ -535,30 +394,35 @@ describe('a settle with no Undo (already saved, from a stale screen)', () => {
     error.mockRestore();
   });
 
-  test('leaving while the save is in flight: no ad starts', async () => {
-    let saved;
-    runTransaction.mockImplementation((_db, run) => new Promise((resolve) => { saved = () => resolve(run({
-      get: async () => ({ exists: () => true, data: () => JSON.parse(JSON.stringify(stored)) }),
-      update: () => {},
-    })); }));
+  test('settled elsewhere while the ad is up: no picker, the reveal instead', async () => {
+    let close;
+    showInterstitial.mockImplementation(() => new Promise((resolve) => { close = resolve; }));
     await renderTally();
-    await settleOnNo();
-    cleanup();
-    await act(async () => { saved(); });
-    expect(requestResultTexts).toHaveBeenCalledWith('abc123');
-    expect(showInterstitial).not.toHaveBeenCalled();
+    await tap(pickWinner());
+    alreadySettled();
+    await pushSettled();
+    await act(async () => { close(shownResult); });
+    await tap(screen.getByText(AD_THANKS_LINE));
+    expect(picker()).not.toBeInTheDocument();
+    expect(revealRegion()).toHaveTextContent('No won');
+  });
+
+  test('called off elsewhere while the ad is up: no picker', async () => {
+    let close;
+    showInterstitial.mockImplementation(() => new Promise((resolve) => { close = resolve; }));
+    await renderTally();
+    await tap(pickWinner());
+    await act(async () => { mockSnapshot.push?.({ ...openBet, status: 'called-off', calledOff: true }); });
+    await act(async () => { close(skippedResult('timeout')); });
+    expect(picker()).not.toBeInTheDocument();
   });
 
   test('while the ad is loading, Text the crew is disabled and shares nothing', async () => {
     showInterstitial.mockImplementation(() => new Promise(() => {}));
     await renderTally();
-    await settleOnNo();
-    await settle();
-    expect(showInterstitial).toHaveBeenCalledWith({ placement: 'settle' });
+    await tap(pickWinner());
     const invite = screen.getByRole('button', { name: 'Text the crew' });
     expect(invite).toBeDisabled();
-    await tap(invite);
-    // Even a tap the disabled attribute misses goes nowhere.
     await act(async () => { invite.disabled = false; fireEvent.click(invite); });
     expect(shareMessage).not.toHaveBeenCalled();
     expect(shareCalls).toHaveLength(0);
@@ -571,46 +435,140 @@ describe('a settle with no Undo (already saved, from a stale screen)', () => {
     await renderTally();
     const link = () => screen.getByRole('link', { name: 'Wanna vote?' });
     expect(link()).not.toHaveAttribute('aria-disabled');
-    await settleOnNo();
-    await settle();
-    expect(showInterstitial).toHaveBeenCalledWith({ placement: 'settle' });
+    await tap(pickWinner());
     expect(link()).toHaveAttribute('aria-disabled', 'true');
     expect(link()).toHaveAttribute('tabindex', '-1');
-    expect(link()).toHaveTextContent(/^Wanna vote\?$/);
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
     await act(async () => { link().dispatchEvent(click); });
     expect(click.defaultPrevented).toBe(true);
   });
+
+  test('with the real ad service: the settle ad shows once a session, then the picker opens synchronously', async () => {
+    useRealAdService();
+    await renderTally();
+    await tap(pickWinner());
+    expect(showHouseAd).toHaveBeenCalledTimes(1);
+    expect(thanks()).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem(CAPS_KEY)).counts).toEqual({ settle: 1 });
+    await tap(screen.getByText(AD_THANKS_LINE));
+    expect(picker()).toBeInTheDocument();
+    await tap(screen.getByRole('button', { name: 'Not yet' }));
+    // Capped now: the next tap opens the picker inside it.
+    act(() => { fireEvent.click(pickWinner()); });
+    expect(picker()).toBeInTheDocument();
+    expect(showHouseAd).toHaveBeenCalledTimes(1);
+  });
 });
 
-test('a failed save keeps the error, and no ad', async () => {
-  runTransaction.mockRejectedValue(new Error('Only the creator can settle this bet.'));
-  await renderTally();
-  await settleOnNo();
-  await settle();
-  expect(screen.getByRole('alert')).toHaveTextContent('Only the creator can settle this bet.');
-  expect(showInterstitial).not.toHaveBeenCalled();
-  expect(requestResultTexts).not.toHaveBeenCalled();
-  expect(thanks()).not.toBeInTheDocument();
-  expect(revealRegion()).not.toBeInTheDocument();
-  // The picker is back to normal, ready for another try.
-  expect(screen.getByRole('button', { name: 'Settle & notify' })).toBeEnabled();
-});
+describe('Settle & notify never shows an ad', () => {
+  test('ads allowed: the reveal right after the save, with the full 30s Undo, and no ad from the settle', async () => {
+    showInterstitial.mockResolvedValue(skippedResult('capped'));
+    await renderTally();
+    jest.useFakeTimers();
+    await openPicker();
+    expect(showInterstitial).toHaveBeenCalledTimes(1);
+    mockLog.length = 0;
+    await settleNo();
+    await settle();
+    expect(showInterstitial).toHaveBeenCalledTimes(1);
+    expect(thanks()).not.toBeInTheDocument();
+    expect(mockLog).toEqual(['saved', 'texts:abc123']);
+    expect(stored).toMatchObject({ status: 'closed', winnerId: 'b' });
+    expect(revealRegion()).toHaveTextContent('No won');
+    expect(undoButton()).toBeEnabled();
+    expect(undoCount()).toHaveTextContent('30s');
+    await advance(10000);
+    expect(undoCount()).toHaveTextContent('20s');
+    await advance(25000);
+    expect(undoButton()).not.toBeInTheDocument();
+    expect(showInterstitial).toHaveBeenCalledTimes(1);
+    expect(revealRegion()).toHaveTextContent('No won');
+  });
 
-test('the result texts are requested once per settle, with or without Undo', async () => {
-  await renderTally();
-  await settleOnNo();
-  await settle();
-  expect(requestResultTexts).toHaveBeenCalledTimes(1);
-  expect(requestResultTexts).toHaveBeenCalledWith('abc123');
+  test('the snapshot landing first: one reveal and Undo as soon as the save resolves', async () => {
+    let saved;
+    runTransaction.mockImplementation((_db, run) => new Promise((resolve) => { saved = () => resolve(run({
+      get: async () => ({ exists: () => true, data: () => JSON.parse(JSON.stringify(stored)) }),
+      update: (_ref, patch) => { stored = { ...stored, ...patch }; },
+    })); }));
+    await renderTally();
+    await openPicker();
+    await settleNo();
+    expect(screen.getByRole('button', { name: 'Settling…' })).toBeDisabled();
+    await act(async () => { saved(); });
+    await pushSettled();
+    expect(thanks()).not.toBeInTheDocument();
+    expect(screen.getAllByRole('region', { name: 'Settled result' })).toHaveLength(1);
+    expect(undoCount()).toHaveTextContent('30s');
+  });
 
-  cleanup();
-  requestResultTexts.mockClear();
-  alreadySettled();
-  await renderTally();
-  await settleOnNo();
-  await settle();
-  await tap(screen.getByText(AD_THANKS_LINE));
-  expect(requestResultTexts).toHaveBeenCalledTimes(1);
-  expect(requestResultTexts).toHaveBeenCalledWith('abc123');
+  test('a stale screen settling one already saved, past its window: the reveal, no Undo, and no ad', async () => {
+    canShowInterstitial.mockReturnValue(false);
+    alreadySettled();
+    await renderTally();
+    await openPicker();
+    canShowInterstitial.mockReturnValue(true);
+    await settleNo();
+    await settle();
+    expect(showInterstitial).not.toHaveBeenCalled();
+    expect(thanks()).not.toBeInTheDocument();
+    expect(revealRegion()).toHaveTextContent('No won');
+    expect(undoButton()).not.toBeInTheDocument();
+  });
+
+  test('Undo, then Pick the winner again: the ad is capped, the picker opens, and the settle is as before', async () => {
+    useRealAdService();
+    await renderTally();
+    await openPicker();
+    await settleNo();
+    await settle();
+    expect(showHouseAd).toHaveBeenCalledTimes(1);
+    await tap(undoButton());
+    expect(revealRegion()).not.toBeInTheDocument();
+    act(() => { fireEvent.click(pickWinner()); });
+    expect(picker()).toBeInTheDocument();
+    await settleNo();
+    await settle();
+    expect(revealRegion()).toHaveTextContent('No won');
+    expect(undoCount()).toHaveTextContent('30s');
+    expect(showHouseAd).toHaveBeenCalledTimes(1);
+    expect(capReason('settle')).not.toBe('');
+  });
+
+  test('Share the result is never opened by the ad flow; it still takes its own tap', async () => {
+    await renderTally();
+    await openPicker();
+    await settleNo();
+    await settle();
+    expect(revealRegion()).toBeInTheDocument();
+    expect(shareMessage).not.toHaveBeenCalled();
+    await tap(screen.getByRole('button', { name: 'Share the result' }));
+    expect(shareCalls).toHaveLength(1);
+    expect(shareCalls[0].inClick).toBe(true);
+    expect(shareCalls[0].text).toContain('Winning pick:\nNo\n');
+  });
+
+  test('a failed save keeps the error, and no ad', async () => {
+    runTransaction.mockRejectedValue(new Error('Only the creator can settle this bet.'));
+    canShowInterstitial.mockReturnValue(false);
+    await renderTally();
+    await openPicker();
+    canShowInterstitial.mockReturnValue(true);
+    await settleNo();
+    await settle();
+    expect(screen.getByRole('alert')).toHaveTextContent('Only the creator can settle this bet.');
+    expect(showInterstitial).not.toHaveBeenCalled();
+    expect(requestResultTexts).not.toHaveBeenCalled();
+    expect(revealRegion()).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Settle & notify' })).toBeEnabled();
+  });
+
+  test('the result texts are requested once per settle', async () => {
+    await renderTally();
+    await openPicker();
+    await settleNo();
+    await settle();
+    expect(requestResultTexts).toHaveBeenCalledTimes(1);
+    expect(requestResultTexts).toHaveBeenCalledWith('abc123');
+  });
 });

@@ -19,10 +19,15 @@ export const AD_IDS = {
   },
 };
 
-// Off unless the build sets NEXT_PUBLIC_ADS_ENABLED=1. The mobile vite build
-// defines the same variable (mobile/vite.config.mjs), so one flag covers both.
-export function adsEnabled() {
-  return process.env.NEXT_PUBLIC_ADS_ENABLED === '1';
+// Whether ads may show on this platform ('ios', 'android' or 'web'; anything
+// else counts as 'web'). NEXT_PUBLIC_ADS_ENABLED=1 turns them on everywhere.
+// NEXT_PUBLIC_IOS_ADS=1 turns them on in the iOS app only: dist-mobile is one
+// bundle for iOS and Android, so the platform has to decide at run time. The
+// mobile vite build defines it as "1" unless the env sets it to anything other
+// than "1" (mobile/vite.config.mjs); the Next build never defines it.
+export function adsEnabled(os) {
+  if (process.env.NEXT_PUBLIC_ADS_ENABLED === '1') return true;
+  return os === 'ios' && process.env.NEXT_PUBLIC_IOS_ADS === '1';
 }
 
 export const AD_LIMITS = {
@@ -37,12 +42,16 @@ export const AD_LIMITS = {
   // Across all placements: at most this many interstitials a day.
   maxPerDay: 4,
   // Across all placements: no interstitial within this long of the last one.
-  minIntervalMs: 3 * 60 * 1000,
+  minIntervalMs: 60 * 1000,
   // The native app lives for days: back from the background after this long,
   // or on a new day, starts a new ad session.
   sessionGapMs: 30 * 60 * 1000,
-  // Longest wait for an ad to get on screen (init, load and present).
-  timeoutMs: 5000,
+  // Longest wait for an ad to get on screen (init, load and present, or
+  // just present when it was preloaded).
+  timeoutMs: 3000,
+  // A preloaded native ad older than this is dropped and loaded again (AdMob
+  // ads expire after about an hour).
+  preloadMaxAgeMs: 50 * 60 * 1000,
   // Once a native ad is up, stop waiting for its dismiss event after this.
   dismissTimeoutMs: 2 * 60 * 1000,
   // The web house ad closes itself after this, so a flow never hangs on it.

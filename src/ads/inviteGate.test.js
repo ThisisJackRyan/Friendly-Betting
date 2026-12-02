@@ -146,7 +146,7 @@ test('the web thank-you always needs a tap, with or without navigator.share; nat
   expect(native.showThanks.mock.calls[0][0].requireTap).toBe(false);
 });
 
-test('timeout fails open: an ad that never loads shares after 5 s, with no thank-you', async () => {
+test('timeout fails open: an ad that never loads shares after 3 s, with no thank-you', async () => {
   jest.useFakeTimers();
   onPlatform('ios');
   AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
@@ -179,4 +179,71 @@ test('a thank-you that throws still shares; a cancelled one resolves null and ne
   const later = jest.fn(() => Promise.resolve('shared'));
   await expect(runInviteShare({ share: later, showThanks: ({ cancel }) => cancel() })).resolves.toBeNull();
   expect(later).not.toHaveBeenCalled();
+});
+
+// The app build's default: only NEXT_PUBLIC_IOS_ADS=1.
+describe('the iOS only flag (NEXT_PUBLIC_IOS_ADS=1, NEXT_PUBLIC_ADS_ENABLED unset)', () => {
+  const iosFlag = process.env.NEXT_PUBLIC_IOS_ADS;
+  beforeEach(() => {
+    delete process.env.NEXT_PUBLIC_ADS_ENABLED;
+    process.env.NEXT_PUBLIC_IOS_ADS = '1';
+  });
+  afterEach(() => {
+    if (iosFlag === undefined) delete process.env.NEXT_PUBLIC_IOS_ADS;
+    else process.env.NEXT_PUBLIC_IOS_ADS = iosFlag;
+  });
+
+  function nativeAdShows() {
+    AdMob.prepareInterstitial.mockResolvedValue({});
+    AdMob.addListener.mockImplementation(async (eventName, handler) => {
+      if (eventName === 'interstitialAdDismissed') setTimeout(handler, 0);
+      return { remove: jest.fn() };
+    });
+    AdMob.showInterstitial.mockResolvedValue(undefined);
+  }
+  const until = async (check) => {
+    for (let i = 0; i < 200 && !check(); i += 1) await new Promise((resolve) => { setTimeout(resolve, 5); });
+  };
+
+  test('iOS: the ad, then the thank-you with no tap needed, then the share', async () => {
+    onPlatform('ios');
+    nativeAdShows();
+    const { share, showThanks, done } = gate();
+    expect(share).not.toHaveBeenCalled();
+    await until(() => showThanks.mock.calls.length);
+    expect(AdMob.showInterstitial).toHaveBeenCalledTimes(1);
+    expect(showThanks.mock.calls[0][0].requireTap).toBe(false);
+    showThanks.mock.calls[0][0].proceed();
+    await expect(done).resolves.toBe('shared');
+    expect(share).toHaveBeenCalledTimes(1);
+  });
+
+  test('iOS: an ad that fails to load still shares, with no thank-you', async () => {
+    onPlatform('ios');
+    AdMob.prepareInterstitial.mockRejectedValue(new Error('no fill'));
+    const { share, showThanks, done } = gate();
+    await expect(done).resolves.toBe('shared');
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(showThanks).not.toHaveBeenCalled();
+  });
+
+  test('iOS: an ad that never loads shares after 3 s', async () => {
+    jest.useFakeTimers();
+    onPlatform('ios');
+    AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
+    const { share, done } = gate();
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs);
+    await expect(done).resolves.toBe('shared');
+    expect(share).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(['android', 'web'])('%s: shares synchronously, inside the tap, with no ad', async (os) => {
+    onPlatform(os);
+    const { share, showThanks, done } = gate();
+    expect(share).toHaveBeenCalledTimes(1);
+    await expect(done).resolves.toBe('shared');
+    expect(showThanks).not.toHaveBeenCalled();
+    expect(showHouseAd).not.toHaveBeenCalled();
+    Object.values(AdMob).forEach((fn) => expect(fn).not.toHaveBeenCalled());
+  });
 });

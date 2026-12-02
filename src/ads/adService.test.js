@@ -4,7 +4,8 @@ import { showHouseAd } from './HouseAd';
 import { isPro } from './pro';
 import { AD_LIMITS, placementLimits } from './config';
 import { App } from '@capacitor/app';
-import { __resetAdsForTests, canShowInterstitial, initAds, showInterstitial, startAdsOnAppActive } from './adService';
+import { __resetAdsForTests, canShowInterstitial, initAds, preloadInterstitial, showInterstitial, startAdsOnAppActive } from './adService';
+import { recordShow } from './caps';
 
 jest.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: jest.fn(() => false), getPlatform: jest.fn(() => 'web') },
@@ -45,6 +46,7 @@ jest.mock('./HouseAd', () => ({ showHouseAd: jest.fn() }));
 jest.mock('./pro', () => ({ isPro: jest.fn(() => false) }));
 
 const flag = process.env.NEXT_PUBLIC_ADS_ENABLED;
+const iosFlag = process.env.NEXT_PUBLIC_IOS_ADS;
 const shown = { shown: true, skipped: false, reason: 'shown' };
 const skipped = (reason) => ({ shown: false, skipped: true, reason });
 const ready = { ok: true, canRequestAds: true };
@@ -77,6 +79,7 @@ function nativeAdCloses() {
 
 beforeEach(() => {
   process.env.NEXT_PUBLIC_ADS_ENABLED = '1';
+  delete process.env.NEXT_PUBLIC_IOS_ADS;
   jest.useRealTimers();
   clock = new Date(2026, 9, 20, 9).getTime();
   jest.spyOn(Date, 'now').mockImplementation(() => clock);
@@ -108,6 +111,75 @@ afterEach(() => {
   jest.restoreAllMocks();
   if (flag === undefined) delete process.env.NEXT_PUBLIC_ADS_ENABLED;
   else process.env.NEXT_PUBLIC_ADS_ENABLED = flag;
+  if (iosFlag === undefined) delete process.env.NEXT_PUBLIC_IOS_ADS;
+  else process.env.NEXT_PUBLIC_IOS_ADS = iosFlag;
+});
+
+// The app build's default: NEXT_PUBLIC_IOS_ADS=1, NEXT_PUBLIC_ADS_ENABLED unset.
+describe('iOS only flag (NEXT_PUBLIC_IOS_ADS=1)', () => {
+  beforeEach(() => {
+    delete process.env.NEXT_PUBLIC_ADS_ENABLED;
+    process.env.NEXT_PUBLIC_IOS_ADS = '1';
+  });
+
+  test('iOS shows the test interstitial, after consent, ATT and init', async () => {
+    onPlatform('ios');
+    expect(canShowInterstitial('invite')).toBe(true);
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(shown);
+    expect(adMobCalls()).toEqual(['requestConsentInfo', 'trackingAuthorizationStatus', 'requestTrackingAuthorization', 'initialize']);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith({ adId: 'ca-app-pub-3940256099942544/4411468910', isTesting: true });
+  });
+
+  test('iOS app start inits the SDK', async () => {
+    onPlatform('ios');
+    await startAdsOnAppActive();
+    await flush();
+    expect(AdMob.initialize).toHaveBeenCalledTimes(1);
+  });
+
+  test('Android skips as disabled and never touches the plugin', async () => {
+    onPlatform('android');
+    expect(canShowInterstitial('invite')).toBe(false);
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(skipped('disabled'));
+    await expect(initAds()).resolves.toEqual(noAds);
+    await startAdsOnAppActive();
+    await flush();
+    Object.values(AdMob).forEach((fn) => {
+      if (typeof fn === 'function') expect(fn).not.toHaveBeenCalled();
+    });
+    expect(App.addListener).not.toHaveBeenCalled();
+  });
+
+  test('the web skips as disabled: no house ad', async () => {
+    expect(canShowInterstitial('invite')).toBe(false);
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(skipped('disabled'));
+    expect(showHouseAd).not.toHaveBeenCalled();
+  });
+
+  test('Pro still skips on iOS', async () => {
+    onPlatform('ios');
+    isPro.mockReturnValue(true);
+    expect(canShowInterstitial('invite')).toBe(false);
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(skipped('pro'));
+    await expect(initAds()).resolves.toEqual(noAds);
+    expect(AdMob.prepareInterstitial).not.toHaveBeenCalled();
+  });
+
+  test('an iOS ad that never loads times out and the flow continues', async () => {
+    onPlatform('ios');
+    jest.useFakeTimers();
+    AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
+    let settled = null;
+    showInterstitial({ placement: 'settle' }).then((value) => { settled = value; });
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs);
+    expect(settled).toEqual(skipped('timeout'));
+  });
+
+  test('an iOS ad that fails to load is skipped', async () => {
+    onPlatform('ios');
+    AdMob.prepareInterstitial.mockRejectedValue(new Error('no fill'));
+    await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(skipped('not-loaded'));
+  });
 });
 
 describe('gates', () => {
@@ -653,5 +725,256 @@ describe('startAdsOnAppActive, at native app start', () => {
     onPlatform('ios');
     App.getState.mockRejectedValue(new Error('no plugin'));
     await expect(startAdsOnAppActive()).resolves.toBeUndefined();
+  });
+});
+
+describe('preloadInterstitial, the one warm ad', () => {
+  const iosAd = { adId: 'ca-app-pub-3940256099942544/4411468910', isTesting: true };
+  // App start has run initAds(), as startAdsOnAppActive does.
+  async function iosStarted() {
+    onPlatform('ios');
+    await initAds();
+  }
+  function untouched() {
+    expect(AdMob.prepareInterstitial).not.toHaveBeenCalled();
+    expect(AdMob.showInterstitial).not.toHaveBeenCalled();
+  }
+
+  test('iOS loads the ad once; concurrent and later calls reuse it', async () => {
+    await iosStarted();
+    const first = preloadInterstitial('invite');
+    const second = preloadInterstitial('settle');
+    await expect(Promise.all([first, second])).resolves.toEqual([undefined, undefined]);
+    await preloadInterstitial('invite');
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith(iosAd);
+    expect(AdMob.showInterstitial).not.toHaveBeenCalled();
+  });
+
+  test('counts nothing and never sets busy', async () => {
+    await iosStarted();
+    await preloadInterstitial('invite');
+    expect(canShowInterstitial('invite')).toBe(true);
+    expect(canShowInterstitial('settle')).toBe(true);
+    expect(localStorage.getItem('fb.ads.caps.v1')).toBeNull();
+  });
+
+  test('a show after a preload presents it without loading again', async () => {
+    await iosStarted();
+    await preloadInterstitial('invite');
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(shown);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+    expect(AdMob.showInterstitial).toHaveBeenCalledTimes(1);
+  });
+
+  test('a show during a preload waits for it inside the timeout', async () => {
+    await iosStarted();
+    jest.useFakeTimers();
+    let loaded;
+    AdMob.prepareInterstitial.mockImplementation(() => new Promise((resolve) => { loaded = resolve; }));
+    preloadInterstitial('settle');
+    let settled = null;
+    showInterstitial({ placement: 'settle' }).then((value) => { settled = value; });
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs - 1);
+    expect(AdMob.showInterstitial).not.toHaveBeenCalled();
+    loaded({ adUnitId: 'x' });
+    await jest.advanceTimersByTimeAsync(0);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(settled).toEqual(shown);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+  });
+
+  test('a preload still loading at the timeout skips; once it lands the next show uses it', async () => {
+    await iosStarted();
+    jest.useFakeTimers();
+    let loaded;
+    AdMob.prepareInterstitial.mockImplementation(() => new Promise((resolve) => { loaded = resolve; }));
+    preloadInterstitial('settle');
+    const pending = showInterstitial({ placement: 'settle' });
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs);
+    await expect(pending).resolves.toEqual(skipped('timeout'));
+    expect(AdMob.showInterstitial).not.toHaveBeenCalled();
+    loaded({ adUnitId: 'x' });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(AdMob.showInterstitial).not.toHaveBeenCalled();
+    const next = showInterstitial({ placement: 'settle' });
+    await jest.advanceTimersByTimeAsync(0);
+    await expect(next).resolves.toEqual(shown);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+  });
+
+  test('a failed preload is silent, and the show loads on demand', async () => {
+    await iosStarted();
+    AdMob.prepareInterstitial.mockRejectedValueOnce(new Error('no fill'));
+    await expect(preloadInterstitial('invite')).resolves.toBeUndefined();
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(shown);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(2);
+  });
+
+  test('a failed preload empties the slot without retrying on its own', async () => {
+    await iosStarted();
+    jest.useFakeTimers();
+    AdMob.prepareInterstitial.mockRejectedValueOnce(new Error('no fill'));
+    await preloadInterstitial('invite');
+    await jest.advanceTimersByTimeAsync(10 * 60 * 1000);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+    await preloadInterstitial('invite');
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(2);
+  });
+
+  test('an ad loaded 50 minutes ago is stale: preload and show load again', async () => {
+    await iosStarted();
+    await preloadInterstitial('invite');
+    clock += AD_LIMITS.preloadMaxAgeMs - 1;
+    await preloadInterstitial('invite');
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+    clock += 1;
+    await preloadInterstitial('invite');
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(2);
+    clock += AD_LIMITS.preloadMaxAgeMs;
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(shown);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(3);
+  });
+
+  test('a stale ad also reloads under fake timers', async () => {
+    await iosStarted();
+    jest.restoreAllMocks();
+    jest.useFakeTimers({ now: new Date(2026, 9, 20, 9) });
+    await preloadInterstitial('settle');
+    jest.advanceTimersByTime(AD_LIMITS.preloadMaxAgeMs);
+    await preloadInterstitial('settle');
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(2);
+  });
+
+  test('a show spends the ad: the next preload loads a new one', async () => {
+    await iosStarted();
+    await preloadInterstitial('invite');
+    await showInterstitial({ placement: 'invite' });
+    nextSlot();
+    await preloadInterstitial('settle');
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(2);
+    await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(shown);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(2);
+  });
+
+  test('a show the plugin refuses empties the slot, and the next show loads again', async () => {
+    await iosStarted();
+    await preloadInterstitial('invite');
+    AdMob.showInterstitial.mockRejectedValueOnce(new Error("Ad wasn't ready"));
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(skipped('error'));
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(shown);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    ['the web', () => onPlatform('web')],
+    ['an unknown platform', () => onPlatform('electron')],
+  ])('%s: a no-op, even with the flag on', async (_case, arrange) => {
+    arrange();
+    await expect(preloadInterstitial('invite')).resolves.toBeUndefined();
+    Object.values(AdMob).forEach((fn) => {
+      if (typeof fn === 'function') expect(fn).not.toHaveBeenCalled();
+    });
+    expect(showHouseAd).not.toHaveBeenCalled();
+  });
+
+  test.each(['ios', 'android'])('flag off on %s: a no-op', async (os) => {
+    onPlatform(os);
+    delete process.env.NEXT_PUBLIC_ADS_ENABLED;
+    await initAds();
+    await preloadInterstitial('invite');
+    Object.values(AdMob).forEach((fn) => {
+      if (typeof fn === 'function') expect(fn).not.toHaveBeenCalled();
+    });
+  });
+
+  test('Android with only the iOS flag: a no-op', async () => {
+    delete process.env.NEXT_PUBLIC_ADS_ENABLED;
+    process.env.NEXT_PUBLIC_IOS_ADS = '1';
+    onPlatform('android');
+    await initAds();
+    await preloadInterstitial('invite');
+    untouched();
+  });
+
+  test('Android with the flag on preloads too', async () => {
+    onPlatform('android');
+    await initAds();
+    await preloadInterstitial('settle');
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledWith({ adId: 'ca-app-pub-3940256099942544/1033173712', isTesting: true });
+  });
+
+  test('Pro: a no-op', async () => {
+    await iosStarted();
+    isPro.mockReturnValue(true);
+    await preloadInterstitial('invite');
+    untouched();
+  });
+
+  test('capped, or too soon after the last ad: a no-op', async () => {
+    await iosStarted();
+    recordShow('invite');
+    await preloadInterstitial('invite');
+    untouched();
+    clock += AD_LIMITS.minIntervalMs - 1;
+    await preloadInterstitial('settle');
+    untouched();
+    clock += 1;
+    await preloadInterstitial('settle');
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+  });
+
+  test('while an ad is up: a no-op', async () => {
+    await iosStarted();
+    AdMob.showInterstitial.mockResolvedValue(undefined);
+    const up = showInterstitial({ placement: 'invite' });
+    await flush();
+    expect(AdMob.showInterstitial).toHaveBeenCalledTimes(1);
+    await preloadInterstitial('settle');
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+    AdMob.listeners.interstitialAdDismissed();
+    await expect(up).resolves.toEqual(shown);
+  });
+
+  test('before app start has run initAds: a no-op, so no consent form or SDK start', async () => {
+    onPlatform('ios');
+    await preloadInterstitial('invite');
+    expect(AdMob.requestConsentInfo).not.toHaveBeenCalled();
+    expect(AdMob.initialize).not.toHaveBeenCalled();
+    untouched();
+  });
+
+  test('no consent: nothing is requested, and nothing is left in the slot', async () => {
+    onPlatform('ios');
+    AdMob.requestConsentInfo.mockResolvedValue(consent('REQUIRED', false));
+    await initAds();
+    await preloadInterstitial('invite');
+    untouched();
+    await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(skipped('consent'));
+    untouched();
+  });
+
+  test('a preload waits for app start init in flight, then loads', async () => {
+    onPlatform('ios');
+    let answer;
+    AdMob.requestTrackingAuthorization.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    initAds();
+    const preload = preloadInterstitial('invite');
+    await flush();
+    expect(AdMob.prepareInterstitial).not.toHaveBeenCalled();
+    answer();
+    await preload;
+    expect(AdMob.initialize).toHaveBeenCalledTimes(1);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+  });
+
+  test('never throws or rejects, whatever blows up', async () => {
+    await iosStarted();
+    isPro.mockImplementation(() => { throw new Error('boom'); });
+    jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+    await expect(preloadInterstitial()).resolves.toBeUndefined();
+    Capacitor.getPlatform.mockImplementation(() => { throw new Error('gone'); });
+    expect(() => preloadInterstitial('invite')).not.toThrow();
   });
 });
