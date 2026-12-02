@@ -318,11 +318,16 @@ describe('Undo after a settle', () => {
     expect(writes).toHaveLength(1);
   });
 
-  test('with ads allowed, a settle still skips the ad and thank-you: Undo has the full 30s', async () => {
+  test('with ads allowed, the ad comes on Pick the winner; the settle itself has none and Undo has the full 30s', async () => {
     canShowInterstitial.mockReturnValue(true);
     showInterstitial.mockResolvedValue({ shown: true, skipped: false, reason: 'shown' });
     await renderTally();
-    await settleOnNo();
+    await tap(screen.getByRole('button', { name: 'Pick the winner' }));
+    expect(showInterstitial).toHaveBeenCalledTimes(1);
+    await tap(screen.getByRole('dialog', { name: AD_THANKS_LINE }).querySelector('button'));
+    // Ads still allowed: the save, reveal and Undo must not try one.
+    await tap(screen.getByRole('button', { name: 'No' }));
+    await tap(screen.getByRole('button', { name: 'Settle & notify' }));
     await pushStored();
     expect(screen.queryByRole('dialog', { name: AD_THANKS_LINE })).not.toBeInTheDocument();
     expect(revealRegion()).toHaveTextContent('No won');
@@ -330,7 +335,7 @@ describe('Undo after a settle', () => {
     expect(screen.getByText('30s')).toBeInTheDocument();
     await advance(30000);
     expect(undoButton()).not.toBeInTheDocument();
-    expect(showInterstitial).not.toHaveBeenCalled();
+    expect(showInterstitial).toHaveBeenCalledTimes(1);
   });
 
   test('coming back within the window shows what is left of it, from the server time', async () => {

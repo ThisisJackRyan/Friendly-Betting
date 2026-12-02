@@ -8,7 +8,8 @@ import { capReason, notePause, noteResume, recordShow } from './caps';
 import { SETTLE_PLACEMENT, canTrySettleAd, runSettleAd } from './settleGate';
 import { INVITE_PLACEMENT } from './inviteGate';
 
-// The settle gate on top of the real ad service, with the plugin and house ad mocked.
+// The settle gate (Pick the winner, before the picker opens) on top of the
+// real ad service, with the plugin and house ad mocked.
 jest.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: jest.fn(() => false), getPlatform: jest.fn(() => 'web') },
 }));
@@ -38,10 +39,10 @@ function onPlatform(os) {
 }
 
 function gate() {
-  const reveal = jest.fn();
+  const open = jest.fn();
   const showThanks = jest.fn();
-  const done = runSettleAd({ reveal, showThanks });
-  return { reveal, showThanks, done };
+  const done = runSettleAd({ open, showThanks });
+  return { open, showThanks, done };
 }
 
 beforeEach(() => {
@@ -94,11 +95,11 @@ test('after a shown invite ad the settle ad can still show (past the interval), 
     clock += AD_LIMITS.minIntervalMs;
     expect(canShowInterstitial(INVITE_PLACEMENT)).toBe(false);
     expect(canTrySettleAd()).toBe(true);
-    const { reveal, showThanks, done } = gate();
+    const { open, showThanks, done } = gate();
     await flush();
     showThanks.mock.calls[0][0].proceed();
     await expect(done).resolves.toBe(true);
-    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(1);
     clock += AD_LIMITS.minIntervalMs;
     expect(canTrySettleAd()).toBe(false);
   } finally {
@@ -122,8 +123,8 @@ test('the global daily cap holds settle back even when settle itself is at 0', a
     // Settle has no shows today and none this session, so only the global cap applies.
     expect(capReason(SETTLE_PLACEMENT, clock)).toBe('capped');
     expect(canTrySettleAd()).toBe(false);
-    const { reveal, showThanks, done } = gate();
-    expect(reveal).toHaveBeenCalledTimes(1);
+    const { open, showThanks, done } = gate();
+    expect(open).toHaveBeenCalledTimes(1);
     await expect(done).resolves.toBe(true);
     await flush();
     expect(showThanks).not.toHaveBeenCalled();
@@ -144,12 +145,12 @@ test('one under the global cap settle still shows past the interval, and then ev
   try {
     expect(capReason(SETTLE_PLACEMENT, clock - 1)).toBe('interval');
     expect(canTrySettleAd()).toBe(true);
-    const { reveal, showThanks, done } = gate();
+    const { open, showThanks, done } = gate();
     await flush();
     expect(showHouseAd).toHaveBeenCalledTimes(1);
     showThanks.mock.calls[0][0].proceed();
     await expect(done).resolves.toBe(true);
-    expect(reveal).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(1);
     expect(stored().counts).toEqual({ invite: 3, settle: 1 });
     expect(dayTotal()).toBe(AD_LIMITS.maxPerDay);
 
@@ -162,7 +163,7 @@ test('one under the global cap settle still shows past the interval, and then ev
     });
     expect(canTrySettleAd()).toBe(false);
     const after = gate();
-    expect(after.reveal).toHaveBeenCalledTimes(1);
+    expect(after.open).toHaveBeenCalledTimes(1);
     await expect(after.done).resolves.toBe(true);
     expect(showHouseAd).toHaveBeenCalledTimes(1);
 
@@ -173,74 +174,119 @@ test('one under the global cap settle still shows past the interval, and then ev
   }
 });
 
-test('flag off: reveals synchronously, with no ad and no thank-you', async () => {
+test('flag off: opens the picker synchronously, with no ad and no thank-you', async () => {
   delete process.env.NEXT_PUBLIC_ADS_ENABLED;
-  const { reveal, showThanks, done } = gate();
-  expect(reveal).toHaveBeenCalledTimes(1);
+  const { open, showThanks, done } = gate();
+  expect(open).toHaveBeenCalledTimes(1);
   await expect(done).resolves.toBe(true);
   expect(showThanks).not.toHaveBeenCalled();
   expect(showHouseAd).not.toHaveBeenCalled();
 });
 
-test('Pro: never touches the plugin, reveals synchronously', async () => {
+test('Pro: never touches the plugin, opens the picker synchronously', async () => {
   isPro.mockReturnValue(true);
   onPlatform('ios');
   expect(canTrySettleAd()).toBe(false);
-  const { reveal, showThanks, done } = gate();
-  expect(reveal).toHaveBeenCalledTimes(1);
+  const { open, showThanks, done } = gate();
+  expect(open).toHaveBeenCalledTimes(1);
   await done;
   await flush();
   expect(showThanks).not.toHaveBeenCalled();
   Object.values(AdMob).forEach((fn) => expect(fn).not.toHaveBeenCalled());
 });
 
-test('a shown ad leads to the thank-you, and the reveal waits for it', async () => {
-  const { reveal, showThanks, done } = gate();
-  expect(reveal).not.toHaveBeenCalled();
+test('a shown ad leads to the thank-you, and the picker waits for it', async () => {
+  const { open, showThanks, done } = gate();
+  expect(open).not.toHaveBeenCalled();
   await flush();
   expect(showHouseAd).toHaveBeenCalledTimes(1);
   expect(showThanks).toHaveBeenCalledTimes(1);
-  expect(reveal).not.toHaveBeenCalled();
+  expect(open).not.toHaveBeenCalled();
   const { proceed } = showThanks.mock.calls[0][0];
   proceed();
   proceed();
-  expect(reveal).toHaveBeenCalledTimes(1);
+  expect(open).toHaveBeenCalledTimes(1);
   await expect(done).resolves.toBe(true);
   // One settle ad a session.
   expect(canTrySettleAd()).toBe(false);
 });
 
-test('timeout fails open: an ad that never loads reveals after 5 s, with no thank-you', async () => {
+test('timeout fails open: an ad that never loads opens the picker after 5 s, with no thank-you', async () => {
   jest.useFakeTimers();
   onPlatform('ios');
   AdMob.prepareInterstitial.mockImplementation(() => new Promise(() => {}));
-  const { reveal, showThanks, done } = gate();
+  const { open, showThanks, done } = gate();
   await jest.advanceTimersByTimeAsync(AD_LIMITS.timeoutMs - 1);
-  expect(reveal).not.toHaveBeenCalled();
+  expect(open).not.toHaveBeenCalled();
   await jest.advanceTimersByTimeAsync(1);
   await expect(done).resolves.toBe(true);
-  expect(reveal).toHaveBeenCalledTimes(1);
+  expect(open).toHaveBeenCalledTimes(1);
   expect(showThanks).not.toHaveBeenCalled();
 });
 
 test.each([
   ['not-loaded', () => { onPlatform('android'); AdMob.prepareInterstitial.mockRejectedValue(new Error('no fill')); }],
   ['error', () => { showHouseAd.mockRejectedValue(new Error('mount')); }],
-])('a %s skip reveals directly, with no thank-you', async (_reason, arrange) => {
+])('a %s skip opens the picker directly, with no thank-you', async (_reason, arrange) => {
   arrange();
-  const { reveal, showThanks, done } = gate();
+  const { open, showThanks, done } = gate();
   await expect(done).resolves.toBe(true);
-  expect(reveal).toHaveBeenCalledTimes(1);
+  expect(open).toHaveBeenCalledTimes(1);
   expect(showThanks).not.toHaveBeenCalled();
 });
 
-test('a thank-you that throws still reveals; a cancelled one never does', async () => {
-  const reveal = jest.fn();
-  await expect(runSettleAd({ reveal, showThanks: () => { throw new Error('boom'); } })).resolves.toBe(true);
-  expect(reveal).toHaveBeenCalledTimes(1);
+test('a thank-you that throws still opens the picker; a cancelled one never does', async () => {
+  const open = jest.fn();
+  await expect(runSettleAd({ open, showThanks: () => { throw new Error('boom'); } })).resolves.toBe(true);
+  expect(open).toHaveBeenCalledTimes(1);
 
   __resetAdsForTests();
   const later = jest.fn();
-  await expect(runSettleAd({ reveal: later, showThanks: ({ cancel }) => cancel() })).resolves.toBe(false);
+  await expect(runSettleAd({ open: later, showThanks: ({ cancel }) => cancel() })).resolves.toBe(false);
   expect(later).not.toHaveBeenCalled();
+});
+
+describe('the iOS only flag (NEXT_PUBLIC_IOS_ADS=1, NEXT_PUBLIC_ADS_ENABLED unset)', () => {
+  const iosFlag = process.env.NEXT_PUBLIC_IOS_ADS;
+  beforeEach(() => {
+    delete process.env.NEXT_PUBLIC_ADS_ENABLED;
+    process.env.NEXT_PUBLIC_IOS_ADS = '1';
+  });
+  afterEach(() => {
+    if (iosFlag === undefined) delete process.env.NEXT_PUBLIC_IOS_ADS;
+    else process.env.NEXT_PUBLIC_IOS_ADS = iosFlag;
+  });
+
+  test('iOS: the AdMob test ad, then the thank-you, then the picker', async () => {
+    onPlatform('ios');
+    AdMob.prepareInterstitial.mockResolvedValue({});
+    const handlers = {};
+    AdMob.addListener.mockImplementation(async (name, handler) => {
+      handlers[name] = handler;
+      return { remove: jest.fn() };
+    });
+    AdMob.showInterstitial.mockImplementation(async () => {
+      setTimeout(() => handlers.interstitialAdDismissed?.(), 0);
+    });
+    expect(canTrySettleAd()).toBe(true);
+    const { open, showThanks, done } = gate();
+    expect(open).not.toHaveBeenCalled();
+    for (let i = 0; i < 20 && !showThanks.mock.calls.length; i += 1) await flush();
+    expect(AdMob.showInterstitial).toHaveBeenCalledTimes(1);
+    expect(showThanks).toHaveBeenCalledTimes(1);
+    showThanks.mock.calls[0][0].proceed();
+    await expect(done).resolves.toBe(true);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(['android', 'web'])('%s: opens the picker synchronously, no ad', async (os) => {
+    onPlatform(os);
+    expect(canTrySettleAd()).toBe(false);
+    const { open, showThanks, done } = gate();
+    expect(open).toHaveBeenCalledTimes(1);
+    await done;
+    expect(showThanks).not.toHaveBeenCalled();
+    expect(showHouseAd).not.toHaveBeenCalled();
+    Object.values(AdMob).forEach((fn) => expect(fn).not.toHaveBeenCalled());
+  });
 });

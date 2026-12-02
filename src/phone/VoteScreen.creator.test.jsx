@@ -2,7 +2,8 @@ import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import VoteScreen from './VoteScreen';
 import { CLOSED_LINE_CREATOR } from './useCreatorTools';
-import { settleBet, subscribeBet } from './api';
+import { castVote, settleBet, subscribeBet } from './api';
+import { canShowInterstitial, showInterstitial } from '../ads/adService';
 import { useIdentity } from './identity';
 import { buildSettlement } from './settlement';
 import { navigation } from 'next/navigation';
@@ -235,5 +236,42 @@ describe('the creator', () => {
     await show(voter, settled);
     expect(screen.getByRole('region', { name: 'Settled result' })).toBeInTheDocument();
     expectNoCreatorTools();
+  });
+});
+
+// The settle ad is only on the creator's Pick the winner. A bettor's vote,
+// tally and reveal never reach the ad service, even with ads allowed.
+describe('ads on the bet page', () => {
+  beforeEach(() => {
+    canShowInterstitial.mockClear().mockReturnValue(true);
+    showInterstitial.mockReset().mockResolvedValue({ shown: false, skipped: true, reason: 'capped' });
+    castVote.mockClear();
+  });
+  afterEach(() => {
+    canShowInterstitial.mockReturnValue(false);
+  });
+
+  test('a bettor voting, on the tally, and on the closed and settled bet: no ad call', async () => {
+    await show(stranger, openBet);
+    await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    expect(castVote).toHaveBeenCalledTimes(1);
+    await act(async () => {});
+    cleanup();
+    await show(voter, openBet);
+    cleanup();
+    await show(voter, { ...openBet, closesAt: Date.now() - 60000 });
+    cleanup();
+    await show(voter, { ...openBet, status: 'closed', winnerId: 'a', settlement: buildSettlement(openBet, 'a'), settledAt: stamp(Date.now() - 5000) });
+    expect(screen.getByRole('region', { name: 'Settled result' })).toBeInTheDocument();
+    expect(canShowInterstitial).not.toHaveBeenCalled();
+    expect(showInterstitial).not.toHaveBeenCalled();
+  });
+
+  test('the creator’s Pick the winner on the bet page goes through the settle ad gate', async () => {
+    await show(creator, withCreatorPick);
+    await userEvent.click(button('Pick the winner'));
+    expect(canShowInterstitial).toHaveBeenCalledWith('settle');
+    expect(showInterstitial).toHaveBeenCalledWith({ placement: 'settle' });
+    expect(screen.getByText('Who won?')).toBeInTheDocument();
   });
 });
