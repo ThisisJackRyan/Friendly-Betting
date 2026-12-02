@@ -1,4 +1,4 @@
-import { canShowInterstitial, initAds, showInterstitial, startAdsOnAppActive } from './adService';
+import { canShowInterstitial, initAds, preloadInterstitial, showInterstitial, startAdsOnAppActive } from './adService';
 
 // Its own file, so the plugin and HouseAd factories run only if something
 // imports them. On the web with only the iOS flag, nothing may.
@@ -38,6 +38,15 @@ test('web with only NEXT_PUBLIC_IOS_ADS skips synchronously and never imports th
   await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual({ shown: false, skipped: true, reason: 'disabled' });
   await expect(initAds()).resolves.toEqual({ ok: false, canRequestAds: false });
   await startAdsOnAppActive();
+  await expect(preloadInterstitial('invite')).resolves.toBeUndefined();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(mockLoaded).toEqual([]);
+});
+
+test('web with NEXT_PUBLIC_ADS_ENABLED=1: preload still imports nothing', async () => {
+  process.env.NEXT_PUBLIC_ADS_ENABLED = '1';
+  await expect(preloadInterstitial('invite')).resolves.toBeUndefined();
+  await expect(preloadInterstitial('settle')).resolves.toBeUndefined();
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(mockLoaded).toEqual([]);
 });

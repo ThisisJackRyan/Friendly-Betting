@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import VoteScreen from './VoteScreen';
 import { CLOSED_LINE_CREATOR } from './useCreatorTools';
 import { castVote, settleBet, subscribeBet } from './api';
-import { canShowInterstitial, showInterstitial } from '../ads/adService';
+import { canShowInterstitial, preloadInterstitial, showInterstitial } from '../ads/adService';
+import { markFreshBet } from './freshBet';
 import { useIdentity } from './identity';
 import { buildSettlement } from './settlement';
 import { navigation } from 'next/navigation';
@@ -245,6 +246,7 @@ describe('the creator', () => {
 describe('ads on the bet page', () => {
   beforeEach(() => {
     canShowInterstitial.mockClear().mockReturnValue(true);
+    preloadInterstitial.mockClear();
     showInterstitial.mockReset().mockResolvedValue({ shown: false, skipped: true, reason: 'capped' });
     castVote.mockClear();
   });
@@ -266,6 +268,39 @@ describe('ads on the bet page', () => {
     expect(screen.getByRole('region', { name: 'Settled result' })).toBeInTheDocument();
     expect(canShowInterstitial).not.toHaveBeenCalled();
     expect(showInterstitial).not.toHaveBeenCalled();
+    expect(preloadInterstitial).not.toHaveBeenCalled();
+  });
+
+  test('the creator’s open or picks-closed bet preloads the settle ad, once per bet', async () => {
+    await show(creator, withCreatorPick);
+    expect(preloadInterstitial.mock.calls).toEqual([['settle']]);
+    await userEvent.click(button('Pick the winner'));
+    expect(preloadInterstitial).toHaveBeenCalledTimes(1);
+    cleanup();
+    preloadInterstitial.mockClear();
+    await show(creator, { ...withCreatorPick, closesAt: Date.now() - 60000 });
+    expect(preloadInterstitial.mock.calls).toEqual([['settle']]);
+  });
+
+  test('right after Create the creator’s bet page preloads the invite ad instead', async () => {
+    markFreshBet('abc123');
+    await show(creator, openBet);
+    expect(preloadInterstitial.mock.calls).toEqual([['invite']]);
+  });
+
+  test('right after Create with the invite ad capped, it preloads the settle ad', async () => {
+    canShowInterstitial.mockImplementation((placement) => placement !== 'invite');
+    markFreshBet('abc123');
+    await show(creator, openBet);
+    expect(preloadInterstitial.mock.calls).toEqual([['settle']]);
+  });
+
+  test('the creator’s settled or called off bet preloads nothing', async () => {
+    await show(creator, { ...withCreatorPick, status: 'closed', winnerId: 'a', settlement: buildSettlement(withCreatorPick, 'a'), settledAt: stamp(Date.now() - 5000) });
+    expect(screen.getByRole('region', { name: 'Settled result' })).toBeInTheDocument();
+    cleanup();
+    await show(creator, { ...withCreatorPick, status: 'closed', calledOff: true, settledAt: stamp(Date.now() - 5000) });
+    expect(preloadInterstitial).not.toHaveBeenCalled();
   });
 
   test('the creator’s Pick the winner on the bet page goes through the settle ad gate', async () => {
