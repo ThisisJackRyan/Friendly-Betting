@@ -430,7 +430,7 @@ describe('close time', () => {
     expect(removeButton()).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBeNull();
   });
 
@@ -445,7 +445,7 @@ describe('close time', () => {
     expect(screen.queryByText(PAST_MSG)).not.toBeInTheDocument();
     expect(closesInput()).not.toHaveAttribute('aria-invalid');
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBeNull();
   });
 
@@ -459,7 +459,7 @@ describe('close time', () => {
     expect(removeButton()).not.toBeInTheDocument();
     expect(placeholder()).toHaveTextContent('No cutoff');
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBeNull();
   });
 
@@ -484,7 +484,7 @@ describe('close time', () => {
     expect(removeButton()).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBeNull();
   });
 
@@ -499,7 +499,7 @@ describe('close time', () => {
     expect(removeButton()).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBe(new Date(2026, 10, 29, 12, 1).getTime());
   });
 
@@ -521,7 +521,7 @@ describe('close time', () => {
     expect(removeButton()).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
-    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/t/abc123'));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith('/b/abc123'));
     expect(saveBet.mock.calls[0][1].closesAt).toBe(new Date(2026, 10, 29, 12, 1).getTime());
   });
 
