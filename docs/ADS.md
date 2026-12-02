@@ -1,14 +1,22 @@
 # Ads
 
 Two placements are wired: `invite`, before the invite share on the tally (see
-[Invite interstitial](#invite-interstitial)), and `settle`, after Settle & notify and before the
-reveal (see [Settle interstitial](#settle-interstitial)). Off by default (`NEXT_PUBLIC_ADS_ENABLED` unset),
-and with the flag off every flow behaves exactly as it did before ads.
+[Invite interstitial](#invite-interstitial)), and `settle`, on the creator's tap on Pick the
+winner, before the winner picker opens (see [Settle interstitial](#settle-interstitial)).
+
+On the web and Android, ads are off unless `NEXT_PUBLIC_ADS_ENABLED=1`. The iOS app shows
+Google test interstitials by default: `npm run mobile:sync` builds with `NEXT_PUBLIC_IOS_ADS=1`
+(see [Flags](#flags)). With ads off for a platform every flow there behaves exactly as it did
+before ads.
 
 ## Release TODOs
 
 None of these block merging the infrastructure. All of them block shipping ads.
 
+- **TODO: decide on `NEXT_PUBLIC_IOS_ADS`.** It defaults on in the app build so TestFlight builds
+  show test interstitials. Before an App Store release with real IDs, decide whether iOS ads stay
+  on by default or go back to opt in (`NEXT_PUBLIC_IOS_ADS=0` for that build, or change the default
+  in `mobile/vite.config.mjs` and `mobile/viteConfig.test.js`).
 - **TODO: real IDs.** Every ID in `src/ads/config.js` is one of Google's public test IDs.
   Create the AdMob apps and interstitial units, then swap in the real values in all three places:
   - `src/ads/config.js` (`AD_IDS`)
@@ -190,7 +198,7 @@ const { shown, skipped, reason } = await showInterstitial({ placement: 'settle' 
 ```
 
 `canShowInterstitial(placement)` is the synchronous half: it runs the checks `showInterstitial`
-makes before it starts (flag, Pro, busy, caps, interval) and returns `false` when the call would
+makes before it starts (flag for this platform, Pro, busy, caps, interval) and returns `false` when the call would
 skip right away. `true` does not promise an ad (the load can still time out or fail). Use it to
 decide inside a click handler without an `await`. It never throws.
 
@@ -200,7 +208,7 @@ closed, or as soon as it is skipped. It never rejects and never throws.
 | reason | meaning |
 | --- | --- |
 | `shown` | An ad was on screen and has closed. Counted against the caps. |
-| `disabled` | `NEXT_PUBLIC_ADS_ENABLED` is not `1`. |
+| `disabled` | Ads are off for this platform: `adsEnabled(os)` in `src/ads/config.js` (see [Flags](#flags)). |
 | `pro` | `isPro()` is true. |
 | `busy` | Another interstitial is already in progress. |
 | `capped` | This placement hit its per-session or per-day limit. |
@@ -255,8 +263,10 @@ ad spends the tap that started the share. So:
 
 - **Skipped up front** (the default, flag off): `canShowInterstitial` is synchronous, so
   `shareMessage` reaches `navigator.share` inside the original click. Nothing changes.
-- **Native app** (Capacitor Share): no gesture rule. The thank-you continues by itself after
-  1.5 s (or on a tap) and the share opens.
+- **Native app** (Capacitor Share): no gesture rule. `src/phone/share.js` uses `Share.share`
+  from `@capacitor/share` whenever `isNativeApp()`, never `navigator.share`, so the share after an
+  awaited ad still opens. The thank-you continues by itself after 1.5 s (or on a tap) and the
+  share opens.
 - **Web, ad shown** (with or without `navigator.share`): the thank-you stays up until it is
   tapped (no auto-continue), and the share runs synchronously inside that tap's click handler,
   so the sheet, `sms:` or the clipboard write (which desktop Firefox and Safari refuse without
@@ -268,60 +278,51 @@ ad spends the tap that started the share. So:
 
 ## Settle interstitial
 
-**A settle with Undo shows no ad.** A fresh settle comes back with the creator's 30s Undo
-(docs/UNDO-CALL-OFF.md), and an ad and thank-you in front of the reveal would eat that window,
-or all of it. So when the saved settle has Undo left (`undoRemainingMs(settled, { localAt }) > 0`),
-`confirmSettle` goes straight to the reveal: no `showInterstitial`, no thank-you, and nothing is
-counted against the settle caps. The ad is not moved to later either: an interstitial 30 s after
-the tap is not at a natural transition, which is where AdMob wants them. Every settle the tally
-makes today is fresh, so in practice the settle ad does not show.
+The settle ad runs on the creator's tap on **Pick the winner** (`startSettling` in
+`src/phone/useCreatorTools.jsx`), before the winner picker opens. That is the natural transition
+into settling, and it keeps the ad out of the way of Settle & notify, the reveal and the 30s Undo
+(docs/UNDO-CALL-OFF.md), which behave exactly as they did before ads. It used to run after the
+save, but a fresh settle always has Undo and skipped it, so in practice it never showed.
 
-The gate, the `settle` placement and its caps all stay in place, so the ad can be pointed at a
-better moment later. The one path that still reaches it is a settle that comes back with no Undo:
-`settleBet` hands back a settle already saved with the same winner (a stale screen, say the
-creator's other tab settled first) whose window has passed, or whose `settledAt` is a number from
-an older build. There is no settle outside the tally and no native-only settle path. That path
-runs the steps below, unchanged; `src/ads/settleGate.test.js` covers the gate on the real ad
-service, and `src/phone/TallyScreen.settleAd.test.jsx` covers both the fresh settle (no ad, caps
-untouched) and the no-Undo one (ad, counted).
-
-When the gate runs, `TallyScreen` uses `useSettleAd` / `runSettleAd` (`src/ads/settleGate.js`):
+`useCreatorTools` (the tally and the bet page) uses `useSettleAd` / `runSettleAd`
+(`src/ads/settleGate.js`):
 
 1. `canShowInterstitial('settle')` at the tap, a read of the caps that counts nothing. If false
-   (flag off, Pro, capped, too soon, busy), nothing about the settle changes: the save, then the
-   reveal, exactly as before ads.
-2. The save always goes first: `settleBet` (the Firestore transaction, then the fire-and-forget
-   `requestResultTexts(code)` that sends the native result texts). The ad never starts before it
-   resolves and never delays it. If the save fails, the error shows as before and no ad is tried.
-3. After a successful save with no Undo, `await showInterstitial({ placement: 'settle' })`. Any skip
-   (`timeout` after 5 s, `error`, `not-loaded`, ...) or a throw goes straight to the reveal.
-4. Only when `shown` is true: the same `AdThanks` overlay and line. No share follows, so there
+   (ads off for this platform, Pro, capped, too soon, busy), the picker opens synchronously, inside
+   the tap, exactly as before ads.
+2. Otherwise `await showInterstitial({ placement: 'settle' })`. Pick the winner and the other open
+   bet actions (Text the crew, Wanna vote?, Stop voting, close time, Call off) are inert until it
+   ends, and a second tap is ignored. Any skip (`timeout` after 5 s, `error`, `not-loaded`, ...)
+   or a throw opens the picker, with no thank-you.
+3. Only when `shown` is true: the same `AdThanks` overlay and line. No share follows, so there
    is no gesture rule: it continues by itself after 1.5 s, or on a tap, on every platform.
    It has no button text (there is no existing neutral label to reuse, and no new copy): a
    transparent control covers the whole layer, named by the thank-you line, so it takes focus
    and Enter or Space as well as a tap anywhere.
-5. Then the reveal (`SettledReveal`), once.
+4. Then the picker opens. After a thank-you, focus goes to the first winner choice, unless the
+   person has put it somewhere else.
 
-While the ad and thank-you are up the tally holds the screen it had at the tap (the picker
-showing Settling…), even though the live snapshot flips the bet to settled underneath. The hold
-starts at the tap whenever an ad may follow, since the snapshot can land before `settleBet`
-resolves; a settle with Undo lets it go as soon as the save resolves. The reveal and its scroll happen in one render after the overlay closes, so there is
-no layout shift and no double reveal. A bet deleted meanwhile is not held.
+The ad never blocks the settle and never opens the picker over something else: if the tally
+unmounts during the ad or the thank-you, nothing more happens (the thank-you's timer is
+cleared), and if the bet stops being settleable meanwhile (settled or called off in another tab),
+the picker does not open. Only the creator ever reaches it (`canSettleBet`); bettors on the
+vote and bet pages never call the ad service (`src/phone/VoteScreen.creator.test.jsx`).
 
-If the tally unmounts while the save is in flight, the save still lands but no ad starts. If it
-unmounts during the ad or the thank-you, nothing more happens (no thank-you, no reveal, the
-thank-you's timer is cleared).
-
-Share the result (`ResultShare`) is untouched: the ad flow never calls it, and on the web it
-still opens only from the person's own tap, so `navigator.share` has its gesture.
+Settle & notify (`confirmSettle`) has no ad at all: the save, the result texts request, the reveal
+and the Undo countdown run as they did before ads. Share the result (`ResultShare`) is untouched:
+the ad flow never calls it, and on the web it still opens only from the person's own tap.
 
 Caps: `placements.settle` is 1 per session, 3 per day, counted apart from `invite`. The global
 3 minute interval still applies across both, so an invite ad a minute ago skips the settle ad,
 and so does the global `maxPerDay` of 4 ads a day across all placements.
 
+Tests: `src/ads/settleGate.test.js` (the gate on the real ad service), and
+`src/phone/TallyScreen.settleAd.test.jsx` (the picker with no ad, after a shown ad, after skips,
+timeouts and throws, double taps, unmount, and Settle & notify never calling the ad service).
+
 ## Backends
 
-1. **Disabled**: flag off or Pro. Resolves immediately, touches nothing.
+1. **Disabled**: ads off for this platform, or Pro. Resolves immediately, touches nothing.
 2. **Native** (`Capacitor.isNativePlatform()`): `initAds()` (consent, ATT, init), then, only if
    `canRequestAds`, `prepareInterstitial` with the platform's interstitial unit, listeners for
    dismissed and failed-to-show, then `showInterstitial`. Resolves `shown` when the ad is
@@ -365,9 +366,27 @@ unavailable or throws.
 
 ## Flags
 
-`NEXT_PUBLIC_ADS_ENABLED=1` turns ads on. Same wiring as `NEXT_PUBLIC_RESULT_TEXTS`: Next inlines
-it for the web, and `mobile/vite.config.mjs` defines it for the app from the shell or repo-root
-`.env*` files (the shell wins). Set it before `npm run mobile:build` / `mobile:sync`.
+`adsEnabled(os)` in `src/ads/config.js` decides per platform. The ad service passes the running
+platform (`'ios'`, `'android'` or `'web'`; anything else counts as `'web'`).
+
+| Platform | On when |
+| --- | --- |
+| web | `NEXT_PUBLIC_ADS_ENABLED=1` |
+| android | `NEXT_PUBLIC_ADS_ENABLED=1` |
+| ios | `NEXT_PUBLIC_ADS_ENABLED=1` or `NEXT_PUBLIC_IOS_ADS=1` |
+
+- `NEXT_PUBLIC_ADS_ENABLED=1` turns ads on everywhere. Same wiring as `NEXT_PUBLIC_RESULT_TEXTS`:
+  Next inlines it for the web, and `mobile/vite.config.mjs` defines it for the app from the shell
+  or repo-root `.env*` files (the shell wins). Unset by default.
+- `NEXT_PUBLIC_IOS_ADS` exists because `dist-mobile` is one bundle that `cap sync` copies into
+  both the iOS and Android projects, so a build flag alone cannot turn on iOS only; the platform
+  check happens at run time. `mobile/vite.config.mjs` defines it as `"1"` when the env leaves it
+  unset or sets it to exactly `1`, and as `""` for any other value (`0`, empty, `false`, ...). So a
+  plain `npm run mobile:sync` turns on iOS test ads, and `NEXT_PUBLIC_IOS_ADS=0 npm run mobile:sync`
+  turns them off. The Next web build never defines it, so it is always off on the web, and Android
+  ignores it.
+- On the web with only `NEXT_PUBLIC_IOS_ADS`, the skip is synchronous (`disabled`), so the plugin
+  and the house ad are never imported and Text the crew still shares inside the click.
 
 ## Test IDs
 
@@ -388,16 +407,17 @@ From Google's sample ad units (they always serve test ads, safe to click):
 - Unit tests for the invite and settle flows: `npx jest src/ads src/phone/TallyScreen`.
 - E2E: `CI=1 npm run test:mobile` covers the invite with ads off, with ads on (house ad, then the
   thank-you, then the share from its tap) and skipped, and the settle with ads off, with ads on
-  (no ad, the full 30s Undo, caps untouched), with ads on and no Undo (house ad, thank-you,
-  reveal) and skipped (capped). The e2e swaps in `src/ads/config.js` with
-  the flag on in the browser; the dev server itself keeps the default.
+  (house ad on Pick the winner, thank-you, picker, then a settle with no ad and the full 30s Undo),
+  a no-Undo settle with no ad after Settle & notify, and skipped (capped). The e2e swaps in
+  `src/ads/config.js` with ads on in the browser; the dev server itself is the web, where ads stay off.
 - Screenshots: `npm run screenshots -- house-ad.png thank-you.png --copy-to=<dir>`, and for the
-  settle with no Undo `settle-house-ad.png settle-thank-you.png settle-reveal-after-ad.png`.
+  settle ad `settle-house-ad.png settle-thank-you.png settle-picker-after-ad.png`.
 - Web: `NEXT_PUBLIC_ADS_ENABLED=1 npm run dev`, open a tally you made, tap Text the crew. Expect
   the house ad overlay (closes on the button, Escape, or after 10 s), then the thank-you; tap it
   to share.
-- App: `NEXT_PUBLIC_ADS_ENABLED=1 npm run mobile:sync`, open Xcode or Android Studio, run on a
-  device or simulator and tap Text the crew on a tally. Expect the consent form if a GDPR
+- iOS app: `npm run mobile:sync` (iOS test ads are on by default), open Xcode, run on a device or
+  simulator (or ship it to TestFlight), and tap Text the crew on a bet you made, or Pick the winner.
+  Android needs `NEXT_PUBLIC_ADS_ENABLED=1 npm run mobile:sync` and Android Studio. Expect the consent form if a GDPR
   message is published and the device is in (or debug-set to) the EEA/UK, then the ATT prompt on
   first run (iOS), then a Google "Test Ad" interstitial. Reset ATT with Settings > Privacy >
   Tracking, or by deleting the app; reset consent by deleting the app. The plugin's

@@ -194,13 +194,14 @@ Preflight never touches auth or the database.
 | --- | --- | --- |
 | `FIREBASE_SERVICE_ACCOUNT` | Vercel, server only | Service-account JSON (or base64 of it) for the API routes. Optional; without it the routes return 503 and the app uses its client fallbacks. |
 | `NEXT_PUBLIC_RESULT_TEXTS` | Vercel and native builds | `1` shows the optional result-text field and fires the send call after settling. Leave unset until an SMS provider is wired into `src/server/sms.js` and the service account is set. |
-| `NEXT_PUBLIC_ADS_ENABLED` | Vercel and native builds | `1` lets `showInterstitial` show ads (house ad on web, AdMob test ads in the app). No flow calls it yet. See [docs/ADS.md](ADS.md). |
+| `NEXT_PUBLIC_ADS_ENABLED` | Vercel and native builds | `1` turns ads on everywhere: the invite and settle interstitials (house ad on web, AdMob test ads in the app). Unset by default. See [docs/ADS.md](ADS.md#flags). |
+| `NEXT_PUBLIC_IOS_ADS` | Native builds only | `1` turns AdMob test ads on in the iOS app only (Android and the web ignore it). `mobile/vite.config.mjs` sets it to `1` unless the env sets it to anything other than `1`, so `npm run mobile:sync` turns iOS test ads on and `NEXT_PUBLIC_IOS_ADS=0` turns them off. The Next build never defines it. See [docs/ADS.md](ADS.md#flags). |
 | `NEXT_PUBLIC_PUSH_ENABLED` | Vercel and native builds | `1` turns on the push token route (`/api/push/tokens`), the native token plumbing and the server send helper. Off (unset) by default: the route is a 404 and nothing sends. No UI or bet event uses it yet. See [docs/PUSH.md](PUSH.md). |
 | `NEXT_PUBLIC_PRO_PAYWALL` | Vercel only | `1` turns on the paywall at `/pro` and the Go Pro link on My bets, and sends new bets through `POST /api/bets` (needs `FIREBASE_SERVICE_ACCOUNT`). Always off in native builds until store In-App Purchase is wired (`mobile/vite.config.mjs` ignores it). See [docs/PRO.md](PRO.md). |
 | `NEXT_PUBLIC_PRO_EARLY_TYPES` | Vercel and native builds | `1` shows early-access bet types (none yet) to Pro members. |
 | `ADMOB_PUBLISHER_ID` | Vercel, server only | The AdMob publisher ID (`pub-` plus 16 digits) for `/app-ads.txt`. Unset or invalid serves the no-sellers placeholder. Wins over `NEXT_PUBLIC_ADMOB_PUBLISHER_ID` (also accepted). See [docs/ADS.md](ADS.md#app-adstxt). |
 
-`NEXT_PUBLIC_RESULT_TEXTS`, `NEXT_PUBLIC_ADS_ENABLED`, `NEXT_PUBLIC_PUSH_ENABLED` and the `NEXT_PUBLIC_PRO_*` flags (except `NEXT_PUBLIC_PRO_PAYWALL`, which the app always leaves off) are read by both builds: Next inlines it for the web, and `mobile/vite.config.mjs` defines it for the app from the shell environment or the repo-root `.env*` files (the shell wins). Set it before `npm run mobile:build`/`mobile:sync` if the app should show the field.
+`NEXT_PUBLIC_RESULT_TEXTS`, `NEXT_PUBLIC_ADS_ENABLED`, `NEXT_PUBLIC_PUSH_ENABLED` and the `NEXT_PUBLIC_PRO_*` flags (except `NEXT_PUBLIC_PRO_PAYWALL`, which the app always leaves off) are read by both builds: Next inlines it for the web, and `mobile/vite.config.mjs` defines it for the app from the shell environment or the repo-root `.env*` files (the shell wins). Set it before `npm run mobile:build`/`mobile:sync` if the app should show the field. `NEXT_PUBLIC_IOS_ADS` is app only and on unless the env turns it off (see the table).
 
 ## Screenshots
 
