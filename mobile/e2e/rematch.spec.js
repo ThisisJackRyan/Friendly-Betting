@@ -114,7 +114,8 @@ test('Run it back makes the same bet and lands on its bet page, and back returns
   await expect(page.getByRole('heading', { name: 'What’s your call?' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'The group’s picks' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Text the crew', exact: true })).toBeVisible();
-  await expect(page.locator('.tally-share.is-nudge')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Manage bet', exact: true })).toBeVisible();
+  await expect(page.locator('.is-nudge, .cta-nudge')).toHaveCount(0);
   await expect.poll(() => shares(page)).toEqual([
     'New bet:\nWho takes the win?\n\nStakes:\n$20 pot\n\nPick your side:\nhttp://127.0.0.1:5173/b/new456',
   ]);

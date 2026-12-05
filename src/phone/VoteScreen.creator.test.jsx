@@ -1,11 +1,11 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import VoteScreen, { CREATOR_INVITE_CAPTION, CREATOR_SETTLED_CAPTION } from './VoteScreen';
-import { CLOSED_LINE_CREATOR } from './useCreatorTools';
-import { castVote, settleBet, subscribeBet } from './api';
+import { CLOSED_LINE_CREATOR, MANAGE_BET_LABEL } from './useCreatorTools';
+import { castVote, saveBet, settleBet, subscribeBet } from './api';
 import { canShowInterstitial, preloadInterstitial, showInterstitial } from '../ads/adService';
 import { markFreshBet } from './freshBet';
-import { useIdentity } from './identity';
+import { savedName, useIdentity } from './identity';
 import { buildSettlement } from './settlement';
 import { navigation } from 'next/navigation';
 
@@ -57,7 +57,7 @@ jest.mock('./api', () => ({
 jest.mock('./identity', () => ({
   useIdentity: jest.fn(),
   rememberName: jest.fn(),
-  savedName: () => 'Maya',
+  savedName: jest.fn(() => 'Maya'),
   creatorName: () => 'Maya',
 }));
 
@@ -108,14 +108,32 @@ function expectNoTallyLinks() {
   expect(screen.queryByRole('link', { name: 'See the picks' })).not.toBeInTheDocument();
 }
 
+// The creator's tools that live in the Manage bet sheet on this page.
+function expectNoPageTools() {
+  ['Pick the winner', 'Stop voting', 'Call off', 'Set close time', 'Change close time', 'Change', 'Reopen voting']
+    .forEach((name) => expect(button(name)).not.toBeInTheDocument());
+}
+
+async function openSheet() {
+  await userEvent.click(button(MANAGE_BET_LABEL));
+  return screen.getByRole('dialog', { name: MANAGE_BET_LABEL });
+}
+
+const sheetRow = (name) => within(screen.getByRole('dialog', { name: MANAGE_BET_LABEL })).getByRole('button', { name });
+const sheetRowNames = () => within(screen.getByRole('dialog', { name: MANAGE_BET_LABEL }))
+  .getAllByRole('button').map((node) => node.textContent);
+
 function expectNoCreatorTools() {
-  ['Text the crew', 'Pick the winner', 'Stop voting', 'Call off', 'Set close time', 'Change close time', 'Reopen voting', 'Undo', 'Run it back']
+  ['Text the crew', 'Pick the winner', 'Stop voting', 'Call off', 'Set close time', 'Change close time', 'Reopen voting', 'Undo', 'Run it back', MANAGE_BET_LABEL]
     .forEach((name) => expect(button(name)).not.toBeInTheDocument());
 }
 
 beforeEach(() => {
   window.sessionStorage.clear();
   settleBet.mockClear();
+  castVote.mockClear();
+  saveBet.mockClear();
+  savedName.mockReturnValue('Maya');
 });
 
 afterEach(cleanup);
@@ -157,15 +175,13 @@ describe('the creator', () => {
     expect(document.querySelector('.bars')).toBeNull();
     expect(pickedBy()).toEqual([]);
     const share = button('Text the crew');
-    const pick = button('Pick the winner');
-    expect(share).toBeInTheDocument();
-    expect(pick).toHaveClass('secondary');
-    expect(button('Stop voting')).toBeInTheDocument();
-    expect(button('Call off')).toBeInTheDocument();
-    expect(button('Change close time')).toBeInTheDocument();
+    const manage = button(MANAGE_BET_LABEL);
+    expect(share).toHaveClass('cta');
+    expect(manage).toHaveClass('secondary');
+    expectNoPageTools();
     const choices = document.querySelector('.choices');
     expect(choices.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(share.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(share.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expectNoTallyLinks();
   });
 
@@ -264,10 +280,36 @@ describe('the creator', () => {
     expect(document.querySelector('.invite-caption')).not.toHaveTextContent(CREATOR_SETTLED_CAPTION);
   });
 
-  test('with no close time gets Set close time, which opens the editor', async () => {
+  test('with no close time: no close-time line on the page; Set close time in the sheet opens the editor', async () => {
     await show(creator, { ...openBet, closesAt: null });
-    await userEvent.click(button('Set close time'));
-    expect(button('Save close time')).toBeInTheDocument();
+    expect(screen.queryByText(/Picks close/)).not.toBeInTheDocument();
+    await openSheet();
+    await userEvent.click(sheetRow('Set close time'));
+    const sheet = screen.getByRole('dialog', { name: MANAGE_BET_LABEL });
+    expect(within(sheet).getByRole('group', { name: 'Closes' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Save close time' })).toBeInTheDocument();
+    expect(within(sheet).queryByRole('button', { name: 'Remove close time' })).not.toBeInTheDocument();
+    expect(within(sheet).getByText('No cutoff')).toBeInTheDocument();
+    // Below 768px (jsdom), the field is not focused: no date wheel at once.
+    expect(document.activeElement).not.toBe(sheet.querySelector('input[type="datetime-local"]'));
+    // The editor's Cancel goes back to the rows.
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Cancel' }));
+    expect(sheetRow('Set close time')).toHaveFocus();
+  });
+
+  test('with a close time: the plain Picks close line, no Change link; Change close time in the sheet saves it', async () => {
+    await show(creator, openBet);
+    const line = screen.getByText(/Picks close/);
+    expect(within(line).queryByRole('button')).toBeNull();
+    expect(button('Change')).not.toBeInTheDocument();
+    await openSheet();
+    await userEvent.click(sheetRow('Change close time'));
+    const sheet = screen.getByRole('dialog', { name: MANAGE_BET_LABEL });
+    expect(within(sheet).getByRole('button', { name: 'Remove close time' })).toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save close time' }));
+    expect(saveBet).toHaveBeenCalledWith('abc123', { closesAt: expect.any(Number) });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button(MANAGE_BET_LABEL)).toHaveFocus();
   });
 
   test('who has picked gets the voted block with names, then the tools', async () => {
@@ -279,28 +321,36 @@ describe('the creator', () => {
     expect(screen.queryByText(/when your friend settles/)).not.toBeInTheDocument();
     const share = button('Text the crew');
     expect(voted.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(button('Pick the winner')).toBeInTheDocument();
-    expect(button('Stop voting')).toBeInTheDocument();
-    expect(button('Call off')).toBeInTheDocument();
+    expect(share.compareDocumentPosition(button(MANAGE_BET_LABEL)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector('.bet-facts')).toHaveTextContent('3 picks');
+    expectNoPageTools();
+    await openSheet();
+    expect(sheetRowNames()).toEqual(['Pick the winner', 'Change close time', 'Stop voting', 'Call off', 'Cancel']);
     expectNoTallyLinks();
   });
 
   test('once picks close gets the creator line, the names, Pick the winner, Reopen voting and Call off', async () => {
-    await show(creator, { ...openBet, closesAt: Date.now() - 60000 });
+    // A close time that passed on its own: a whole minute, as Create saves it.
+    await show(creator, { ...openBet, closesAt: Math.floor(Date.now() / 60000) * 60000 - 60000 });
     expect(screen.getByText(CLOSED_LINE_CREATOR)).toBeInTheDocument();
     expect(screen.queryByText(CLOSED_HEADING)).not.toBeInTheDocument();
     expect(pickedBy()).toEqual(['Picked by Sam', 'Picked by Tyler']);
-    expect(button('Pick the winner')).toHaveClass('cta');
-    expect(button('Reopen voting')).toBeInTheDocument();
-    expect(button('Call off')).toBeInTheDocument();
+    const pick = button('Pick the winner');
+    expect(pick).toHaveClass('cta');
+    expect(pick.compareDocumentPosition(button(MANAGE_BET_LABEL)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(button('Text the crew')).not.toBeInTheDocument();
-    expect(button('Stop voting')).not.toBeInTheDocument();
+    ['Stop voting', 'Call off', 'Reopen voting', 'Set close time', 'Change close time'].forEach((name) => expect(button(name)).not.toBeInTheDocument());
+    await openSheet();
+    // A close time that passed on its own counts as set.
+    expect(sheetRowNames()).toEqual(['Reopen voting', 'Change close time', 'Call off', 'Cancel']);
     expectNoTallyLinks();
   });
 
-  test('picks the winner on the bet page', async () => {
+  test('picks the winner on the bet page, from the Manage bet sheet', async () => {
     await show(creator, withCreatorPick);
-    await userEvent.click(button('Pick the winner'));
+    await openSheet();
+    await userEvent.click(sheetRow('Pick the winner'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     const picker = document.querySelector('.settle');
     await userEvent.click(within(picker).getByRole('button', { name: 'No' }));
     await userEvent.click(button('Settle & notify'));
@@ -338,6 +388,153 @@ describe('the creator', () => {
   });
 });
 
+const noPicks = { ...openBet, votes: [] };
+const ONE_PICK_LINE = 'One pick. No account needed.';
+
+describe('the creator’s bet page layout', () => {
+  test('open with 0 picks: no meta row, no helper line, no name field, Text the crew then Manage bet, no halo', async () => {
+    await show(creator, noPicks);
+    expect(screen.getByRole('heading', { name: 'What’s your call?' })).toBeInTheDocument();
+    expect(document.querySelector('.bet-facts')).toBeNull();
+    expect(screen.queryByText(ONE_PICK_LINE)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/your name/i)).not.toBeInTheDocument();
+    const share = button('Text the crew');
+    expect(share).toHaveClass('cta');
+    expect(share).not.toHaveClass('cta-nudge');
+    expect(document.querySelector('.is-nudge')).toBeNull();
+    const manage = button(MANAGE_BET_LABEL);
+    expect(manage).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(manage).toHaveClass('secondary');
+    expect(manage).not.toHaveClass('cta');
+    expectNoPageTools();
+  });
+
+  test('a voter on the same bet keeps the meta row, the helper line and the name field', async () => {
+    await show(stranger, noPicks);
+    expect(document.querySelector('.bet-facts')).toHaveTextContent('0 picks');
+    expect(screen.getByText(ONE_PICK_LINE)).toBeInTheDocument();
+    expect(screen.getByLabelText(/your name/i)).toBeInTheDocument();
+    expect(button(MANAGE_BET_LABEL)).not.toBeInTheDocument();
+  });
+
+  test('the meta row and helper line come back at 1 pick or more', async () => {
+    await show(creator, { ...openBet, votes: [openBet.votes[0]] });
+    expect(document.querySelector('.bet-facts')).toHaveTextContent('1 pick');
+    expect(screen.getByText(ONE_PICK_LINE)).toBeInTheDocument();
+  });
+
+  test('the creator’s own pick at 0 picks saves with their account name and brings the meta row back', async () => {
+    await show(creator, noPicks);
+    await userEvent.click(button('Yes'));
+    expect(castVote).toHaveBeenCalledWith('abc123', { voterId: 'creator-1', name: 'Maya', optionId: 'a' });
+    expect(await screen.findByText(/you’re on/i)).toHaveTextContent('Yes');
+    expect(document.querySelector('.bet-facts')).toHaveTextContent('1 pick');
+    expect(button('Text the crew')).toBeInTheDocument();
+    expect(button(MANAGE_BET_LABEL)).toBeInTheDocument();
+  });
+
+  test('a creator with no name on file gets the voter name field', async () => {
+    savedName.mockReturnValue('');
+    await show(creator, { ...noPicks, createdByName: 'Friend' });
+    const field = screen.getByLabelText(/your name/i);
+    expect(field).toHaveAttribute('placeholder', 'First name is fine');
+    await userEvent.click(button('Yes'));
+    expect(castVote).not.toHaveBeenCalled();
+    await userEvent.type(field, 'Jo');
+    await userEvent.click(button('Yes'));
+    expect(castVote).toHaveBeenCalledWith('abc123', { voterId: 'creator-1', name: 'Jo', optionId: 'a' });
+  });
+
+  test('stopped by Stop voting: the sheet has Reopen voting and Call off, no Change close time or Pick the winner', async () => {
+    // Stop voting stores Date.now(), never a whole minute.
+    await show(creator, { ...openBet, closesAt: Date.now() - 60123 - (Date.now() % 60000 === 0 ? 1 : 0) });
+    expect(screen.getByText(CLOSED_LINE_CREATOR)).toBeInTheDocument();
+    expect(button('Text the crew')).not.toBeInTheDocument();
+    await openSheet();
+    expect(sheetRowNames()).toEqual(['Reopen voting', 'Call off', 'Cancel']);
+    await userEvent.click(sheetRow('Reopen voting'));
+    const sheet = screen.getByRole('dialog', { name: MANAGE_BET_LABEL });
+    expect(within(sheet).getByRole('button', { name: 'Reopen voting' })).toBeInTheDocument();
+  });
+});
+
+describe('the Manage bet sheet', () => {
+  test('is a dialog named by its title, with no subtitle, and Cancel', async () => {
+    await show(creator, withCreatorPick);
+    const sheet = await openSheet();
+    const title = within(sheet).getByRole('heading', { name: MANAGE_BET_LABEL });
+    expect(sheet).toHaveAttribute('aria-labelledby', title.id);
+    expect(sheet).toHaveAttribute('aria-modal', 'true');
+    expect(sheet.querySelectorAll('p')).toHaveLength(0);
+    expect(button(MANAGE_BET_LABEL)).toHaveAttribute('aria-expanded', 'true');
+    expect(within(sheet).getByRole('button', { name: 'Call off' })).toHaveClass('manage-row-danger');
+  });
+
+  test('Escape closes it and focus goes back to Manage bet', async () => {
+    await show(creator, withCreatorPick);
+    await openSheet();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button(MANAGE_BET_LABEL)).toHaveFocus();
+  });
+
+  test('a tap on the backdrop closes it, as does Cancel', async () => {
+    await show(creator, withCreatorPick);
+    await openSheet();
+    await userEvent.click(screen.getByTestId('manage-sheet-scrim'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button(MANAGE_BET_LABEL)).toHaveFocus();
+    await openSheet();
+    await userEvent.click(sheetRow('Cancel'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button(MANAGE_BET_LABEL)).toHaveFocus();
+  });
+
+  test('keeps Tab inside', async () => {
+    await show(creator, withCreatorPick);
+    await openSheet();
+    await userEvent.tab();
+    expect(sheetRow('Pick the winner')).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(sheetRow('Cancel')).toHaveFocus();
+    await userEvent.tab();
+    expect(sheetRow('Pick the winner')).toHaveFocus();
+  });
+
+  test('Stop voting closes the sheet and opens the Stop voting dialog; Keep it goes back to Manage bet', async () => {
+    await show(creator, withCreatorPick);
+    await openSheet();
+    await userEvent.click(sheetRow('Stop voting'));
+    expect(screen.queryByRole('dialog', { name: MANAGE_BET_LABEL })).not.toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Stop voting?' });
+    expect(dialog).toHaveTextContent('Nobody can pick after this. You can still pick the winner or call it off.');
+    expect(within(dialog).getByRole('button', { name: 'Keep it' })).toHaveFocus();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep it' }));
+    expect(button(MANAGE_BET_LABEL)).toHaveFocus();
+  });
+
+  test('Stop voting, confirmed, ends picks and focuses the green Pick the winner', async () => {
+    await show(creator, withCreatorPick);
+    await openSheet();
+    await userEvent.click(sheetRow('Stop voting'));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Stop voting?' })).getByRole('button', { name: 'Stop voting' }));
+    expect(saveBet).toHaveBeenCalledWith('abc123', { closesAt: expect.any(Number) });
+    expect(await screen.findByText(CLOSED_LINE_CREATOR)).toBeInTheDocument();
+    expect(button('Pick the winner')).toHaveFocus();
+  });
+
+  test('Call off closes the sheet and opens the call-off confirm', async () => {
+    await show(creator, withCreatorPick);
+    await openSheet();
+    await userEvent.click(sheetRow('Call off'));
+    expect(screen.queryByRole('dialog', { name: MANAGE_BET_LABEL })).not.toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Call off this bet?' });
+    expect(dialog).toHaveTextContent('Nobody wins this one.');
+    await userEvent.keyboard('{Escape}');
+    expect(button(MANAGE_BET_LABEL)).toHaveFocus();
+  });
+});
+
 // The settle ad is only on the creator's Pick the winner. A bettor's vote,
 // tally and reveal never reach the ad service, even with ads allowed.
 describe('ads on the bet page', () => {
@@ -371,7 +568,8 @@ describe('ads on the bet page', () => {
   test('the creator’s open or picks-closed bet preloads the settle ad, once per bet', async () => {
     await show(creator, withCreatorPick);
     expect(preloadInterstitial.mock.calls).toEqual([['settle']]);
-    await userEvent.click(button('Pick the winner'));
+    await openSheet();
+    await userEvent.click(sheetRow('Pick the winner'));
     expect(preloadInterstitial).toHaveBeenCalledTimes(1);
     cleanup();
     preloadInterstitial.mockClear();
@@ -400,11 +598,25 @@ describe('ads on the bet page', () => {
     expect(preloadInterstitial).not.toHaveBeenCalled();
   });
 
-  test('the creator’s Pick the winner on the bet page goes through the settle ad gate', async () => {
+  test('the creator’s Pick the winner in the Manage bet sheet goes through the settle ad gate, inside the tap', async () => {
     await show(creator, withCreatorPick);
-    await userEvent.click(button('Pick the winner'));
+    await openSheet();
+    showInterstitial.mockImplementation(() => {
+      // The ad is asked for from the row's own click, with the sheet on its way out.
+      expect(showInterstitial).toHaveBeenCalledTimes(1);
+      return Promise.resolve({ shown: false, skipped: true, reason: 'capped' });
+    });
+    await userEvent.click(sheetRow('Pick the winner'));
     expect(canShowInterstitial).toHaveBeenCalledWith('settle');
     expect(showInterstitial).toHaveBeenCalledWith({ placement: 'settle' });
-    expect(screen.getByText('Who won?')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByText('Who won?')).toBeInTheDocument();
+  });
+
+  test('once picks stop, the green Pick the winner goes through the settle ad gate', async () => {
+    await show(creator, { ...withCreatorPick, closesAt: Date.now() - 60000 });
+    await userEvent.click(button('Pick the winner'));
+    expect(showInterstitial).toHaveBeenCalledWith({ placement: 'settle' });
+    expect(await screen.findByText('Who won?')).toBeInTheDocument();
   });
 });

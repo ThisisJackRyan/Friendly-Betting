@@ -21,7 +21,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 Core loop: Create → the bet page `/b/[code]` (share sheet opens once, Text the crew) → friends open the same `/b/[code]` link → vote → the live tally with names on that page → the creator picks the winner there.
 
-`/b/[code]` is the one bet link. Voters pick, then see the live tally with names. The creator gets the tally's tools on the same page (`src/phone/useCreatorTools.jsx`, shared with the legacy `/Bet/:collection/:id` tally): Text the crew, Pick the winner, Stop voting, Call off, the close time, Undo and Run it back. Old `/t/[code]` links permanently redirect to `/b/[code]` with their query kept (`next.config.js`; `mobile/App.jsx` in the app).
+`/b/[code]` is the one bet link. Voters pick, then see the live tally with names. The creator gets the tally's tools on the same page (`src/phone/useCreatorTools.jsx`, shared with the legacy `/Bet/:collection/:id` tally): Text the crew, Pick the winner, Stop voting, Call off, the close time, Undo and Run it back. On `/b/` (`manage: true`) the page keeps Text the crew and a `Manage bet` button; Pick the winner (while picks are open), the close time, Stop voting, Reopen voting and Call off sit in the Manage bet sheet (`src/phone/ManageBetSheet.jsx`). Once picks stop, Pick the winner is the green button over Manage bet. Old `/t/[code]` links permanently redirect to `/b/[code]` with their query kept (`next.config.js`; `mobile/App.jsx` in the app).
 
 ### Scripts and checks
 

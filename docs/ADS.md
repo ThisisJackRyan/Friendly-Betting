@@ -303,7 +303,10 @@ ad spends the tap that started the share. So:
 ## Settle interstitial
 
 The settle ad runs on the creator's tap on **Pick the winner** (`startSettling` in
-`src/phone/useCreatorTools.jsx`), before the winner picker opens. That is the natural transition
+`src/phone/useCreatorTools.jsx`), before the winner picker opens. On the bet page that is the
+row in the Manage bet sheet while picks are open (the row closes the sheet and calls
+`startSettling` in the same click, so the tap still counts as the user gesture), or the green
+button once picks stop. That is the natural transition
 into settling, and it keeps the ad out of the way of Settle & notify, the reveal and the 30s Undo
 (docs/UNDO-CALL-OFF.md), which behave exactly as they did before ads. It used to run after the
 save, but a fresh settle always has Undo and skipped it, so in practice it never showed.
@@ -315,7 +318,7 @@ save, but a fresh settle always has Undo and skipped it, so in practice it never
    (ads off for this platform, Pro, capped, too soon, busy), the picker opens synchronously, inside
    the tap, exactly as before ads.
 2. Otherwise `await showInterstitial({ placement: 'settle' })`. Pick the winner and the other open
-   bet actions (Text the crew, Wanna vote?, Stop voting, close time, Call off) are inert until it
+   bet actions (Text the crew, Wanna vote?, Manage bet and its rows, Stop voting, close time, Call off) are inert until it
    ends, and a second tap is ignored. Any skip (`timeout` after 3 s, `error`, `not-loaded`, ...)
    or a throw opens the picker, with no thank-you.
 3. Only when `shown` is true: the same `AdThanks` overlay and line. No share follows, so there

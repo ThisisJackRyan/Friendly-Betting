@@ -13,8 +13,9 @@
   again. Then it is gone. Only on the bet page (`/b/`, and the legacy `/Bet/` tally),
   only for the creator, only for a settle with a winner. Both screens get it from
   `src/phone/useCreatorTools.jsx`.
-- **Call off.** An open bet shows a quiet `Call off` under Pick the winner (creator only,
-  hidden while the settle picker is open). It asks first (`Call off this bet?`,
+- **Call off.** An open bet shows a quiet `Call off` under Pick the winner on the legacy tally,
+  and as the last, red row of the Manage bet sheet on `/b/` (creator only, hidden while the
+  settle picker is open). It asks first (`Call off this bet?`,
   `Nobody wins this one.`, `Call off bet` / `Keep it`), then shows the existing called-off
   reveal. A call-off has no undo: the confirm is its safety step.
 

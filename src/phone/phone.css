@@ -4272,3 +4272,69 @@ html[data-arrive='home'] .landing-body.screen-fade {
 .close-time-editor .cta,
 .close-time-editor .cta:hover:not(:disabled),
 .close-time-editor .cta:active:not(:disabled) { background: var(--ink); }
+
+/* The bet page's creator tools (useCreatorTools with manage): Manage bet,
+   outlined with an ink label under Text the crew (or under Pick the winner
+   once picks stop), so the page has one green button. */
+.tally-creator-actions > .secondary.manage-bet-button {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.tally-creator-actions > .secondary.manage-bet-button:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--line), var(--focus);
+}
+.tally-creator-actions > .secondary.manage-bet-button:disabled { opacity: 0.55; cursor: default; }
+/* The Manage bet sheet (ManageBetSheet): the Account sheet below 768px, a
+   centered dialog from 768px. */
+.manage-sheet { padding-left: 20px; padding-right: 20px; }
+.manage-sheet-rows { display: flex; flex-direction: column; margin-top: 12px; }
+.manage-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 4px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.manage-row:first-child { border-top: 0; }
+.manage-row:hover:not(:disabled) { background: var(--hover-wash); }
+.manage-row:disabled { opacity: 0.55; cursor: default; }
+.manage-row:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
+/* Call off: set apart, in red. */
+.manage-row.manage-row-danger { margin-top: 12px; color: var(--danger); }
+.manage-sheet-cancel {
+  width: 100%;
+  min-height: 56px;
+  margin-top: 4px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+.manage-sheet-cancel:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
+/* The close-time editor inside the sheet: the sheet is its card. */
+.manage-sheet .close-time-editor { margin: 12px 0 0; padding: 0; background: transparent; }
+@media (min-width: 768px) {
+  .push-sheet-layer.manage-sheet-layer { justify-content: center; padding: 16px; box-sizing: border-box; }
+  .push-sheet.manage-sheet {
+    max-width: 400px;
+    padding-bottom: 12px;
+    border-radius: var(--radius-card);
+    animation: none;
+  }
+  .manage-sheet .account-sheet-handle { display: none; }
+  .manage-sheet .manage-sheet-title { margin-top: 12px; }
+}

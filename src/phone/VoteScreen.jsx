@@ -16,6 +16,7 @@ import {
   optionVoteLabel,
   questionOf,
   statusLabel,
+  tallyCounts,
   typeLabelOf,
   voteFor,
   votingOpen,
@@ -81,10 +82,12 @@ const VoteScreen = () => {
   const reveal = minElapsed && liveBet !== undefined;
   // The creator's tools (useCreatorTools). Its bet stays as it was at the tap
   // while a settle ad is up, so this screen does too.
-  const creator = useCreatorTools({ betId: code, liveBet, setBet, user, ready: reveal });
+  const creator = useCreatorTools({ betId: code, liveBet, setBet, user, ready: reveal, manage: true });
   const { bet, settled } = creator;
   const [error, setError] = useState('');
   const [name, setName] = useState('');
+  // The name this browser has on file, read once on mount like `name`.
+  const [nameOnFile, setNameOnFile] = useState('');
   // A side was tapped with the name blank; cleared on any edit to the name.
   const [nameMissing, setNameMissing] = useState(false);
   // Counts blank taps, so each one can be announced again.
@@ -122,6 +125,7 @@ const VoteScreen = () => {
   useEffect(() => {
     document.title = 'Make your call · Friendly Bets';
     setName(savedName());
+    setNameOnFile(cleanName(savedName()));
   }, []);
 
   useEffect(() => {
@@ -170,6 +174,17 @@ const VoteScreen = () => {
     };
   }, []);
   const tally = withName(withOptimisticVote(bet, optimistic), user?.uid, renamed);
+  // The creator's view drops the picks and stakes row and the helper line
+  // until there is a first pick (their own included).
+  const pickCount = tally ? tallyCounts(tally).reduce((total, row) => total + row.count, 0) : 0;
+  const creatorNoPicks = creator.isCreator && !settled && pickCount === 0;
+  // The creator picks under the name they have on file, with no name field.
+  // With none on file they get the field, as voters do. Create stores
+  // 'Friend' for a creator with no name, which is not one.
+  const fileCreatorName = bet?.createdByName && bet.createdByName !== 'Friend' ? cleanName(bet.createdByName) : '';
+  const creatorAccountName = creator.isCreator
+    ? (nameOnFile || cleanName(user?.displayName || '') || fileCreatorName)
+    : '';
   const selectedId = pendingId || existing?.optionId || null;
   const selected = (bet?.options || []).find((option) => option.id === selectedId);
   // Flips to closed at the cutoff even with no new snapshot.
@@ -258,7 +273,7 @@ const VoteScreen = () => {
   const choose = async (optionId) => {
     if (!bet || !user || !open || saving) return;
     // Every pick carries a name. A blank one stops here, before any save.
-    const trimmed = cleanName(nameInput.current?.value ?? name);
+    const trimmed = creatorAccountName || cleanName(nameInput.current?.value ?? name);
     if (!trimmed) {
       setNameMissing(true);
       setNamePrompts((count) => count + 1);
@@ -268,8 +283,10 @@ const VoteScreen = () => {
     setNameMissing(false);
     setSaving(true);
     setError('');
-    if (trimmed !== name) setName(trimmed);
-    rememberName(trimmed);
+    if (!creatorAccountName) {
+      if (trimmed !== name) setName(trimmed);
+      rememberName(trimmed);
+    }
     const pick = { voterId: user.uid, name: trimmed, optionId };
     const pickCode = code;
     try {
@@ -423,14 +440,11 @@ const VoteScreen = () => {
               {bet.closesAt && open ? (
                 <p className="closes">
                   Picks close {formatCloses(bet.closesAt)}
-                  {creator.closeTimeChange}
                 </p>
               ) : null}
-              {creator.closeTimeSet}
               {!settled && !open && creator.canSettle && <p className="closes">{CLOSED_LINE_CREATOR}</p>}
             </div>
-            {creator.editor}
-            <BetFacts bet={tally} />
+            {!creatorNoPicks && <BetFacts bet={tally} />}
             <hr className="meta-rule" />
 
             {settled && (
@@ -463,34 +477,39 @@ const VoteScreen = () => {
                 <div className="pick-heading">
                   <h2>What’s your call?</h2>
                 </div>
-                <label className="field" htmlFor="voter-name">
-                  <span className="field-label">Your name</span>
-                  <input
-                    id="voter-name"
-                    ref={nameInput}
-                    value={name}
-                    placeholder={NAME_PLACEHOLDER}
-                    autoComplete="nickname"
-                    maxLength={NAME_MAX}
-                    aria-required="true"
-                    aria-invalid={nameMissing ? true : undefined}
-                    aria-describedby={nameMissing ? NAME_ERROR_ID : undefined}
-                    onChange={(event) => {
-                      setName(event.target.value);
-                      setNameMissing(false);
-                    }}
-                  />
-                </label>
-                {/* Always mounted so the note is announced as it appears,
-                    even when focus does not move. A fresh node per blank tap
-                    (keyed) lets a repeat tap announce again. */}
-                <div className="field-status" role="status" aria-live="polite">
-                  {nameMissing && (
-                    <p key={namePrompts} id={NAME_ERROR_ID} className="form-error field-error">
-                      {NAME_REQUIRED}
-                    </p>
-                  )}
-                </div>
+                {/* The creator with a name on file picks under it, no field. */}
+                {!creatorAccountName && (
+                  <>
+                    <label className="field" htmlFor="voter-name">
+                      <span className="field-label">Your name</span>
+                      <input
+                        id="voter-name"
+                        ref={nameInput}
+                        value={name}
+                        placeholder={NAME_PLACEHOLDER}
+                        autoComplete="nickname"
+                        maxLength={NAME_MAX}
+                        aria-required="true"
+                        aria-invalid={nameMissing ? true : undefined}
+                        aria-describedby={nameMissing ? NAME_ERROR_ID : undefined}
+                        onChange={(event) => {
+                          setName(event.target.value);
+                          setNameMissing(false);
+                        }}
+                      />
+                    </label>
+                    {/* Always mounted so the note is announced as it appears,
+                        even when focus does not move. A fresh node per blank tap
+                        (keyed) lets a repeat tap announce again. */}
+                    <div className="field-status" role="status" aria-live="polite">
+                      {nameMissing && (
+                        <p key={namePrompts} id={NAME_ERROR_ID} className="form-error field-error">
+                          {NAME_REQUIRED}
+                        </p>
+                      )}
+                    </div>
+                  </>
+                )}
                 <div
                   className={
                     (bet.options || []).length === 2 ? 'choices choices-centered' : 'choices'
@@ -514,7 +533,7 @@ const VoteScreen = () => {
                   </p>
                 )}
                 {!user && <p className="muted">Connecting…</p>}
-                <p className="form-footnote">One pick. No account needed.</p>
+                {!creatorNoPicks && <p className="form-footnote">One pick. No account needed.</p>}
               </>
             )}
 
