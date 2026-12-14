@@ -9,7 +9,6 @@ export const THANKS_AUTO_CONTINUE_MS = 1500;
 // The tally's one invite share flow. share(open) runs open() through the ad
 // gate and resolves its result, or null if the screen went away first.
 // Render `thanks` once; it is null unless the thank-you is up or sliding out.
-// `thanksUp` is true only while it is up (not while it slides out).
 // onThanksClose, if given, runs as the thank-you closes, before the share.
 export function useInviteShare({ continueLabel } = {}) {
   const [pending, setPending] = useState(null);
@@ -73,5 +72,5 @@ export function useInviteShare({ continueLabel } = {}) {
     />
   ) : null;
 
-  return { share, thanks, thanksUp: Boolean(pending) };
+  return { share, thanks };
 }

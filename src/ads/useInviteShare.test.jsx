@@ -65,7 +65,7 @@ test('a continue from a stale thank-you after unmount never opens the share', as
   expect(open).not.toHaveBeenCalled();
 });
 
-test('after a continue the thank-you slides out: thanksUp goes false at once, the layer goes after the exit', async () => {
+test('after a continue the thank-you slides out, then goes', async () => {
   jest.useFakeTimers();
   try {
     showInterstitial.mockResolvedValue({ shown: true, skipped: false, reason: 'shown' });
@@ -73,11 +73,10 @@ test('after a continue the thank-you slides out: thanksUp goes false at once, th
     const { result } = renderHook(() => useInviteShare());
     act(() => { result.current.share(open); });
     await act(async () => {});
-    expect(result.current.thanksUp).toBe(true);
+    expect(result.current.thanks.props.leaving).toBe(false);
     const { onContinue } = result.current.thanks.props;
     act(() => { onContinue(); });
     expect(open).toHaveBeenCalledTimes(1);
-    expect(result.current.thanksUp).toBe(false);
     expect(result.current.thanks.props.leaving).toBe(true);
     act(() => { jest.advanceTimersByTime(THANKS_EXIT_MS); });
     expect(result.current.thanks).toBeNull();

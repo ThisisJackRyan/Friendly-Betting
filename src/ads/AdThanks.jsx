@@ -33,6 +33,9 @@ export const thanksLayerStyle = {
   cursor: 'pointer',
 };
 
+// The exit's length lives here only; phone.css reads it as --thanks-exit.
+const leavingLayerStyle = { ...thanksLayerStyle, '--thanks-exit': `${THANKS_EXIT_MS}ms` };
+
 const line = {
   margin: 0,
   maxWidth: 320,
@@ -71,7 +74,8 @@ export function focusIsFree(doc = document) {
 
 // Keeps a closed thank-you on screen while it slides out. onContinue still
 // runs at once (inside the tap, for navigator.share); only the layer lingers,
-// hidden from touch and assistive tech. leave(thanks) starts the exit for the
+// hidden from assistive tech, and it swallows taps so none lands on a screen
+// the user can't see yet. leave(thanks) starts the exit for the
 // thank-you that was up; `leaving` is that thank-you until it is gone. With
 // reduced motion there is no exit: the layer goes at once.
 export function useThanksExit() {
@@ -102,9 +106,11 @@ export default function AdThanks({ onContinue, autoContinueMs = 0, label, leavin
   };
 
   useEffect(() => {
-    // On its way out it holds nothing: no timer, and focus is free to go back.
+    // On its way out it holds nothing: no timer and no focus (a key can't
+    // reach the page under it). Taps on it do nothing: it has continued.
     if (leaving) {
       done.current = true;
+      if (layer.current?.contains(document.activeElement)) document.activeElement.blur();
       return undefined;
     }
     button.current?.focus();
@@ -124,13 +130,12 @@ export default function AdThanks({ onContinue, autoContinueMs = 0, label, leavin
   const view = (
     <div
       ref={layer}
-      role="dialog"
-      aria-modal="true"
+      role={leaving ? undefined : 'dialog'}
+      aria-modal={leaving ? undefined : 'true'}
       aria-labelledby={leaving ? undefined : 'ad-thanks-line'}
       aria-hidden={leaving || undefined}
-      inert={leaving || undefined}
       className={leaving ? 'ad-thanks is-leaving' : 'ad-thanks'}
-      style={leaving ? { ...thanksLayerStyle, pointerEvents: 'none' } : thanksLayerStyle}
+      style={leaving ? leavingLayerStyle : thanksLayerStyle}
       data-testid="ad-thanks"
       data-ad-thanks=""
       onClick={() => finish.current()}
@@ -151,11 +156,23 @@ export default function AdThanks({ onContinue, autoContinueMs = 0, label, leavin
       <GoProLink className="ad-thanks-pro" onClick={(event) => event.stopPropagation()} />
       {/* The button's click bubbles to the layer, which continues once. */}
       {label ? (
-        <button ref={button} type="button" className="cta press" style={continueButtonStyle}>
+        <button
+          ref={button}
+          type="button"
+          className="cta press"
+          tabIndex={leaving ? -1 : undefined}
+          style={continueButtonStyle}
+        >
           {label}
         </button>
       ) : (
-        <button ref={button} type="button" aria-label={AD_THANKS_LINE} style={coverButtonStyle} />
+        <button
+          ref={button}
+          type="button"
+          aria-label={AD_THANKS_LINE}
+          tabIndex={leaving ? -1 : undefined}
+          style={coverButtonStyle}
+        />
       )}
     </div>
   );

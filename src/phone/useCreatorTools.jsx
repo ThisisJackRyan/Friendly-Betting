@@ -446,7 +446,9 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   // place but are inert.
   const locked = saving || settleAdUp;
 
-  const thanksUp = invite.thanksUp || settleAd.thanksUp;
+  // Until the thank-you has slid out too, so focus never moves into a screen
+  // still under it.
+  const thanksUp = Boolean(invite.thanks || settleAd.thanks);
   useEffect(() => {
     const target = focusAfterThanks.current;
     if (!target || thanksUp) return;

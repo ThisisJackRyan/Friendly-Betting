@@ -6,9 +6,8 @@ import { THANKS_AUTO_CONTINUE_MS } from './useInviteShare';
 // The settle ad on Pick the winner. mayShow() is the synchronous precheck.
 // run(open) maybe shows an ad and the thank-you, then calls open() to open the
 // winner picker; it never calls it once the screen has gone away. Render
-// `thanks` once; it is null unless the thank-you is up or sliding out, and
-// `thanksUp` is true only while it is up. onThanksClose, if given, runs as the
-// thank-you closes, right before open().
+// `thanks` once; it is null unless the thank-you is up or sliding out.
+// onThanksClose, if given, runs as the thank-you closes, right before open().
 export function useSettleAd() {
   const [pending, setPending] = useState(null);
   const [leaving, leave] = useThanksExit();
@@ -69,5 +68,5 @@ export function useSettleAd() {
     />
   ) : null;
 
-  return { mayShow: canTrySettleAd, run, thanks, thanksUp: Boolean(pending) };
+  return { mayShow: canTrySettleAd, run, thanks };
 }

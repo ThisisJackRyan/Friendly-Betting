@@ -4,7 +4,7 @@ import TallyScreen from './TallyScreen';
 import { shareMessage } from './share';
 import { requestResultTexts } from './resultTexts';
 import { canShowInterstitial, showInterstitial } from '../ads/adService';
-import { AD_THANKS_LINE } from '../ads/AdThanks';
+import { AD_THANKS_LINE, THANKS_EXIT_MS } from '../ads/AdThanks';
 import { showHouseAd } from '../ads/HouseAd';
 import { capReason } from '../ads/caps';
 import { AD_LIMITS } from '../ads/config';
@@ -282,6 +282,9 @@ describe('Pick the winner with an ad', () => {
     await tap(screen.getByText(AD_THANKS_LINE));
     expect(thanks()).not.toBeInTheDocument();
     expect(picker()).toBeInTheDocument();
+    // Focus goes in once the thank-you has slid out, not under it.
+    expect(screen.getByRole('button', { name: 'Yes' })).not.toHaveFocus();
+    await act(() => new Promise((resolve) => { setTimeout(resolve, THANKS_EXIT_MS + 20); }));
     expect(screen.getByRole('button', { name: 'Yes' })).toHaveFocus();
   });
 

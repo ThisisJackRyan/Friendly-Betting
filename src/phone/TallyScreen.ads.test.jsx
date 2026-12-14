@@ -5,7 +5,7 @@ import { markFreshBet } from './freshBet';
 import { formatInvite } from './inviteCopy';
 import { isNativeApp, PROD_ORIGIN } from '../platform/runtime';
 import { canShowInterstitial, showInterstitial } from '../ads/adService';
-import { AD_THANKS_LINE } from '../ads/AdThanks';
+import { AD_THANKS_LINE, THANKS_EXIT_MS } from '../ads/AdThanks';
 import { navigation } from 'next/navigation';
 
 // The ad gate in front of every invite share on the tally. The ad service is
@@ -148,6 +148,9 @@ const tap = (element) => act(async () => { fireEvent.click(element); });
 // Lets the awaited ad resolve and React render what follows.
 const settle = () => act(async () => {});
 
+// Waits out the thank-you's slide out (real timers): focus goes back after it.
+const slideOut = () => act(() => new Promise((resolve) => { setTimeout(resolve, THANKS_EXIT_MS + 20); }));
+
 describe('Text the crew', () => {
   test('focus stays on the thank-you\'s button, then returns to Text the crew once the share is done', async () => {
     let finishShare;
@@ -169,6 +172,7 @@ describe('Text the crew', () => {
     expect(inviteButton()).toBeDisabled();
     await act(async () => { finishShare(); });
     expect(inviteButton()).toBeEnabled();
+    await slideOut();
     expect(inviteButton()).toHaveFocus();
   });
 
@@ -193,6 +197,7 @@ describe('Text the crew', () => {
       expect(thanks()).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Go Pro' })).toBeNull();
       await act(async () => { finishShare(); });
+      await slideOut();
       expect(inviteButton()).toHaveFocus();
     } finally {
       if (flag === undefined) delete process.env.NEXT_PUBLIC_PRO_PAYWALL;
@@ -239,6 +244,7 @@ describe('Text the crew', () => {
       await tap(within(thanks()).getByRole('button', { name: 'Text the crew' }));
       focus.mockClear();
       await act(async () => { finishShare(); });
+      await slideOut();
       expect(inviteButton()).toHaveFocus();
       const i = focus.mock.contexts.indexOf(inviteButton());
       expect(focus.mock.calls[i]).toEqual([{ preventScroll: true }]);

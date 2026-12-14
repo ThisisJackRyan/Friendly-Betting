@@ -141,8 +141,10 @@ describe('focusIsFree: whether focus may go back once the thank-you closes', () 
 });
 
 describe('the transition in and out', () => {
+  const realMatchMedia = window.matchMedia;
   afterEach(() => {
-    delete window.matchMedia;
+    if (realMatchMedia === undefined) delete window.matchMedia;
+    else window.matchMedia = realMatchMedia;
   });
 
   test('it comes in with the pushed-screen class', () => {
@@ -151,7 +153,7 @@ describe('the transition in and out', () => {
     expect(dialog()).not.toHaveClass('is-leaving');
   });
 
-  test('on its way out it is inert: hidden, untappable, no timer, no focus hold', () => {
+  test('on its way out it is hidden and holds nothing: no timer, no focus, taps do nothing', () => {
     jest.useFakeTimers();
     const onContinue = jest.fn();
     const { rerender } = render(
@@ -160,6 +162,8 @@ describe('the transition in and out', () => {
         <AdThanks onContinue={onContinue} autoContinueMs={1500} />
       </>,
     );
+    const cover = screen.getByRole('button', { name: AD_THANKS_LINE });
+    expect(cover).toHaveFocus();
     rerender(
       <>
         <button type="button">Under the layer</button>
@@ -168,13 +172,19 @@ describe('the transition in and out', () => {
     );
     expect(dialog()).toHaveClass('ad-thanks', 'is-leaving');
     expect(dialog()).toHaveAttribute('aria-hidden', 'true');
-    expect(dialog().style.pointerEvents).toBe('none');
+    expect(dialog()).not.toHaveAttribute('aria-modal');
+    expect(dialog().style.getPropertyValue('--thanks-exit')).toBe(`${THANKS_EXIT_MS}ms`);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // Focus left it, so a key can't press anything under it.
+    expect(cover).not.toHaveFocus();
+    expect(cover).toHaveAttribute('tabindex', '-1');
     const under = screen.getByRole('button', { name: 'Under the layer' });
     act(() => { under.focus(); });
     expect(under).toHaveFocus();
     act(() => { jest.advanceTimersByTime(5000); });
-    fireEvent.click(dialog());
+    // The layer still takes the tap, and it does nothing.
+    expect(dialog().style.pointerEvents).toBe('');
+    fireEvent.click(cover);
     expect(onContinue).not.toHaveBeenCalled();
   });
 
