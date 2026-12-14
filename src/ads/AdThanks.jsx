@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import GoProLink from '../phone/GoProLink';
+import { prefersReducedMotion } from '../phone/createMotion';
 
 export const AD_THANKS_LINE = 'Thanks for watching. That keeps Friendly free.';
 
@@ -10,6 +11,10 @@ export const AD_THANKS_LINE = 'Thanks for watching. That keeps Friendly free.';
 // click handler, so a caller can open navigator.share from it. With no label
 // there is no visible button: a transparent control covers the layer, named
 // by the thank-you line, so it still takes focus and Enter or Space.
+// It slides in like a pushed screen (.ad-thanks in phone.css) and, once it
+// continues, slides out the same way for THANKS_EXIT_MS (see useThanksExit).
+export const THANKS_EXIT_MS = 180;
+
 export const thanksLayerStyle = {
   position: 'fixed',
   inset: 0,
@@ -64,7 +69,28 @@ export function focusIsFree(doc = document) {
   return !active || active === doc.body || !active.isConnected || Boolean(active.closest?.('[data-ad-thanks]'));
 }
 
-export default function AdThanks({ onContinue, autoContinueMs = 0, label }) {
+// Keeps a closed thank-you on screen while it slides out. onContinue still
+// runs at once (inside the tap, for navigator.share); only the layer lingers,
+// hidden from touch and assistive tech. leave(thanks) starts the exit for the
+// thank-you that was up; `leaving` is that thank-you until it is gone. With
+// reduced motion there is no exit: the layer goes at once.
+export function useThanksExit() {
+  const [leaving, setLeaving] = useState(null);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const leave = useCallback((props) => {
+    clearTimeout(timer.current);
+    if (!props || prefersReducedMotion()) {
+      setLeaving(null);
+      return;
+    }
+    setLeaving(props);
+    timer.current = setTimeout(() => setLeaving(null), THANKS_EXIT_MS);
+  }, []);
+  return [leaving, leave];
+}
+
+export default function AdThanks({ onContinue, autoContinueMs = 0, label, leaving = false }) {
   const button = useRef(null);
   const layer = useRef(null);
   const done = useRef(false);
@@ -76,6 +102,11 @@ export default function AdThanks({ onContinue, autoContinueMs = 0, label }) {
   };
 
   useEffect(() => {
+    // On its way out it holds nothing: no timer, and focus is free to go back.
+    if (leaving) {
+      done.current = true;
+      return undefined;
+    }
     button.current?.focus();
     const timer = autoContinueMs > 0 ? setTimeout(() => finish.current(), autoContinueMs) : null;
     // While it is up, focus stays on its one button: Tab, a click on the
@@ -88,15 +119,18 @@ export default function AdThanks({ onContinue, autoContinueMs = 0, label }) {
       if (timer) clearTimeout(timer);
       document.removeEventListener('focusin', keep);
     };
-  }, [autoContinueMs]);
+  }, [autoContinueMs, leaving]);
 
   const view = (
     <div
       ref={layer}
       role="dialog"
       aria-modal="true"
-      aria-labelledby="ad-thanks-line"
-      style={thanksLayerStyle}
+      aria-labelledby={leaving ? undefined : 'ad-thanks-line'}
+      aria-hidden={leaving || undefined}
+      inert={leaving || undefined}
+      className={leaving ? 'ad-thanks is-leaving' : 'ad-thanks'}
+      style={leaving ? { ...thanksLayerStyle, pointerEvents: 'none' } : thanksLayerStyle}
       data-testid="ad-thanks"
       data-ad-thanks=""
       onClick={() => finish.current()}
@@ -112,7 +146,7 @@ export default function AdThanks({ onContinue, autoContinueMs = 0, label }) {
         next?.focus();
       }}
     >
-      <p id="ad-thanks-line" style={line}>{AD_THANKS_LINE}</p>
+      <p id={leaving ? undefined : 'ad-thanks-line'} style={line}>{AD_THANKS_LINE}</p>
       {/* Above the cover button, and its tap goes to /pro without continuing. */}
       <GoProLink className="ad-thanks-pro" onClick={(event) => event.stopPropagation()} />
       {/* The button's click bubbles to the layer, which continues once. */}

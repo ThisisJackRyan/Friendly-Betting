@@ -1,5 +1,7 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import AdThanks, { AD_THANKS_LINE, continueButtonStyle, focusIsFree, thanksLayerStyle } from './AdThanks';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import AdThanks, {
+  AD_THANKS_LINE, THANKS_EXIT_MS, continueButtonStyle, focusIsFree, thanksLayerStyle, useThanksExit,
+} from './AdThanks';
 
 afterEach(() => {
   jest.useRealTimers();
@@ -135,5 +137,62 @@ describe('focusIsFree: whether focus may go back once the thank-you closes', () 
     const other = screen.getByRole('button', { name: 'Elsewhere' });
     act(() => { other.focus(); });
     expect(focusIsFree()).toBe(false);
+  });
+});
+
+describe('the transition in and out', () => {
+  afterEach(() => {
+    delete window.matchMedia;
+  });
+
+  test('it comes in with the pushed-screen class', () => {
+    render(<AdThanks onContinue={() => {}} />);
+    expect(dialog()).toHaveClass('ad-thanks');
+    expect(dialog()).not.toHaveClass('is-leaving');
+  });
+
+  test('on its way out it is inert: hidden, untappable, no timer, no focus hold', () => {
+    jest.useFakeTimers();
+    const onContinue = jest.fn();
+    const { rerender } = render(
+      <>
+        <button type="button">Under the layer</button>
+        <AdThanks onContinue={onContinue} autoContinueMs={1500} />
+      </>,
+    );
+    rerender(
+      <>
+        <button type="button">Under the layer</button>
+        <AdThanks onContinue={onContinue} autoContinueMs={1500} leaving />
+      </>,
+    );
+    expect(dialog()).toHaveClass('ad-thanks', 'is-leaving');
+    expect(dialog()).toHaveAttribute('aria-hidden', 'true');
+    expect(dialog().style.pointerEvents).toBe('none');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const under = screen.getByRole('button', { name: 'Under the layer' });
+    act(() => { under.focus(); });
+    expect(under).toHaveFocus();
+    act(() => { jest.advanceTimersByTime(5000); });
+    fireEvent.click(dialog());
+    expect(onContinue).not.toHaveBeenCalled();
+  });
+
+  test('useThanksExit keeps the closed layer for THANKS_EXIT_MS, then lets it go', () => {
+    jest.useFakeTimers();
+    const { result } = renderHook(() => useThanksExit());
+    act(() => { result.current[1]({ key: 1 }); });
+    expect(result.current[0]).toEqual({ key: 1 });
+    act(() => { jest.advanceTimersByTime(THANKS_EXIT_MS - 1); });
+    expect(result.current[0]).toEqual({ key: 1 });
+    act(() => { jest.advanceTimersByTime(1); });
+    expect(result.current[0]).toBeNull();
+  });
+
+  test('with reduced motion there is no exit: it goes at once', () => {
+    window.matchMedia = jest.fn(() => ({ matches: true }));
+    const { result } = renderHook(() => useThanksExit());
+    act(() => { result.current[1]({ key: 1 }); });
+    expect(result.current[0]).toBeNull();
   });
 });

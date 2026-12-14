@@ -446,7 +446,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   // place but are inert.
   const locked = saving || settleAdUp;
 
-  const thanksUp = Boolean(invite.thanks || settleAd.thanks);
+  const thanksUp = invite.thanksUp || settleAd.thanksUp;
   useEffect(() => {
     const target = focusAfterThanks.current;
     if (!target || thanksUp) return;
