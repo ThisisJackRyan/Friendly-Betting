@@ -39,19 +39,24 @@ export function isGranted(permission) {
   return permission === 'granted';
 }
 
+// Both resolve the module's { Plugin } object, never the plugin itself: a
+// Capacitor plugin is a Proxy that answers every property, `then` included,
+// so an async function that returns it gets treated as a thenable and never
+// settles on a device.
 async function preferences() {
   const { Preferences } = await import('@capacitor/preferences');
-  return Preferences;
+  return { Preferences };
 }
 
 async function messaging() {
   const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
-  return FirebaseMessaging;
+  return { FirebaseMessaging };
 }
 
 async function readKey(key) {
   try {
-    const { value } = await (await preferences()).get({ key });
+    const { Preferences } = await preferences();
+    const { value } = await Preferences.get({ key });
     return value || '';
   } catch (err) {
     return '';
@@ -60,7 +65,8 @@ async function readKey(key) {
 
 async function writeKey(key, value) {
   try {
-    await (await preferences()).set({ key, value });
+    const { Preferences } = await preferences();
+    await Preferences.set({ key, value });
   } catch (err) {
     // Nothing persisted: the sheet may ask again next session, never this one.
   }
@@ -76,7 +82,8 @@ const writePref = (uid, value) => writeKey(`${PREF_PREFIX}${uid}`, value);
 export async function checkPushPermission() {
   if (!pushAvailable()) return '';
   try {
-    const { receive } = await (await messaging()).checkPermissions();
+    const { FirebaseMessaging } = await messaging();
+    const { receive } = await FirebaseMessaging.checkPermissions();
     return receive || '';
   } catch (err) {
     return '';
@@ -87,7 +94,8 @@ export async function checkPushPermission() {
 // or the row's toggle while the permission is still promptable.
 async function requestPushPermission() {
   try {
-    const { receive } = await (await messaging()).requestPermissions();
+    const { FirebaseMessaging } = await messaging();
+    const { receive } = await FirebaseMessaging.requestPermissions();
     return receive || '';
   } catch (err) {
     return 'error';
