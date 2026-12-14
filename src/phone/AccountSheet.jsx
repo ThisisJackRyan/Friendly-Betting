@@ -7,6 +7,7 @@ import { useModalBackground } from '../platform/modalBackground';
 import ConfirmDialog from './ConfirmDialog';
 import PushSettingsRow from './PushSettingsRow';
 import { ACCOUNT_COPY, accountPhone } from './accountCopy';
+import { proPrivacyUrl, proTermsUrl } from './proConfig';
 
 // A downward drag past this many pixels closes the sheet.
 const SWIPE_CLOSE_PX = 80;
@@ -16,7 +17,8 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabin
 // a swipe down, a tap on the scrim, or Escape; focus stays inside and goes
 // back to the icon on close. A member (`phone` set) gets the Signed in line,
 // Log out (behind the Log out? confirm) and the quiet Delete account row; an
-// anonymous app user gets the title and Notifications only.
+// anonymous app user gets the title and Notifications. Everyone gets the
+// Privacy and Terms links when their URLs are set.
 // `pushUid` is whose Notifications setting the row shows ('' for none).
 export default function AccountSheet({ member, phone = '', pushUid = '', onClose, onLogOut, onDeleteAccount }) {
   const titleId = useId();
@@ -25,6 +27,19 @@ export default function AccountSheet({ member, phone = '', pushUid = '', onClose
   const drag = useRef(null);
   const [mounted, setMounted] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // Privacy and Terms, each only when its URL is set (the same variables as
+  // the Pro sheet). Set them only once /privacy and /terms are live
+  // (legalReady in src/legal/legalConfig.js), or the links open a 404.
+  const legalLinks = [
+    [ACCOUNT_COPY.privacy, proPrivacyUrl()],
+    [ACCOUNT_COPY.terms, proTermsUrl()],
+  ]
+    .filter(([, href]) => href)
+    .map(([label, href]) => (
+      <a key={label} className="account-legal-link" href={href} target="_blank" rel="noopener noreferrer">
+        {label}
+      </a>
+    ));
   const [offset, setOffset] = useState(0);
 
   useEffect(() => {
@@ -125,6 +140,7 @@ export default function AccountSheet({ member, phone = '', pushUid = '', onClose
             <FiChevronRight size={18} aria-hidden="true" />
           </button>
         )}
+        {legalLinks.length > 0 && <div className="account-legal-links">{legalLinks}</div>}
       </div>
       {confirming && (
         <ConfirmDialog

@@ -274,8 +274,8 @@ the server instead of showing the success screen. `not-configured` means the pay
 | --- | --- | --- |
 | `NEXT_PUBLIC_PRO_PAYWALL` | off | `/pro`, the Pro sheet, the Go Pro entry points and the Pro locks. Web only: always off in the native app (see below). |
 | `NEXT_PUBLIC_PRO_EARLY_TYPES` | off | Early-access types for Pro members. |
-| `NEXT_PUBLIC_TERMS_URL` | unset | The Pro sheet's Terms link. Hidden when unset. |
-| `NEXT_PUBLIC_PRIVACY_URL` | unset | The Pro sheet's Privacy link. Hidden when unset. |
+| `NEXT_PUBLIC_TERMS_URL` | unset | The Terms link on the Pro sheet and the Account sheet. Hidden when unset. |
+| `NEXT_PUBLIC_PRIVACY_URL` | unset | The Privacy link on the Pro sheet and the Account sheet. Hidden when unset. |
 
 The `NEXT_PUBLIC_*` flags are inlined by Next for the web and defined by `mobile/vite.config.mjs`
 for the app, like `NEXT_PUBLIC_ADS_ENABLED`. Only `1` turns a flag on.

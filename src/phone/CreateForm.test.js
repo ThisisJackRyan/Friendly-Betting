@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { useState } from 'react';
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AppShell from './AppShell';
 import { CodeBody, useCreatorPhone } from './AuthSlides';
@@ -308,6 +308,14 @@ test('stake is the last step for a creator: optional, with closes, and Text frie
     closesAt: expect.any(Number),
   }));
   expect(saveBet.mock.calls[0][1].stake || '').toBe('');
+});
+
+test('stake suggestions and placeholder name no cash amounts', async () => {
+  renderForm('/new/money-line');
+  await goToStake('Who is late');
+  const chips = within(screen.getByLabelText('Suggested stakes')).getAllByRole('button');
+  expect(chips.map((chip) => chip.textContent)).toEqual(['Bragging rights', 'Coffee', 'Lunch', 'Dinner']);
+  expect(screen.getByLabelText(/^stake$/i)).toHaveAttribute('placeholder', 'Pizza, coffee, bragging rights');
 });
 
 describe('close time', () => {

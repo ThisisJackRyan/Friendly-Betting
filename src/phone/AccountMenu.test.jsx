@@ -213,6 +213,50 @@ describe('the sheet', () => {
   });
 });
 
+describe('Privacy and Terms', () => {
+  const LEGAL = ['NEXT_PUBLIC_PRIVACY_URL', 'NEXT_PUBLIC_TERMS_URL'];
+  const saved = LEGAL.map((key) => process.env[key]);
+  afterEach(() => {
+    LEGAL.forEach((key, i) => {
+      if (saved[i] === undefined) delete process.env[key];
+      else process.env[key] = saved[i];
+    });
+  });
+
+  test('both set: quiet Privacy and Terms links under Delete account, opening outside the app', async () => {
+    process.env.NEXT_PUBLIC_PRIVACY_URL = 'https://example.com/privacy';
+    process.env.NEXT_PUBLIC_TERMS_URL = 'https://example.com/terms';
+    render(<AccountMenu />);
+    const dialog = await openSheet();
+    const links = within(dialog).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual(['Privacy', 'Terms']);
+    expect(links[0]).toHaveAttribute('href', 'https://example.com/privacy');
+    expect(links[1]).toHaveAttribute('href', 'https://example.com/terms');
+    links.forEach((link) => {
+      expect(link).toHaveClass('account-legal-link');
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    });
+  });
+
+  test('only the one that is set shows', async () => {
+    delete process.env.NEXT_PUBLIC_TERMS_URL;
+    process.env.NEXT_PUBLIC_PRIVACY_URL = 'https://example.com/privacy';
+    render(<AccountMenu />);
+    const dialog = await openSheet();
+    expect(within(dialog).getAllByRole('link').map((link) => link.textContent)).toEqual(['Privacy']);
+  });
+
+  test('neither set (or blank): no links at all', async () => {
+    delete process.env.NEXT_PUBLIC_PRIVACY_URL;
+    process.env.NEXT_PUBLIC_TERMS_URL = '  ';
+    render(<AccountMenu />);
+    const dialog = await openSheet();
+    expect(within(dialog).queryAllByRole('link')).toEqual([]);
+    expect(dialog.querySelector('.account-legal-links')).toBeNull();
+  });
+});
+
 describe('Log out?', () => {
   const openConfirm = async () => {
     const dialog = await openSheet();
