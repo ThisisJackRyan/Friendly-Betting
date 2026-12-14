@@ -308,6 +308,12 @@ describe('Text the crew', () => {
     await tap(inviteButton());
     await settle();
     expect(thanks()).toBeInTheDocument();
+    // No visible button: one unlabeled control named by the thank-you line.
+    const controls = within(thanks()).getAllByRole('button');
+    expect(controls).toHaveLength(1);
+    expect(controls[0]).toHaveAccessibleName(AD_THANKS_LINE);
+    expect(controls[0]).toHaveTextContent('');
+    expect(within(thanks()).queryByRole('button', { name: 'Text the crew' })).not.toBeInTheDocument();
     await act(async () => { jest.advanceTimersByTime(1500); });
     expect(shareMessage).toHaveBeenCalledWith(inviteFor(PROD_ORIGIN));
     expect(thanks()).not.toBeInTheDocument();

@@ -51,11 +51,14 @@ export function useInviteShare({ continueLabel } = {}) {
     thanks?.proceed();
   }, []);
 
+  // The web waits for a tap, so it shows the labeled button. The app moves on
+  // by itself before anyone could tap, so it shows no button: the whole layer
+  // is the control (see AdThanks), still a tap or Enter to go sooner.
   const thanks = pending ? (
     <AdThanks
       onContinue={onContinue}
       autoContinueMs={pending.requireTap ? 0 : THANKS_AUTO_CONTINUE_MS}
-      label={continueLabel}
+      label={pending.requireTap ? continueLabel : undefined}
     />
   ) : null;
 
