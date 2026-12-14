@@ -607,6 +607,86 @@ describe('timeout', () => {
   });
 });
 
+describe('init step limits', () => {
+  const never = () => new Promise(() => {});
+
+  test('a consent request that never answers counts as a consent error: test IDs go on non-personalized', async () => {
+    onPlatform('ios');
+    jest.useFakeTimers();
+    AdMob.requestConsentInfo.mockImplementation(never);
+    let init = null;
+    initAds().then((value) => { init = value; });
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.consentTimeoutMs - 1);
+    expect(init).toBeNull();
+    expect(AdMob.initialize).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(init).toEqual({ ...ready, consent: 'error', npa: true });
+    expect(adMobCalls()).toEqual(['requestConsentInfo', 'trackingAuthorizationStatus', 'requestTrackingAuthorization', 'trackingAuthorizationStatus', 'initialize']);
+  });
+
+  test('real IDs, no prior consent: a consent request that never answers means no ads, and the next init asks again', async () => {
+    onPlatform('ios');
+    withRealIds();
+    jest.useFakeTimers();
+    AdMob.requestConsentInfo.mockImplementationOnce(never);
+    const first = initAds();
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.consentTimeoutMs);
+    await expect(first).resolves.toEqual(noAds);
+    expect(AdMob.initialize).not.toHaveBeenCalled();
+    await expect(initAds()).resolves.toEqual(ready);
+    expect(AdMob.requestConsentInfo).toHaveBeenCalledTimes(2);
+  });
+
+  test('a tracking request that never answers does not hold up initialize', async () => {
+    onPlatform('ios');
+    jest.useFakeTimers();
+    AdMob.requestTrackingAuthorization.mockImplementation(never);
+    let init = null;
+    initAds().then((value) => { init = value; });
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.attTimeoutMs - 1);
+    expect(init).toBeNull();
+    expect(AdMob.initialize).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(init).toEqual(ready);
+    expect(AdMob.initialize).toHaveBeenCalledTimes(1);
+  });
+
+  test('a tracking status check that never answers does not hold up initialize', async () => {
+    onPlatform('ios');
+    jest.useFakeTimers();
+    AdMob.trackingAuthorizationStatus.mockImplementation(never);
+    const init = initAds();
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.attTimeoutMs);
+    await expect(init).resolves.toEqual(ready);
+    expect(AdMob.requestTrackingAuthorization).not.toHaveBeenCalled();
+  });
+
+  test('an initialize that never answers counts as a failed initialize, and the next init retries', async () => {
+    onPlatform('android');
+    jest.useFakeTimers();
+    AdMob.initialize.mockImplementationOnce(never);
+    const first = initAds();
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.initializeTimeoutMs);
+    await expect(first).resolves.toEqual({ ok: false, canRequestAds: true });
+    await expect(initAds()).resolves.toEqual(ready);
+    expect(AdMob.initialize).toHaveBeenCalledTimes(2);
+  });
+
+  test('a tracking request left unanswered at app start no longer blocks the first ad', async () => {
+    onPlatform('ios');
+    jest.useFakeTimers();
+    AdMob.requestTrackingAuthorization.mockImplementation(never);
+    await startAdsOnAppActive();
+    preloadInterstitial('invite');
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.attTimeoutMs);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+    const pending = showInterstitial({ placement: 'invite' });
+    await jest.advanceTimersByTimeAsync(1);
+    await expect(pending).resolves.toEqual(shown);
+    expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('frequency caps', () => {
   test('per placement session cap, counting only successful shows', async () => {
     const { maxPerSession } = placementLimits('settle');

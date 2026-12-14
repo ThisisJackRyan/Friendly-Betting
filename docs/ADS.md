@@ -164,6 +164,17 @@ this runs there: no consent request, no form, no ATT, no SDK). Once per launch, 
    restricted are never asked again.
 5. `AdMob.initialize()`, then ads load as before.
 
+**Time limits.** No init step may wait forever, because `initAds()` is memoized: a plugin call that
+never answers would leave every later preload and show of the launch waiting on it (seen on an
+iPhone as `show: timeout (init)` with no consent, ATT or initialize line). So:
+
+- The consent request (`requestConsentInfo`) gets `consentTimeoutMs` (6 s). A timeout counts as a
+  consent error and uses the fallbacks below.
+- ATT (the status check and the request) gets `attTimeoutMs` (10 s). With no answer, init goes on
+  (`init: ATT no answer after ...`); ads are then non-personalized unless the person allows later.
+- `initialize()` gets `initializeTimeoutMs` (6 s). A timeout counts as a failed initialize.
+- The consent form is not limited: once shown, it waits for the person.
+
 `canRequestAds` is the only decision. When it is true the ad request is a normal one: the SDK
 reads the stored consent (the TCF / US privacy strings UMP wrote) and serves personalized or
 non-personalized ads by itself. Each successful UMP answer is stored in localStorage
