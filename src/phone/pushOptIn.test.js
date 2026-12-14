@@ -503,6 +503,14 @@ describe('auth changes and log out', () => {
     unregisterPushToken.mockRejectedValueOnce(new Error('offline'));
     await expect(unregisterBeforeSignOut(10)).resolves.toBeUndefined();
   });
+
+  test('log out never waits on a user or Preferences read that never answers', async () => {
+    pushTokens.firebaseUser.mockImplementationOnce(() => new Promise(() => {}));
+    await expect(unregisterBeforeSignOut(10)).resolves.toBeUndefined();
+    Preferences.get.mockImplementationOnce(() => new Promise(() => {}));
+    await expect(unregisterBeforeSignOut(10)).resolves.toBeUndefined();
+    expect(unregisterPushToken).not.toHaveBeenCalled();
+  });
 });
 
 test('never logs the uid', async () => {

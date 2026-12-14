@@ -297,12 +297,17 @@ export async function unregisterBeforeSignOut(timeoutMs = SIGN_OUT_UNREGISTER_MS
   if (!pushAvailable()) return;
   let timer;
   try {
-    const user = await firebaseUser();
-    if (!user || (await readPref(user.uid)) !== 'on') return;
+    // The limit covers the user and in-app choice reads too: a plugin call
+    // that never answers must not hold Log out.
     const timeout = new Promise((resolve) => {
       timer = setTimeout(resolve, timeoutMs);
     });
-    await Promise.race([unregisterPushToken(), timeout]);
+    const unregister = async () => {
+      const user = await firebaseUser();
+      if (!user || (await readPref(user.uid)) !== 'on') return;
+      await unregisterPushToken();
+    };
+    await Promise.race([unregister().catch(() => {}), timeout]);
   } catch (err) {
     // Logout goes ahead.
   } finally {
