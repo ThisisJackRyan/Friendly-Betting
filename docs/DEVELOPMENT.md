@@ -178,6 +178,10 @@ Cleared names render as "a friend" (two or more as "N friends", capitalized at t
 
 **Follow-up for #89 (`feature/stripe-web-pro`).** `applySubscriptionEvent` and Checkout must call `isAccountDeleted(db, uid)` from `src/server/deleteAccount.js` and, when it is true, record the event as handled without writing `entitlements/{uid}` or `stripeCustomers/{cus}`. Land that guard before Stripe is enabled in production.
 
+### Privacy Policy and Terms
+
+`/privacy` and `/terms` render `src/legal/privacyPolicy.js` and `src/legal/terms.js`. Both are a real 404 until every detail in `src/legal/legalConfig.js` is filled in (effective date, contact email, mailing address, governing state). Keep the Privacy Policy in step with what the app collects: a new provider (analytics, an SMS service) or a new kind of data means an edit here, a new effective date and new App Store privacy labels.
+
 ### CORS
 
 `src/server/http.js` echoes an exact allowed origin only, with no credentials (the ID token is a header, not a cookie). The allowlist:
@@ -199,6 +203,7 @@ Preflight never touches auth or the database.
 | `NEXT_PUBLIC_PUSH_ENABLED` | Vercel and native builds | `1` turns on the push token route (`/api/push/tokens`), the native token plumbing and the server send helper. Off (unset) by default: the route is a 404 and nothing sends. No UI or bet event uses it yet. See [docs/PUSH.md](PUSH.md). |
 | `NEXT_PUBLIC_PRO_PAYWALL` | Vercel only | `1` turns on the paywall at `/pro` and the Go Pro link on My bets, and sends new bets through `POST /api/bets` (needs `FIREBASE_SERVICE_ACCOUNT`). Always off in native builds until store In-App Purchase is wired (`mobile/vite.config.mjs` ignores it). See [docs/PRO.md](PRO.md). |
 | `NEXT_PUBLIC_PRO_EARLY_TYPES` | Vercel and native builds | `1` shows early-access bet types (none yet) to Pro members. |
+| `NEXT_PUBLIC_PRIVACY_URL`, `NEXT_PUBLIC_TERMS_URL` | Vercel and native builds | The Privacy and Terms links on the Account sheet and the Pro sheet, each hidden when unset. Once `/privacy` and `/terms` are live, set them to `https://www.friendly-bets.com/privacy` and `https://www.friendly-bets.com/terms`. |
 | `ADMOB_PUBLISHER_ID` | Vercel, server only | The AdMob publisher ID (`pub-` plus 16 digits) for `/app-ads.txt`. Unset or invalid serves the no-sellers placeholder. Wins over `NEXT_PUBLIC_ADMOB_PUBLISHER_ID` (also accepted). See [docs/ADS.md](ADS.md#app-adstxt). |
 
 `NEXT_PUBLIC_RESULT_TEXTS`, `NEXT_PUBLIC_ADS_ENABLED`, `NEXT_PUBLIC_PUSH_ENABLED` and the `NEXT_PUBLIC_PRO_*` flags (except `NEXT_PUBLIC_PRO_PAYWALL`, which the app always leaves off) are read by both builds: Next inlines it for the web, and `mobile/vite.config.mjs` defines it for the app from the shell environment or the repo-root `.env*` files (the shell wins). Set it before `npm run mobile:build`/`mobile:sync` if the app should show the field. `NEXT_PUBLIC_IOS_ADS` is app only and on unless the env turns it off (see the table).
