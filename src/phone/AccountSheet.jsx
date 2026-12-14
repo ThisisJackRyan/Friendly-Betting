@@ -17,7 +17,8 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabin
 // a swipe down, a tap on the scrim, or Escape; focus stays inside and goes
 // back to the icon on close. A member (`phone` set) gets the Signed in line,
 // Log out (behind the Log out? confirm) and the quiet Delete account row; an
-// anonymous app user gets the title and Notifications only.
+// anonymous app user gets the title and Notifications. Everyone gets the
+// Privacy and Terms links when their URLs are set.
 // `pushUid` is whose Notifications setting the row shows ('' for none).
 export default function AccountSheet({ member, phone = '', pushUid = '', onClose, onLogOut, onDeleteAccount }) {
   const titleId = useId();
@@ -27,7 +28,8 @@ export default function AccountSheet({ member, phone = '', pushUid = '', onClose
   const [mounted, setMounted] = useState(false);
   const [confirming, setConfirming] = useState(false);
   // Privacy and Terms, each only when its URL is set (the same variables as
-  // the Pro sheet), so the sheet never links to a page that isn't there.
+  // the Pro sheet). Set them only once /privacy and /terms are live
+  // (legalReady in src/legal/legalConfig.js), or the links open a 404.
   const legalLinks = [
     [ACCOUNT_COPY.privacy, proPrivacyUrl()],
     [ACCOUNT_COPY.terms, proTermsUrl()],

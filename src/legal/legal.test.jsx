@@ -19,8 +19,8 @@ const allText = (doc) => [
 ].join('\n');
 
 describe('legalReady', () => {
-  test('the checked-in details are blank, so /privacy and /terms stay a 404 until filled', () => {
-    expect(legalReady(LEGAL)).toBe(false);
+  test('the checked-in details are filled, so /privacy and /terms render', () => {
+    expect(legalReady(LEGAL)).toBe(true);
   });
 
   test('ready only when every detail is filled and the age is at least 13', () => {
@@ -63,6 +63,7 @@ test('the Privacy Policy covers what Apple asks for: data, providers, deletion i
   expect(text).toMatch(/required to protect it at least as well as this policy/);
   expect(text).toMatch(/person icon on My bets, then Delete account/);
   expect(text).toMatch(/Settings > Privacy & Security > Tracking/);
+  expect(text).toMatch(/Google Analytics for Firebase/);
 });
 
 test('the Terms say no money is handled and how to report', () => {

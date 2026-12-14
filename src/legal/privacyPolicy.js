@@ -18,8 +18,9 @@ export function privacyPolicy(legal) {
             'Your phone number, when you sign in to create bets. We use it to send you a sign-in code and to keep your account.',
             'What you create: each bet’s question, choices, stake, close time and result.',
             'Picks: the choice you make on a bet and the name you add to it, if any. You can pick without an account. We give your device an anonymous ID so your pick stays yours.',
-            'A phone number for a result text, if you ask for one on a bet. We use it to send one text when the bet is settled, then delete it.',
+            'A phone number for a result text, if you ask for one on a bet. We use it for at most one text about the result, and we delete it when the bet is settled.',
             'A notification token, if you turn on notifications, so we can tell you when a bet you made or picked on changes.',
+            'Usage data from Google Analytics for Firebase, such as which screens you open, an app instance ID and, on the website, cookies. We use it to see how Friendly Bets is used and to improve it.',
             'Device and usage data that our hosting providers record to run and protect the service, such as IP address, device type, operating system, app version and error logs.',
           ] },
           'The app also keeps a few things on your device, such as the name you last used and the bets you opened, so you don’t have to enter them again.',
@@ -33,7 +34,7 @@ export function privacyPolicy(legal) {
             'To sign you in and keep your account secure.',
             'To send the texts and notifications you ask for.',
             'To show ads in the free version, and to provide Pro if you buy it.',
-            'To find and fix problems and to prevent abuse.',
+            'To find and fix problems, understand how the app is used, and prevent abuse.',
           ] },
           'We don’t sell your personal information.',
         ],
@@ -61,7 +62,7 @@ export function privacyPolicy(legal) {
         body: [
           'We use these companies to run Friendly Bets. They handle data only to provide their service to us:',
           { list: [
-            'Google Firebase, for sign-in, the database and notifications.',
+            'Google Firebase, for sign-in, the database, notifications and analytics.',
             'Vercel, for hosting friendly-bets.com.',
             'Google AdMob, for ads.',
             'Stripe, for payments on the website.',
