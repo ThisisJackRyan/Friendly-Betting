@@ -637,6 +637,18 @@ describe('init step limits', () => {
     expect(AdMob.requestConsentInfo).toHaveBeenCalledTimes(2);
   });
 
+  test('real IDs, a stored prior yes: a consent request that never answers still means no ads', async () => {
+    onPlatform('ios');
+    withRealIds();
+    localStorage.setItem(CONSENT_KEY, JSON.stringify({ canRequestAds: true, at: 1 }));
+    jest.useFakeTimers();
+    AdMob.requestConsentInfo.mockImplementationOnce(never);
+    const first = initAds();
+    await jest.advanceTimersByTimeAsync(AD_LIMITS.consentTimeoutMs);
+    await expect(first).resolves.toEqual(noAds);
+    expect(AdMob.initialize).not.toHaveBeenCalled();
+  });
+
   test('a tracking request that never answers does not hold up initialize', async () => {
     onPlatform('ios');
     jest.useFakeTimers();

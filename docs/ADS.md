@@ -169,9 +169,11 @@ never answers would leave every later preload and show of the launch waiting on 
 iPhone as `show: timeout (init)` with no consent, ATT or initialize line). So:
 
 - The consent request (`requestConsentInfo`) gets `consentTimeoutMs` (6 s). A timeout counts as a
-  consent error and uses the fallbacks below.
+  consent error and uses the test-IDs fallback below. It never uses a prior yes: the late answer
+  could say consent is now required, so with real IDs a timeout means no ads until the next try.
 - ATT (the status check and the request) gets `attTimeoutMs` (10 s). With no answer, init goes on
-  (`init: ATT no answer after ...`); ads are then non-personalized unless the person allows later.
+  (`init: ATT no answer after ...`). The limit also runs while a real prompt is up; an answer after
+  it (`init: ATT late answer ...`) applies from the next ad request on.
 - `initialize()` gets `initializeTimeoutMs` (6 s). A timeout counts as a failed initialize.
 - The consent form is not limited: once shown, it waits for the person.
 
