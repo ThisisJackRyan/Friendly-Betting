@@ -18,7 +18,7 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabin
 // back to the icon on close. A member (`phone` set) gets the Signed in line,
 // Log out (behind the Log out? confirm) and the quiet Delete account row; an
 // anonymous app user gets the title and Notifications. Everyone gets the
-// Privacy and Terms links when their URLs are set.
+// Privacy and Terms links, which open outside the app (Safari on iOS).
 // `pushUid` is whose Notifications setting the row shows ('' for none).
 export default function AccountSheet({ member, phone = '', pushUid = '', onClose, onLogOut, onDeleteAccount }) {
   const titleId = useId();

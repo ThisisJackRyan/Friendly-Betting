@@ -244,6 +244,18 @@ describe('Privacy and Terms', () => {
     });
   });
 
+  test('only one set: that one uses its URL, the other the live page', async () => {
+    delete process.env.NEXT_PUBLIC_PRIVACY_URL;
+    process.env.NEXT_PUBLIC_TERMS_URL = 'https://example.com/terms';
+    render(<AccountMenu />);
+    const dialog = await openSheet();
+    const links = within(dialog).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      'https://www.friendly-bets.com/privacy',
+      'https://example.com/terms',
+    ]);
+  });
+
   test('neither set (or blank): the links open the live friendly-bets.com pages', async () => {
     delete process.env.NEXT_PUBLIC_PRIVACY_URL;
     process.env.NEXT_PUBLIC_TERMS_URL = '  ';
