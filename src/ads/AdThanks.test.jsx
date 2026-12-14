@@ -177,7 +177,8 @@ describe('the transition in and out', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     // Focus left it, so a key can't press anything under it.
     expect(cover).not.toHaveFocus();
-    expect(cover).toHaveAttribute('tabindex', '-1');
+    expect(cover.closest('[inert]')).not.toBeNull();
+    expect(dialog()).not.toHaveAttribute('inert');
     const under = screen.getByRole('button', { name: 'Under the layer' });
     act(() => { under.focus(); });
     expect(under).toHaveFocus();

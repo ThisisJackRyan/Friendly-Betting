@@ -74,8 +74,8 @@ export function focusIsFree(doc = document) {
 
 // Keeps a closed thank-you on screen while it slides out. onContinue still
 // runs at once (inside the tap, for navigator.share); only the layer lingers,
-// hidden from assistive tech, and it swallows taps so none lands on a screen
-// the user can't see yet. leave(thanks) starts the exit for the
+// hidden from assistive tech, and it swallows taps so none lands on the Go Pro
+// link or on a screen the user can't see yet. leave(thanks) starts the exit for the
 // thank-you that was up; `leaving` is that thank-you until it is gone. With
 // reduced motion there is no exit: the layer goes at once.
 export function useThanksExit() {
@@ -151,29 +151,22 @@ export default function AdThanks({ onContinue, autoContinueMs = 0, label, leavin
         next?.focus();
       }}
     >
-      <p id={leaving ? undefined : 'ad-thanks-line'} style={line}>{AD_THANKS_LINE}</p>
-      {/* Above the cover button, and its tap goes to /pro without continuing. */}
-      <GoProLink className="ad-thanks-pro" onClick={(event) => event.stopPropagation()} />
-      {/* The button's click bubbles to the layer, which continues once. */}
-      {label ? (
-        <button
-          ref={button}
-          type="button"
-          className="cta press"
-          tabIndex={leaving ? -1 : undefined}
-          style={continueButtonStyle}
-        >
-          {label}
-        </button>
-      ) : (
-        <button
-          ref={button}
-          type="button"
-          aria-label={AD_THANKS_LINE}
-          tabIndex={leaving ? -1 : undefined}
-          style={coverButtonStyle}
-        />
-      )}
+      {/* No box of its own, so the layout is the layer's. While it slides
+          out its contents are inert: no focus, and a tap lands on the layer,
+          which has already continued, never on a link or the page. */}
+      <div style={{ display: 'contents' }} inert={leaving || undefined}>
+        <p id={leaving ? undefined : 'ad-thanks-line'} style={line}>{AD_THANKS_LINE}</p>
+        {/* Above the cover button, and its tap goes to /pro without continuing. */}
+        <GoProLink className="ad-thanks-pro" onClick={(event) => event.stopPropagation()} />
+        {/* The button's click bubbles to the layer, which continues once. */}
+        {label ? (
+          <button ref={button} type="button" className="cta press" style={continueButtonStyle}>
+            {label}
+          </button>
+        ) : (
+          <button ref={button} type="button" aria-label={AD_THANKS_LINE} style={coverButtonStyle} />
+        )}
+      </div>
     </div>
   );
   return typeof document === 'undefined' ? view : createPortal(view, document.body);

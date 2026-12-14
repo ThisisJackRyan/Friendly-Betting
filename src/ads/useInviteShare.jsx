@@ -50,7 +50,7 @@ export function useInviteShare({ continueLabel } = {}) {
       return;
     }
     setPending(null);
-    leave(thanks);
+    if (thanks) leave(thanks);
     thanks?.onThanksClose?.();
     // Synchronous, inside the tap when there was one.
     thanks?.proceed();

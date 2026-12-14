@@ -50,7 +50,7 @@ export function useSettleAd() {
     // Same tick as open(), so the picker opens under the thank-you as it
     // slides out.
     setPending(null);
-    leave(thanks);
+    if (thanks) leave(thanks);
     thanks?.onThanksClose?.();
     thanks?.proceed();
   }, [leave]);
