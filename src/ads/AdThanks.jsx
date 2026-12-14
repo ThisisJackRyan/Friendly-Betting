@@ -102,6 +102,8 @@ export default function AdThanks({ onContinue, autoContinueMs = 0, label, leavin
   finish.current = () => {
     if (done.current) return;
     done.current = true;
+    // Let go of focus before the layer turns aria-hidden on its way out.
+    if (layer.current?.contains(document.activeElement)) document.activeElement.blur();
     onContinue?.();
   };
 
