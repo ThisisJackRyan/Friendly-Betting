@@ -119,6 +119,8 @@ Copy is UX final (Nov 16 2026) and lives in `src/phone/pushCopy.js`. Native only
 
 State is kept per uid in Preferences: `fb.pushAsked.{uid}` (`granted` or `denied`, the OS answer) and `fb.pushPref.{uid}` (`on` or `off`, the in-app choice). Another account signing in on the same install does not inherit either. Anything saved in either key for this uid means the choice was already made, so the sheet does not show. Every path that saves `fb.pushPref.{uid}` while the OS permission is granted (the sheet's grant, the row's toggle on or off, the resume resync) also saves `fb.pushAsked.{uid}` as `granted`, so the two keys agree. Turning the row off never saves `denied`: the OS may still allow notifications; only the in-app choice is off.
 
+`pushOptIn.js` loads Preferences and FirebaseMessaging through helpers that resolve `{ Preferences }` and `{ FirebaseMessaging }`, never the plugin itself. A Capacitor plugin is a Proxy that answers every property, `then` included, so an async function that returns it never settles on a device. Before this fix every Preferences read and permission check here hung on the iPhone: the sheet never showed, the row never rendered, and Log out waited forever. `pushOptIn.pluginProxy.test.js` uses Capacitor-style Proxies and hangs on the old code. The same bug in ads is in `docs/ADS.md`.
+
 ### The Notifications row (Account sheet, above Log out)
 
 "Notifications" / "Picks, results, and closing reminders." and a switch. The first row of the Account sheet (the person icon at the top right of My bets), in the app only: for a phone-signed-in member and for an anonymous app user (who gets only this row).
