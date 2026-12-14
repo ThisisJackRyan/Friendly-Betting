@@ -75,9 +75,12 @@ function proIgnoredNote() {
 }
 
 // Loaded on first use so the web bundle never pulls in the plugin up front.
+// Resolves { AdMob }, never the plugin itself: a Capacitor plugin is a Proxy
+// that answers every property, `then` included, so an async function that
+// returns it gets treated as a thenable and never settles on a device.
 async function loadAdMob() {
   const { AdMob } = await import('@capacitor-community/admob');
-  return AdMob;
+  return { AdMob };
 }
 
 function withTimeout(promise, ms) {
@@ -187,7 +190,7 @@ export function initAds() {
   if (os === 'web' || !adsEnabled(os) || proSkipsAds()) return Promise.resolve(NO_ADS);
   if (!initPromise) {
     const attempt = (async () => {
-      const AdMob = await loadAdMob();
+      const { AdMob } = await loadAdMob();
       let canRequestAds;
       let fallback = '';
       try {
@@ -280,7 +283,7 @@ function loadWarm(os, init = null) {
       adLog('preload: skipped (consent)');
       return false;
     }
-    const AdMob = await loadAdMob();
+    const { AdMob } = await loadAdMob();
     await AdMob.prepareInterstitial(ready.npa ? { adId, npa: true } : { adId });
     return true;
   })().then(
@@ -373,7 +376,7 @@ async function showNative(os, placement, state) {
     adLog('show: error: no ad unit');
     return result(false, 'error');
   }
-  const AdMob = await loadAdMob();
+  const { AdMob } = await loadAdMob();
   // Usually already done at app start (startAdsOnAppActive); this is the
   // backstop. No consent (or no consent answer yet) means no ad request at all.
   // A failed initialize is not fatal: try the ad anyway, and skip it if that fails.

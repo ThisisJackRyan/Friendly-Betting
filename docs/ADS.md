@@ -166,7 +166,14 @@ this runs there: no consent request, no form, no ATT, no SDK). Once per launch, 
 
 **Time limits.** No init step may wait forever, because `initAds()` is memoized: a plugin call that
 never answers would leave every later preload and show of the launch waiting on it (seen on an
-iPhone as `show: timeout (init)` with no consent, ATT or initialize line). So:
+iPhone as `show: timeout (init)` with no consent, ATT or initialize line).
+
+The cause of that iPhone log was not a plugin call: `loadAdMob()` returned the AdMob plugin from an
+async function. A Capacitor plugin is a Proxy that answers every property, `then` included, so the
+promise treated it as a thenable and never settled, before any init step started. `loadAdMob()` now
+resolves `{ AdMob }`. Never return a Capacitor plugin itself from an async function or a `.then`.
+
+The time limits stay as a guard for a plugin call that never answers:
 
 - The consent request (`requestConsentInfo`) gets `consentTimeoutMs` (6 s). A timeout counts as a
   consent error and uses the test-IDs fallback below. It never uses a prior yes: the late answer
