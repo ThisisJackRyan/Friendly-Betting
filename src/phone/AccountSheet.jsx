@@ -27,9 +27,8 @@ export default function AccountSheet({ member, phone = '', pushUid = '', onClose
   const drag = useRef(null);
   const [mounted, setMounted] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  // Privacy and Terms, each only when its URL is set (the same variables as
-  // the Pro sheet). Set them only once /privacy and /terms are live
-  // (legalReady in src/legal/legalConfig.js), or the links open a 404.
+  // Privacy and Terms: the live friendly-bets.com pages, or the build's own
+  // URLs (the same ones as the Pro sheet).
   const legalLinks = [
     [ACCOUNT_COPY.privacy, proPrivacyUrl()],
     [ACCOUNT_COPY.terms, proTermsUrl()],

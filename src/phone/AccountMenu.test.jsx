@@ -192,14 +192,19 @@ describe('the sheet', () => {
     const dialog = await openSheet();
     const logOut = within(dialog).getByRole('button', { name: 'Log out' });
     const remove = within(dialog).getByRole('button', { name: 'Delete account' });
+    const terms = within(dialog).getByRole('link', { name: 'Terms' });
     await userEvent.tab();
     expect(logOut).toHaveFocus();
     await userEvent.tab();
     expect(remove).toHaveFocus();
+    await userEvent.tab();
+    expect(within(dialog).getByRole('link', { name: 'Privacy' })).toHaveFocus();
+    await userEvent.tab();
+    expect(terms).toHaveFocus();
     await userEvent.tab();
     expect(logOut).toHaveFocus();
     await userEvent.tab({ shift: true });
-    expect(remove).toHaveFocus();
+    expect(terms).toHaveFocus();
   });
 
   test('Delete account closes the sheet and pushes the Delete account page', async () => {
@@ -239,21 +244,15 @@ describe('Privacy and Terms', () => {
     });
   });
 
-  test('only the one that is set shows', async () => {
-    delete process.env.NEXT_PUBLIC_TERMS_URL;
-    process.env.NEXT_PUBLIC_PRIVACY_URL = 'https://example.com/privacy';
-    render(<AccountMenu />);
-    const dialog = await openSheet();
-    expect(within(dialog).getAllByRole('link').map((link) => link.textContent)).toEqual(['Privacy']);
-  });
-
-  test('neither set (or blank): no links at all', async () => {
+  test('neither set (or blank): the links open the live friendly-bets.com pages', async () => {
     delete process.env.NEXT_PUBLIC_PRIVACY_URL;
     process.env.NEXT_PUBLIC_TERMS_URL = '  ';
     render(<AccountMenu />);
     const dialog = await openSheet();
-    expect(within(dialog).queryAllByRole('link')).toEqual([]);
-    expect(dialog.querySelector('.account-legal-links')).toBeNull();
+    const links = within(dialog).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual(['Privacy', 'Terms']);
+    expect(links[0]).toHaveAttribute('href', 'https://www.friendly-bets.com/privacy');
+    expect(links[1]).toHaveAttribute('href', 'https://www.friendly-bets.com/terms');
   });
 });
 

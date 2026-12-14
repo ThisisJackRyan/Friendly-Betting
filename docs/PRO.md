@@ -134,8 +134,8 @@ before `ads.`, and `text-wrap: balance`, so `ads.` never wraps alone) and
   `entitlementApi.js`, via `refreshEntitlement()` in `useEntitlement.js`, which shares the result
   with every screen and the ad service). Pro found: `Restored. You’re Pro.`; none:
   `Nothing to restore on this account.` above the button. No store receipts are checked yet.
-- **Terms / Privacy** link to `NEXT_PUBLIC_TERMS_URL` / `NEXT_PUBLIC_PRIVACY_URL` in a new tab,
-  each only when set; the dots only sit between links that show.
+- **Terms / Privacy** open the live friendly-bets.com pages in a new tab, or
+  `NEXT_PUBLIC_TERMS_URL` / `NEXT_PUBLIC_PRIVACY_URL` when the build sets them.
 - **Success screen.** A Pro member (already Pro on arrival, or just restored) sees a
   large Pro badge and `You’re Pro. No more ads.`, and `Back to my bets`.
 
@@ -274,8 +274,8 @@ the server instead of showing the success screen. `not-configured` means the pay
 | --- | --- | --- |
 | `NEXT_PUBLIC_PRO_PAYWALL` | off | `/pro`, the Pro sheet, the Go Pro entry points and the Pro locks. Web only: always off in the native app (see below). |
 | `NEXT_PUBLIC_PRO_EARLY_TYPES` | off | Early-access types for Pro members. |
-| `NEXT_PUBLIC_TERMS_URL` | unset | The Terms link on the Pro sheet and the Account sheet. Hidden when unset. |
-| `NEXT_PUBLIC_PRIVACY_URL` | unset | The Privacy link on the Pro sheet and the Account sheet. Hidden when unset. |
+| `NEXT_PUBLIC_TERMS_URL` | unset | Overrides the Terms link on the Pro sheet and the Account sheet. Unset, it opens https://www.friendly-bets.com/terms. |
+| `NEXT_PUBLIC_PRIVACY_URL` | unset | Overrides the Privacy link on the Pro sheet and the Account sheet. Unset, it opens https://www.friendly-bets.com/privacy. |
 
 The `NEXT_PUBLIC_*` flags are inlined by Next for the web and defined by `mobile/vite.config.mjs`
 for the app, like `NEXT_PUBLIC_ADS_ENABLED`. Only `1` turns a flag on.
