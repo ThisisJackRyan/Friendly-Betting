@@ -18,7 +18,7 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabin
 // back to the icon on close. A member (`phone` set) gets the Signed in line,
 // Log out (behind the Log out? confirm) and the quiet Delete account row; an
 // anonymous app user gets the title and Notifications. Everyone gets the
-// Privacy and Terms links when their URLs are set.
+// Privacy and Terms links, which open outside the app (Safari on iOS).
 // `pushUid` is whose Notifications setting the row shows ('' for none).
 export default function AccountSheet({ member, phone = '', pushUid = '', onClose, onLogOut, onDeleteAccount }) {
   const titleId = useId();
@@ -27,9 +27,8 @@ export default function AccountSheet({ member, phone = '', pushUid = '', onClose
   const drag = useRef(null);
   const [mounted, setMounted] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  // Privacy and Terms, each only when its URL is set (the same variables as
-  // the Pro sheet). Set them only once /privacy and /terms are live
-  // (legalReady in src/legal/legalConfig.js), or the links open a 404.
+  // Privacy and Terms: the live friendly-bets.com pages, or the build's own
+  // URLs (the same ones as the Pro sheet).
   const legalLinks = [
     [ACCOUNT_COPY.privacy, proPrivacyUrl()],
     [ACCOUNT_COPY.terms, proTermsUrl()],

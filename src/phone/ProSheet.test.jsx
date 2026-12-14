@@ -345,11 +345,11 @@ describe('Restore purchase', () => {
 describe('Terms and Privacy', () => {
   const links = () => document.querySelector('.pro-sheet-links');
 
-  test('hidden without their URLs: Restore purchase alone, no dots', async () => {
+  test('without their URLs: Restore purchase · Terms · Privacy, opening the live pages', async () => {
     await openSheet();
-    expect(screen.queryByRole('link', { name: SPEC.terms })).toBeNull();
-    expect(screen.queryByRole('link', { name: SPEC.privacy })).toBeNull();
-    expect(links().textContent).toBe(SPEC.restore);
+    expect(links().textContent).toBe(`${SPEC.restore}·${SPEC.terms}·${SPEC.privacy}`);
+    expect(screen.getByRole('link', { name: SPEC.terms })).toHaveAttribute('href', 'https://www.friendly-bets.com/terms');
+    expect(screen.getByRole('link', { name: SPEC.privacy })).toHaveAttribute('href', 'https://www.friendly-bets.com/privacy');
   });
 
   test('both set: Restore purchase · Terms · Privacy, opening the real pages', async () => {
@@ -362,21 +362,10 @@ describe('Terms and Privacy', () => {
     document.querySelectorAll('.pro-sheet-dot').forEach((dot) => expect(dot).toHaveAttribute('aria-hidden', 'true'));
   });
 
-  test.each([
-    ['only Terms', 'NEXT_PUBLIC_TERMS_URL', SPEC.terms, SPEC.privacy],
-    ['only Privacy', 'NEXT_PUBLIC_PRIVACY_URL', SPEC.privacy, SPEC.terms],
-  ])('%s: one dot, no dangling ones', async (_label, flag, shown, hidden) => {
-    process.env[flag] = 'https://example.com/page';
-    await openSheet();
-    expect(links().textContent).toBe(`${SPEC.restore}·${shown}`);
-    expect(screen.getByRole('link', { name: shown })).toHaveAttribute('href', 'https://example.com/page');
-    expect(screen.queryByRole('link', { name: hidden })).toBeNull();
-  });
-
-  test('a blank URL counts as unset', async () => {
+  test('a blank URL falls back to the live page', async () => {
     process.env.NEXT_PUBLIC_TERMS_URL = '  ';
     await openSheet();
-    expect(links().textContent).toBe(SPEC.restore);
+    expect(screen.getByRole('link', { name: SPEC.terms })).toHaveAttribute('href', 'https://www.friendly-bets.com/terms');
   });
 });
 

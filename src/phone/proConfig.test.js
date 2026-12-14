@@ -3,6 +3,8 @@ import {
   PRO_COPY,
   proEarlyTypesEnabled,
   proPaywallEnabled,
+  DEFAULT_PRIVACY_URL,
+  DEFAULT_TERMS_URL,
   proPrivacyUrl,
   proTermsUrl,
 } from './proConfig';
@@ -30,13 +32,18 @@ test('no Pro copy has an em dash, a TODO or a straight apostrophe', () => {
   });
 });
 
-test('Terms and Privacy URLs: each its own, blank when unset', () => {
+test('Terms and Privacy URLs: each its own, the live pages when unset or blank', () => {
   const saved = [process.env.NEXT_PUBLIC_TERMS_URL, process.env.NEXT_PUBLIC_PRIVACY_URL];
   delete process.env.NEXT_PUBLIC_TERMS_URL;
   delete process.env.NEXT_PUBLIC_PRIVACY_URL;
-  expect([proTermsUrl(), proPrivacyUrl()]).toEqual(['', '']);
+  expect([proTermsUrl(), proPrivacyUrl()]).toEqual([
+    'https://www.friendly-bets.com/terms',
+    'https://www.friendly-bets.com/privacy',
+  ]);
+  expect([DEFAULT_TERMS_URL, DEFAULT_PRIVACY_URL]).toEqual([proTermsUrl(), proPrivacyUrl()]);
   process.env.NEXT_PUBLIC_TERMS_URL = ' https://example.com/terms ';
-  expect([proTermsUrl(), proPrivacyUrl()]).toEqual(['https://example.com/terms', '']);
+  process.env.NEXT_PUBLIC_PRIVACY_URL = '  ';
+  expect([proTermsUrl(), proPrivacyUrl()]).toEqual(['https://example.com/terms', DEFAULT_PRIVACY_URL]);
   [process.env.NEXT_PUBLIC_TERMS_URL, process.env.NEXT_PUBLIC_PRIVACY_URL] = saved;
   if (saved[0] === undefined) delete process.env.NEXT_PUBLIC_TERMS_URL;
   if (saved[1] === undefined) delete process.env.NEXT_PUBLIC_PRIVACY_URL;

@@ -17,14 +17,17 @@ export function proEarlyTypesEnabled() {
   return process.env.NEXT_PUBLIC_PRO_EARLY_TYPES === '1';
 }
 
-// Terms and Privacy links on the Pro sheet. Each shows only when its URL is
-// set, so the sheet never links to a page that isn't there.
+// The live Terms and Privacy pages (app/terms, app/privacy). The Account
+// sheet and the Pro sheet link to them unless the build sets its own URL.
+export const DEFAULT_TERMS_URL = 'https://www.friendly-bets.com/terms';
+export const DEFAULT_PRIVACY_URL = 'https://www.friendly-bets.com/privacy';
+
 export function proTermsUrl() {
-  return (process.env.NEXT_PUBLIC_TERMS_URL || '').trim();
+  return (process.env.NEXT_PUBLIC_TERMS_URL || '').trim() || DEFAULT_TERMS_URL;
 }
 
 export function proPrivacyUrl() {
-  return (process.env.NEXT_PUBLIC_PRIVACY_URL || '').trim();
+  return (process.env.NEXT_PUBLIC_PRIVACY_URL || '').trim() || DEFAULT_PRIVACY_URL;
 }
 
 // The Pro sheet's benefit rows, in order. A locked feature opens the sheet
