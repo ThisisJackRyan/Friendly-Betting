@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { canShowInterstitial, showInterstitial } from './adService';
 import { useInviteShare } from './useInviteShare';
+import { THANKS_EXIT_MS } from './AdThanks';
 
 jest.mock('./adService', () => ({
   canShowInterstitial: jest.fn(() => true),
@@ -62,4 +63,24 @@ test('a continue from a stale thank-you after unmount never opens the share', as
   onContinue();
   await expect(done).resolves.toBeNull();
   expect(open).not.toHaveBeenCalled();
+});
+
+test('after a continue the thank-you slides out, then goes', async () => {
+  jest.useFakeTimers();
+  try {
+    showInterstitial.mockResolvedValue({ shown: true, skipped: false, reason: 'shown' });
+    const open = jest.fn(() => 'shared');
+    const { result } = renderHook(() => useInviteShare());
+    act(() => { result.current.share(open); });
+    await act(async () => {});
+    expect(result.current.thanks.props.leaving).toBe(false);
+    const { onContinue } = result.current.thanks.props;
+    act(() => { onContinue(); });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(result.current.thanks.props.leaving).toBe(true);
+    act(() => { jest.advanceTimersByTime(THANKS_EXIT_MS); });
+    expect(result.current.thanks).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
 });

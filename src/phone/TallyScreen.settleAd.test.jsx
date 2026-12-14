@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { runTransaction } from 'firebase/firestore';
 import TallyScreen from './TallyScreen';
 import { shareMessage } from './share';
@@ -282,7 +282,9 @@ describe('Pick the winner with an ad', () => {
     await tap(screen.getByText(AD_THANKS_LINE));
     expect(thanks()).not.toBeInTheDocument();
     expect(picker()).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Yes' })).toHaveFocus();
+    // Focus goes in once the thank-you has slid out, not under it.
+    expect(screen.getByRole('button', { name: 'Yes' })).not.toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Yes' })).toHaveFocus());
   });
 
   test('focus the user has put somewhere else is left there as the thank-you closes', async () => {

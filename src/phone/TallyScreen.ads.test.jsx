@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import TallyScreen from './TallyScreen';
 import { hasShareSheet, openShareSheet, shareMessage } from './share';
 import { markFreshBet } from './freshBet';
@@ -169,7 +169,8 @@ describe('Text the crew', () => {
     expect(inviteButton()).toBeDisabled();
     await act(async () => { finishShare(); });
     expect(inviteButton()).toBeEnabled();
-    expect(inviteButton()).toHaveFocus();
+    // Once the thank-you has slid out.
+    await waitFor(() => expect(inviteButton()).toHaveFocus());
   });
 
   test('with the paywall on, the thank-you carries Go Pro and focus still returns to Text the crew', async () => {
@@ -193,7 +194,8 @@ describe('Text the crew', () => {
       expect(thanks()).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Go Pro' })).toBeNull();
       await act(async () => { finishShare(); });
-      expect(inviteButton()).toHaveFocus();
+      // Once the thank-you has slid out.
+      await waitFor(() => expect(inviteButton()).toHaveFocus());
     } finally {
       if (flag === undefined) delete process.env.NEXT_PUBLIC_PRO_PAYWALL;
       else process.env.NEXT_PUBLIC_PRO_PAYWALL = flag;
@@ -239,7 +241,8 @@ describe('Text the crew', () => {
       await tap(within(thanks()).getByRole('button', { name: 'Text the crew' }));
       focus.mockClear();
       await act(async () => { finishShare(); });
-      expect(inviteButton()).toHaveFocus();
+      // Once the thank-you has slid out.
+      await waitFor(() => expect(inviteButton()).toHaveFocus());
       const i = focus.mock.contexts.indexOf(inviteButton());
       expect(focus.mock.calls[i]).toEqual([{ preventScroll: true }]);
     } finally {

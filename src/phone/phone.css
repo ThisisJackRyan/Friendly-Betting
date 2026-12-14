@@ -3589,6 +3589,15 @@ html[data-arrive='home'] .landing-body.screen-fade {
 .landing-pro:focus-visible { outline-color: rgba(255, 255, 255, 0.75); }
 /* On the ad thank-you: above its full-layer cover button. */
 .ad-thanks-pro { position: relative; z-index: 1; margin-top: -12px; font-size: 14px; }
+/* The ad thank-you (AdThanks): comes in like a pushed screen and goes out the
+   same way, toward the left. --thanks-exit is set from THANKS_EXIT_MS. */
+.ad-thanks { animation: push-in 200ms ease-out; }
+.ad-thanks.is-leaving { animation: thanks-out var(--thanks-exit, 180ms) ease-in forwards; }
+@keyframes thanks-out { from { transform: none; opacity: 1; } to { transform: translateX(-28px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ad-thanks { animation: fade-tab 150ms ease-out; }
+  .ad-thanks.is-leaving { animation: none; }
+}
 /* The Pro sheet (ProSheet): slides up over the page that opened it, and is
    all of /pro. Side padding 24px, 20px at 360; only the hero and headline
    change size at 360. The main button is pinned above the safe area. */
