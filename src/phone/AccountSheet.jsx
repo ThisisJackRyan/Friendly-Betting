@@ -7,6 +7,7 @@ import { useModalBackground } from '../platform/modalBackground';
 import ConfirmDialog from './ConfirmDialog';
 import PushSettingsRow from './PushSettingsRow';
 import { ACCOUNT_COPY, accountPhone } from './accountCopy';
+import { proPrivacyUrl, proTermsUrl } from './proConfig';
 
 // A downward drag past this many pixels closes the sheet.
 const SWIPE_CLOSE_PX = 80;
@@ -25,6 +26,18 @@ export default function AccountSheet({ member, phone = '', pushUid = '', onClose
   const drag = useRef(null);
   const [mounted, setMounted] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // Privacy and Terms, each only when its URL is set (the same variables as
+  // the Pro sheet), so the sheet never links to a page that isn't there.
+  const legalLinks = [
+    [ACCOUNT_COPY.privacy, proPrivacyUrl()],
+    [ACCOUNT_COPY.terms, proTermsUrl()],
+  ]
+    .filter(([, href]) => href)
+    .map(([label, href]) => (
+      <a key={label} className="account-legal-link" href={href} target="_blank" rel="noopener noreferrer">
+        {label}
+      </a>
+    ));
   const [offset, setOffset] = useState(0);
 
   useEffect(() => {
@@ -125,6 +138,7 @@ export default function AccountSheet({ member, phone = '', pushUid = '', onClose
             <FiChevronRight size={18} aria-hidden="true" />
           </button>
         )}
+        {legalLinks.length > 0 && <div className="account-legal-links">{legalLinks}</div>}
       </div>
       {confirming && (
         <ConfirmDialog

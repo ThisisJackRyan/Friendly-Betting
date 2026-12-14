@@ -39,7 +39,7 @@ const COPY = {
   newBet: 'New bet',
   stake: 'Stake',
   stakeHint: 'Skip if it\u2019s just bragging rights.',
-  stakePlaceholder: 'Pizza, $5, bragging rights',
+  stakePlaceholder: 'Pizza, coffee, bragging rights',
   questionPlaceholder: 'Who shows up last?',
   linePlaceholder: '13.5',
   propMaya: 'Maya',
@@ -696,7 +696,7 @@ const CreateForm = () => {
           </PageIntro>
           <p className="field-hint">{COPY.stakeHint}</p>
           <div className="stake-suggestions" aria-label="Suggested stakes">
-            {['Bragging rights', 'Coffee', 'Dinner', '$5'].map((suggestion) => (
+            {['Bragging rights', 'Coffee', 'Lunch', 'Dinner'].map((suggestion) => (
               <button
                 key={suggestion}
                 type="button"

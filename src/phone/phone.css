@@ -4094,8 +4094,20 @@ html[data-arrive='home'] .landing-body.screen-fade {
   text-align: left;
   cursor: pointer;
 }
+.account-legal-links { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 4px; }
+.account-legal-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .account-row:focus-visible,
-.account-delete-row:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
+.account-delete-row:focus-visible,
+.account-legal-link:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
 .dialog-keep.dialog-cancel { color: var(--muted); }
 .delete-account-body {
   display: flex;
