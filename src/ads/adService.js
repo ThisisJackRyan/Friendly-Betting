@@ -91,8 +91,15 @@ function withTimeout(promise, ms) {
 // Google UMP: refresh the consent info (every launch), show the form only when
 // one is available and consent is required, then report Google's decision.
 // Throws if the consent API throws; initAds then looks for a fallback.
+// A consent request that never answers counts as a consent error, so init can
+// never wait on it forever (the form, once shown, waits for the person).
 async function gatherConsent(AdMob) {
-  let info = await AdMob.requestConsentInfo();
+  let info = await withTimeout(AdMob.requestConsentInfo(), AD_LIMITS.consentTimeoutMs);
+  if (info === TIMEOUT) {
+    const err = new Error(`consent request timed out after ${AD_LIMITS.consentTimeoutMs}ms`);
+    err.consentTimeout = true;
+    throw err;
+  }
   adLog(`init: consent status ${info?.status}, form available ${Boolean(info?.isConsentFormAvailable)}, canRequestAds ${Boolean(info?.canRequestAds)}`);
   if (info?.isConsentFormAvailable && info?.status === 'REQUIRED') {
     info = await AdMob.showConsentForm();
@@ -123,23 +130,37 @@ function priorConsent() {
 // When the consent API throws: Google's sample units still serve test ads
 // (UMP rejects the sample app ID, so it can throw there), and real units
 // fall back to a prior yes from UMP. Either way ads go non-personalized.
+// A request that timed out may still be answered with a changed requirement,
+// so a prior yes never stands in for it: real units then get no fallback.
 // '' means no fallback: no ads.
-function consentFallback(os) {
+function consentFallback(os, timedOut = false) {
   if (AD_IDS[os]?.interstitial?.startsWith(GOOGLE_TEST_PUBLISHER)) return 'test-ids';
-  if (priorConsent()) return 'prior';
+  if (!timedOut && priorConsent()) return 'prior';
   return '';
 }
 
 // iOS App Tracking Transparency, after UMP. When IDFA messages are set up in
 // AdMob, UMP has already shown the prompt, so only ask if it is still undecided.
+// iOS can leave the request unanswered (no prompt while the app is not fully
+// active), so init goes on after attTimeoutMs either way.
+// The limit also runs while a real prompt is up; an answer after it applies
+// from the next ad request on.
 async function askTracking(AdMob) {
-  try {
+  let late = false;
+  const asked = (async () => {
     const { status } = await AdMob.trackingAuthorizationStatus();
     adLog(`init: ATT before ${status}`);
     if (status === 'notDetermined') {
       await AdMob.requestTrackingAuthorization();
       const after = await AdMob.trackingAuthorizationStatus();
-      adLog(`init: ATT after ${after?.status}`);
+      adLog(`init: ATT ${late ? 'late answer' : 'after'} ${after?.status}`);
+    }
+  })();
+  try {
+    const outcome = await withTimeout(asked, AD_LIMITS.attTimeoutMs);
+    if (outcome === TIMEOUT) {
+      late = true;
+      adLog(`init: ATT no answer after ${AD_LIMITS.attTimeoutMs}ms, going on`);
     }
   } catch (err) {
     // No answer means non-personalized ads, which is fine.
@@ -154,8 +175,10 @@ const NO_ADS = { ok: false, canRequestAds: false };
 //   2. iOS only: ATT, if UMP left it notDetermined
 //   3. AdMob.initialize()
 // Steps 2 and 3 run only when UMP says canRequestAds; otherwise no ads load
-// this launch. Resolves { ok, canRequestAds } and never rejects. A consent API
-// that throws uses consentFallback: with one, init goes on and the result
+// this launch. Steps 1 (the request, not the form), 2 and 3 each have a time
+// limit (AD_LIMITS), so a plugin call that never answers cannot leave init,
+// and with it every later preload and show, waiting for the rest of the launch.
+// Resolves { ok, canRequestAds } and never rejects. A consent API that throws uses consentFallback: with one, init goes on and the result
 // carries consent 'error' and npa true; without one, no ads and the next call
 // retries. A failed initialize is also retried on the next call.
 // Once an attempt can request ads, a queued preload (see preloadInterstitial) runs.
@@ -171,7 +194,7 @@ export function initAds() {
         canRequestAds = await gatherConsent(AdMob);
         rememberConsent(canRequestAds);
       } catch (err) {
-        fallback = consentFallback(os);
+        fallback = consentFallback(os, Boolean(err?.consentTimeout));
         adLog(`init: consent error: ${errText(err)}; fallback ${fallback || 'none'}`);
         if (!fallback) {
           initPromise = null;
@@ -183,7 +206,8 @@ export function initAds() {
       const extra = fallback ? { consent: 'error', npa: true } : {};
       if (os === 'ios') await askTracking(AdMob);
       try {
-        await AdMob.initialize();
+        const done = await withTimeout(AdMob.initialize(), AD_LIMITS.initializeTimeoutMs);
+        if (done === TIMEOUT) throw new Error(`initialize timed out after ${AD_LIMITS.initializeTimeoutMs}ms`);
         adLog('init: initialize ok');
       } catch (err) {
         adLog(`init: initialize error: ${errText(err)}`);

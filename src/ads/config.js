@@ -73,6 +73,14 @@ export const AD_LIMITS = {
   // loaded yet: a preload still loading, or none at all (even before init has
   // started). 5 s was the product timeout before preload.
   inFlightTimeoutMs: 5000,
+  // Native init steps (src/ads/adService.js initAds). Each plugin call that
+  // can go unanswered gets a limit, so init always finishes:
+  // UMP's consent request (a timeout counts as a consent error),
+  consentTimeoutMs: 6000,
+  // the iOS tracking prompt (init goes on without an answer),
+  attTimeoutMs: 10000,
+  // and AdMob.initialize() (a timeout counts as a failed initialize).
+  initializeTimeoutMs: 6000,
   // A preloaded native ad older than this is dropped and loaded again (AdMob
   // ads expire after about an hour).
   preloadMaxAgeMs: 50 * 60 * 1000,
