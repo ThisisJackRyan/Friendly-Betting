@@ -4360,7 +4360,27 @@ html[data-arrive='home'] .landing-body.screen-fade {
   .manage-sheet .manage-sheet-title { margin-top: 12px; }
 }
 
-/* Privacy Policy and Terms of Service (/privacy, /terms). */
+/* Help, Privacy and Terms at the foot of the home page (HelpLinks). */
+.help-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 20px;
+  padding: 8px 0 calc(env(safe-area-inset-bottom, 0px) + 16px);
+}
+.help-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.help-link:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
+
+/* Privacy Policy, Terms of Service and Help (/privacy, /terms, /support). */
 .legal-body {
   display: flex;
   flex-direction: column;

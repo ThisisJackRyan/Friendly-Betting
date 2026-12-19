@@ -22,6 +22,13 @@ export function proEarlyTypesEnabled() {
 export const DEFAULT_TERMS_URL = 'https://www.friendly-bets.com/terms';
 export const DEFAULT_PRIVACY_URL = 'https://www.friendly-bets.com/privacy';
 
+// The live Help page (app/support): contact, reports and account deletion.
+export const DEFAULT_SUPPORT_URL = 'https://www.friendly-bets.com/support';
+
+export function supportUrl() {
+  return DEFAULT_SUPPORT_URL;
+}
+
 export function proTermsUrl() {
   return (process.env.NEXT_PUBLIC_TERMS_URL || '').trim() || DEFAULT_TERMS_URL;
 }

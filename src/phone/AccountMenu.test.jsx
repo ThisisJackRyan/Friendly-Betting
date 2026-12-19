@@ -198,6 +198,8 @@ describe('the sheet', () => {
     await userEvent.tab();
     expect(remove).toHaveFocus();
     await userEvent.tab();
+    expect(within(dialog).getByRole('link', { name: 'Help' })).toHaveFocus();
+    await userEvent.tab();
     expect(within(dialog).getByRole('link', { name: 'Privacy' })).toHaveFocus();
     await userEvent.tab();
     expect(terms).toHaveFocus();
@@ -218,7 +220,7 @@ describe('the sheet', () => {
   });
 });
 
-describe('Privacy and Terms', () => {
+describe('Help, Privacy and Terms', () => {
   const LEGAL = ['NEXT_PUBLIC_PRIVACY_URL', 'NEXT_PUBLIC_TERMS_URL'];
   const saved = LEGAL.map((key) => process.env[key]);
   afterEach(() => {
@@ -228,15 +230,16 @@ describe('Privacy and Terms', () => {
     });
   });
 
-  test('both set: quiet Privacy and Terms links under Delete account, opening outside the app', async () => {
+  test('both set: quiet Help, Privacy and Terms links under Delete account, opening outside the app', async () => {
     process.env.NEXT_PUBLIC_PRIVACY_URL = 'https://example.com/privacy';
     process.env.NEXT_PUBLIC_TERMS_URL = 'https://example.com/terms';
     render(<AccountMenu />);
     const dialog = await openSheet();
     const links = within(dialog).getAllByRole('link');
-    expect(links.map((link) => link.textContent)).toEqual(['Privacy', 'Terms']);
-    expect(links[0]).toHaveAttribute('href', 'https://example.com/privacy');
-    expect(links[1]).toHaveAttribute('href', 'https://example.com/terms');
+    expect(links.map((link) => link.textContent)).toEqual(['Help', 'Privacy', 'Terms']);
+    expect(links[0]).toHaveAttribute('href', 'https://www.friendly-bets.com/support');
+    expect(links[1]).toHaveAttribute('href', 'https://example.com/privacy');
+    expect(links[2]).toHaveAttribute('href', 'https://example.com/terms');
     links.forEach((link) => {
       expect(link).toHaveClass('account-legal-link');
       expect(link).toHaveAttribute('target', '_blank');
@@ -251,6 +254,7 @@ describe('Privacy and Terms', () => {
     const dialog = await openSheet();
     const links = within(dialog).getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      'https://www.friendly-bets.com/support',
       'https://www.friendly-bets.com/privacy',
       'https://example.com/terms',
     ]);
@@ -262,9 +266,9 @@ describe('Privacy and Terms', () => {
     render(<AccountMenu />);
     const dialog = await openSheet();
     const links = within(dialog).getAllByRole('link');
-    expect(links.map((link) => link.textContent)).toEqual(['Privacy', 'Terms']);
-    expect(links[0]).toHaveAttribute('href', 'https://www.friendly-bets.com/privacy');
-    expect(links[1]).toHaveAttribute('href', 'https://www.friendly-bets.com/terms');
+    expect(links.map((link) => link.textContent)).toEqual(['Help', 'Privacy', 'Terms']);
+    expect(links[1]).toHaveAttribute('href', 'https://www.friendly-bets.com/privacy');
+    expect(links[2]).toHaveAttribute('href', 'https://www.friendly-bets.com/terms');
   });
 });
 

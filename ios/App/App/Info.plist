@@ -90,6 +90,8 @@
 	<string>Light</string>
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-3940256099942544~1458002511</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>This lets you save result cards to your photos.</string>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>This lets us show you ads that are more relevant to you.</string>
 	<key>SKAdNetworkItems</key>
