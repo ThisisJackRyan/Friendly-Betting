@@ -188,9 +188,10 @@ const VoteScreen = () => {
   // The creator's name as friends see it: blank when it has a blocked word.
   const shownCreatorName = friendlyName(String(bet?.createdByName || '').trim(), '');
   const fileCreatorName = bet?.createdByName && bet.createdByName !== 'Friend' ? cleanName(bet.createdByName) : '';
-  // A saved name with a blocked word (from before the filter) picks as Friend.
+  // A saved name with a blocked word (from before the filter) counts as no
+  // name, so the creator gets the name field.
   const creatorAccountName = creator.isCreator
-    ? friendlyName(nameOnFile || cleanName(user?.displayName || '') || fileCreatorName)
+    ? friendlyName(nameOnFile || cleanName(user?.displayName || '') || fileCreatorName, '')
     : '';
   const selectedId = pendingId || existing?.optionId || null;
   const selected = (bet?.options || []).find((option) => option.id === selectedId);

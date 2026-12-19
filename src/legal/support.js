@@ -13,13 +13,13 @@ export function support(legal) {
         heading: 'Report a bet or a person',
         body: [
           `On a bet a friend sent you, tap Report this bet, or email ${contactEmail} with the bet’s link and what’s wrong. We review every report and remove bets, and close accounts, that break our Terms.`,
-          'To stop seeing someone’s bets, open one of their bets and tap Hide bets from them at the bottom. They aren’t told.',
+          'To stop seeing someone’s bets, open one of their bets and tap the Hide bets link with their name at the bottom. They aren’t told.',
         ],
       },
       {
         heading: 'Delete your account',
         body: [
-          'Sign in, tap the person icon on My bets, then Delete account. This removes your number, the bets you made and your picks.',
+          'Sign in, tap the person icon on My bets, then Delete account. This removes your number, the bets you made and your picks on open bets. On finished bets your picks stay, without your name.',
         ],
       },
       {

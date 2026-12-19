@@ -1,6 +1,7 @@
 import { isCalledOff, isSettled } from './betStatus';
 import { formatCalledOffText, formatSettledText } from './closedCopy';
 import { optionVoteLabel, questionOf } from './model';
+import { friendlyName } from './contentFilter';
 import { settledAtMs } from './undoSettle.js';
 
 // Snapshot the result in the same transaction that closes the bet. A later
@@ -19,7 +20,8 @@ export function buildSettlement(bet, winnerId) {
     optionLabel: optionVoteLabel(bet, option),
     winners: votes
       .filter((vote) => vote.optionId === winnerId)
-      .map((vote) => ({ voterId: vote.voterId, name: String(vote.name || '').trim() })),
+      // A name with a blocked word (saved before the filter) is left blank.
+      .map((vote) => ({ voterId: vote.voterId, name: friendlyName(String(vote.name || '').trim(), '') })),
     recipients: votes.map((vote) => ({ voterId: vote.voterId, won: vote.optionId === winnerId })),
   };
 }

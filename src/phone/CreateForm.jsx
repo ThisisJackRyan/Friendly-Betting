@@ -380,6 +380,8 @@ const CreateForm = () => {
     }
     const ready = buildDraft(type, draftInput(fieldsRef.current));
     if (!ready.ok) {
+      // A blocked word in the question or choices is fixed on details.
+      if (ready.error === BLOCKED_COPY && stepRef.current !== CREATE_STEP.details) go(CREATE_STEP.details);
       setError(ready.error);
       return;
     }

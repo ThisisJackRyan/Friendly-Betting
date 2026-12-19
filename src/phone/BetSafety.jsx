@@ -10,8 +10,9 @@ import { hideCreator, isHiddenCreator, unhideCreator, watchHidden } from './hidd
 
 // Whose bets: the creator's name as the bet shows it.
 export function creatorLabel(bet) {
+  // 'Friend' is what a creator with no name gets, so it names no one.
   const name = String(bet?.createdByName || '').trim();
-  return name ? friendlyName(name, SAFETY_COPY.someone) : SAFETY_COPY.someone;
+  return name && name !== 'Friend' ? friendlyName(name, SAFETY_COPY.someone) : SAFETY_COPY.someone;
 }
 
 // An email to the contact address with the bet's link (App Store 1.2: report

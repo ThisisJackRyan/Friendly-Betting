@@ -4,7 +4,8 @@
 // swaps (0 for o, 1 for i, @ for a and so on), so "Scunthorpe" or "class"
 // still pass. Words that are often names or everyday English are left out
 // (Dick, Van Dyke, cock-up, summa cum laude, a chink in the armor, Super
-// Bowl XXX, blue tits). Friendly trash talk and mild swearing pass too: this is for
+// Bowl XXX, blue tits, spic and span, a fag break, oilseed rape, anal
+// retentive). Friendly trash talk and mild swearing pass too: this is for
 // content that would get a bet reported, not for banter.
 //
 // It runs on the phone, before a save. firestore.rules doesn't check it, so a
@@ -15,16 +16,16 @@ export const BLOCKED_COPY = 'Keep it friendly. Take out the word we don’t allo
 // Whole words, lower case, letters only.
 const WORDS = new Set([
   // Slurs
-  'nigger', 'niggers', 'nigga', 'niggas', 'nigg', 'gook', 'gooks', 'spic', 'spics',
+  'nigger', 'niggers', 'nigga', 'niggas', 'nigg', 'gook', 'gooks',
   'wetback', 'wetbacks', 'kike', 'kikes', 'raghead', 'ragheads', 'towelhead', 'towelheads',
   'beaner', 'beaners', 'jigaboo', 'porchmonkey', 'sandnigger',
-  'faggot', 'faggots', 'fag', 'fags', 'tranny', 'trannies', 'shemale',
+  'faggot', 'faggots', 'tranny', 'trannies', 'shemale',
   'retard', 'retards', 'retarded',
   // Sexual
   'porn', 'porno', 'pornhub', 'blowjob', 'blowjobs', 'handjob', 'rimjob', 'cumshot', 'creampie',
-  'gangbang', 'bukkake', 'dildo', 'dildos', 'anal', 'nudes', 'cunt', 'cunts', 'pussy', 'whore', 'whores',
+  'gangbang', 'bukkake', 'dildo', 'dildos', 'nudes', 'cunt', 'cunts', 'pussy', 'whore', 'whores',
   'slut', 'sluts', 'boobs', 'jizz',
-  'rape', 'raped', 'rapist', 'raping', 'molest', 'pedo', 'pedophile', 'paedophile',
+  'raped', 'rapist', 'raping', 'molest', 'pedo', 'pedophile', 'paedophile',
   // Threats
   'kys',
 ]);

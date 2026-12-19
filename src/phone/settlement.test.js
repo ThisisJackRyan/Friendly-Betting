@@ -159,3 +159,13 @@ test.each([
   expect(resultHeadline(result)).toBe(headline);
   expect(winnerNames(result)).toBe(headline.replace(/ won$/, ''));
 });
+
+test('a winner whose saved name has a blocked word is recorded with no name', () => {
+  const { buildSettlement: build } = jest.requireActual('./settlement');
+  const settlement = build({
+    question: 'Who wins?',
+    options: [{ id: 'a', label: 'Yes' }, { id: 'b', label: 'No' }],
+    votes: [{ voterId: 'v1', name: 'p0rn king', optionId: 'a' }, { voterId: 'v2', name: 'Sam', optionId: 'a' }],
+  }, 'a');
+  expect(settlement.winners).toEqual([{ voterId: 'v1', name: '' }, { voterId: 'v2', name: 'Sam' }]);
+});

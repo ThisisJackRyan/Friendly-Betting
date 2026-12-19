@@ -5,6 +5,7 @@ import { PUSH_CHANNEL_ID, pushEnabled } from '../phone/pushConfig';
 import { settlementOf } from '../phone/settlement';
 import { settledAtMs, undoHoldMs } from '../phone/undoSettle.js';
 import { cleanName, voteAtMs } from '../phone/votes';
+import { friendlyName } from '../phone/contentFilter';
 import { readBetWithVotes } from './betVotes';
 import { validCode } from './http';
 import { sendToUser } from './pushSend';
@@ -213,8 +214,10 @@ function recentSends(data, nowMs) {
 // Notification bodies are one line: no control characters (newlines, tabs,
 // C1 controls), runs of whitespace collapsed. Only for the push body; the
 // stored vote name is untouched.
+// A name with a blocked word (contentFilter.js) is left out.
 function singleLineName(name) {
-  return cleanName(name).replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ').replace(/\s+/g, ' ').trim();
+  const line = cleanName(name).replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ').replace(/\s+/g, ' ').trim();
+  return friendlyName(line, '');
 }
 
 // The actor's recorded pick (a truthy optionId) in the merged live votes, or
