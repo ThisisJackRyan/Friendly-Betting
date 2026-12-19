@@ -7,7 +7,7 @@ import { useModalBackground } from '../platform/modalBackground';
 import ConfirmDialog from './ConfirmDialog';
 import PushSettingsRow from './PushSettingsRow';
 import { ACCOUNT_COPY, accountPhone } from './accountCopy';
-import { proPrivacyUrl, proTermsUrl } from './proConfig';
+import { proPrivacyUrl, proTermsUrl, supportUrl } from './proConfig';
 
 // A downward drag past this many pixels closes the sheet.
 const SWIPE_CLOSE_PX = 80;
@@ -30,6 +30,7 @@ export default function AccountSheet({ member, phone = '', pushUid = '', onClose
   // Privacy and Terms: the live friendly-bets.com pages, or the build's own
   // URLs (the same ones as the Pro sheet).
   const legalLinks = [
+    [ACCOUNT_COPY.help, supportUrl()],
     [ACCOUNT_COPY.privacy, proPrivacyUrl()],
     [ACCOUNT_COPY.terms, proTermsUrl()],
   ]

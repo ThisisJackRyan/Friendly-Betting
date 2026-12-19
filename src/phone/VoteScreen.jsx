@@ -36,7 +36,9 @@ import { useProBadge } from './useEntitlement';
 import NameEdit from './NameEdit';
 import { isCreateNetworkError } from './createErrors';
 import { useCloseTick } from './closeTime';
-import { NAME_PLACEHOLDER, NAME_REQUIRED } from './nameEditCopy';
+import { NAME_BLOCKED, NAME_PLACEHOLDER, NAME_REQUIRED } from './nameEditCopy';
+import { friendlyName, hasBlockedContent } from './contentFilter';
+import { BetSafetyLinks, HiddenBet, useHiddenCreator } from './BetSafety';
 import { cleanName, NAME_MAX } from './votes';
 import { CLOSED_LINE_CREATOR, useCreatorTools } from './useCreatorTools';
 
@@ -84,6 +86,8 @@ const VoteScreen = () => {
   // while a settle ad is up, so this screen does too.
   const creator = useCreatorTools({ betId: code, liveBet, setBet, user, ready: reveal, manage: true });
   const { bet, settled } = creator;
+  // Bets from a person this viewer hid (BetSafety) show only that they're hidden.
+  const hidden = useHiddenCreator(bet && !creator.isCreator ? bet.createdByID : '');
   const [error, setError] = useState('');
   const [name, setName] = useState('');
   // The name this browser has on file, read once on mount like `name`.
@@ -181,9 +185,13 @@ const VoteScreen = () => {
   // The creator picks under the name they have on file, with no name field.
   // With none on file they get the field, as voters do. Create stores
   // 'Friend' for a creator with no name, which is not one.
+  // The creator's name as friends see it: blank when it has a blocked word.
+  const shownCreatorName = friendlyName(String(bet?.createdByName || '').trim(), '');
   const fileCreatorName = bet?.createdByName && bet.createdByName !== 'Friend' ? cleanName(bet.createdByName) : '';
+  // A saved name with a blocked word (from before the filter) counts as no
+  // name, so the creator gets the name field.
   const creatorAccountName = creator.isCreator
-    ? (nameOnFile || cleanName(user?.displayName || '') || fileCreatorName)
+    ? friendlyName(nameOnFile || cleanName(user?.displayName || '') || fileCreatorName, '')
     : '';
   const selectedId = pendingId || existing?.optionId || null;
   const selected = (bet?.options || []).find((option) => option.id === selectedId);
@@ -281,6 +289,11 @@ const VoteScreen = () => {
       return;
     }
     setNameMissing(false);
+    if (!creatorAccountName && hasBlockedContent(trimmed)) {
+      setError(NAME_BLOCKED);
+      nameInput.current?.focus();
+      return;
+    }
     setSaving(true);
     setError('');
     if (!creatorAccountName) {
@@ -408,7 +421,8 @@ const VoteScreen = () => {
             )}
           </BetGone>
         )}
-        {reveal && bet && (
+        {reveal && bet && hidden && <HiddenBet bet={bet} code={code} />}
+        {reveal && bet && !hidden && (
           <>
             <div className="bet-card-top">
               <span className="chip">{typeLabelOf(bet)}</span>
@@ -419,7 +433,7 @@ const VoteScreen = () => {
             {settled?.kind !== 'called-off' && (
               <div className={creator.isCreator ? 'invite-line invite-line--creator' : 'invite-line'}>
                 <span className="invite-avatar" aria-hidden="true">
-                  {(bet.createdByName || 'F').charAt(0).toUpperCase()}
+                  {(shownCreatorName || 'F').charAt(0).toUpperCase()}
                 </span>
                 {/* The creator's header drops their own name, so their Pro
                     badge sits after the avatar instead. */}
@@ -427,7 +441,7 @@ const VoteScreen = () => {
                 <p>
                   {!creator.isCreator && (
                     <span className="inviter">
-                      {bet.createdByName || 'A friend'}
+                      {shownCreatorName || 'A friend'}
                       {ownBet && <ProBadge badge={proBadge} />}
                     </span>
                   )}
@@ -495,6 +509,7 @@ const VoteScreen = () => {
                         onChange={(event) => {
                           setName(event.target.value);
                           setNameMissing(false);
+                          if (error === NAME_BLOCKED) setError('');
                         }}
                       />
                     </label>
@@ -566,6 +581,7 @@ const VoteScreen = () => {
             {creator.errorNote}
             {creator.isCreator && open && creator.share}
             {creator.actions}
+            {!creator.isCreator && <BetSafetyLinks bet={bet} code={code} />}
           </>
         )}
       </div>

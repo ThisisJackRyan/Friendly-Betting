@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { NAME_EDIT_COPY, NAME_PLACEHOLDER, NAME_REQUIRED } from './nameEditCopy';
+import { NAME_BLOCKED, NAME_EDIT_COPY, NAME_PLACEHOLDER, NAME_REQUIRED } from './nameEditCopy';
+import { hasBlockedContent } from './contentFilter';
 import { cleanName, NAME_MAX } from './votes';
 
 // A small add/edit name control under "You’re on ...". onSave(name) changes
@@ -60,6 +61,11 @@ export default function NameEdit({ current = '', onSave }) {
     if (!trimmed) {
       setNameMissing(true);
       setNamePrompts((count) => count + 1);
+      input.current?.focus();
+      return;
+    }
+    if (hasBlockedContent(trimmed)) {
+      setError(NAME_BLOCKED);
       input.current?.focus();
       return;
     }

@@ -20,7 +20,8 @@ import { useCreateChrome } from './createChrome';
 import { armHomeArrival, prefersReducedMotion, SLIDE_MS } from './createMotion';
 import { AUTH_COPY, CREATE_STEP, adjacentCreateStep, isCreator } from './creatorSession';
 import { creatorName, useIdentity } from './identity';
-import { buildDraft, closesHasPassed, closesInputValue, DEFAULT_CLOSES, parseCloses, PROP_MAX_OPTIONS, TYPE_META } from './model';
+import { buildDraft, closesHasPassed, closesInputValue, DEFAULT_CLOSES, parseCloses, PROP_MAX_OPTIONS, stakeBlocked, TYPE_META } from './model';
+import { BLOCKED_COPY } from './contentFilter';
 import { CLOSE_TIME_COPY } from './closeTime';
 import { CREATE_ERROR_ACTION, createSaveError } from './createErrors';
 import { refreshEntitlement } from './useEntitlement';
@@ -379,7 +380,15 @@ const CreateForm = () => {
     }
     const ready = buildDraft(type, draftInput(fieldsRef.current));
     if (!ready.ok) {
+      // A blocked word in the question or choices is fixed on details.
+      if (ready.error === BLOCKED_COPY && stepRef.current !== CREATE_STEP.details) go(CREATE_STEP.details);
       setError(ready.error);
+      return;
+    }
+    // The stake is checked here, on its own step, where it can be fixed.
+    if (stakeBlocked(ready.fields.stake)) {
+      if (stepRef.current !== CREATE_STEP.stake) go(CREATE_STEP.stake);
+      setError(BLOCKED_COPY);
       return;
     }
     if (!isCreator(creator)) {

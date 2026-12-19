@@ -1,7 +1,8 @@
 import { Brand } from '../phone/ProductUI';
 
 // One legal document (privacyPolicy.js or terms.js): title, effective date,
-// intro, then each section's heading, paragraphs and lists.
+// intro, then each section's heading, paragraphs and lists. The Help page
+// (support.js) has no effective date, so the date line is left out.
 export default function LegalPage({ doc, effectiveDate }) {
   return (
     <main className="phone legal-page">
@@ -9,7 +10,7 @@ export default function LegalPage({ doc, effectiveDate }) {
         <Brand />
         <article className="legal-body">
           <h1 className="screen-title">{doc.title}</h1>
-          <p className="legal-date">Effective {effectiveDate}</p>
+          {effectiveDate && <p className="legal-date">Effective {effectiveDate}</p>}
           {doc.intro.map((text) => <p key={text}>{text}</p>)}
           {doc.sections.map((section) => (
             <section key={section.heading}>

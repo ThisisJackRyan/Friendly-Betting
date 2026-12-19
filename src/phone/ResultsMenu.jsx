@@ -6,6 +6,7 @@ import { FiAward, FiBell, FiX } from 'react-icons/fi';
 import { subscribeBet } from './api';
 import { useIdentity } from './identity';
 import { markResultRead, watchResults } from './notificationStore';
+import { isHiddenCreator, watchHidden } from './hiddenCreators';
 import { notificationFor } from './settlement';
 import { stakeKind } from './reveal';
 import useMediaQuery from './useMediaQuery';
@@ -36,6 +37,11 @@ function ResultInbox({ uid, compact }) {
   const bellOnly = useMediaQuery('(max-width: 449px)') && compact;
 
   useEffect(() => watchResults(uid, setSaved), [uid]);
+  // Whose bet each code is, so results from a person hidden here (BetSafety)
+  // leave the bell, and come back if they're shown again.
+  const [creators, setCreators] = useState({});
+  const [, setHiddenTick] = useState(0);
+  useEffect(() => watchHidden(() => setHiddenTick((tick) => tick + 1)), []);
   useEffect(() => {
     if (open) panel.current?.focus();
   }, [open]);
@@ -60,13 +66,17 @@ function ResultInbox({ uid, compact }) {
         setErrors((current) => ({ ...current, [code]: Boolean(error) }));
         if (!error) {
           setResults((current) => ({ ...current, [code]: notificationFor(bet, uid) }));
+          setCreators((current) => ({ ...current, [code]: bet?.createdByID || '' }));
         }
       }),
     );
     return () => stops.forEach((stop) => stop());
   }, [uid, codesKey, retry]);
 
-  const notices = Object.values(results).filter(Boolean).sort((a, b) => b.at - a.at);
+  const notices = Object.entries(results)
+    .filter(([code, notice]) => notice && !isHiddenCreator(creators[code]))
+    .map(([, notice]) => notice)
+    .sort((a, b) => b.at - a.at);
   const unread = notices.filter((notice) => !saved.read.includes(notice.id));
   const failed = Object.values(errors).some(Boolean);
   if (!saved.codes.length) return null;
