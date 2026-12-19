@@ -31,19 +31,38 @@ const WORDS = new Set([
 // Phrases, matched on the cleaned text with single spaces.
 const PHRASES = ['kill yourself', 'kill urself', 'kill yourselves', 'hang yourself'];
 
-const SWAPS = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', '@': 'a', $: 's', '!': 'i' };
+const DIGIT_SWAPS = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b' };
+const SYMBOL_SWAPS = { '@': 'a', $: 's', '!': 'i' };
 
-// Lower case, letter swaps undone, accents dropped, anything else a space.
+// Lower case, accents and apostrophes dropped, letter swaps undone, anything
+// else a space. A word with no letters (a score, a price, a time) keeps its
+// digits as digits, so "7-1-7-5" is never read as a word. A symbol counts as
+// a letter only before a letter or digit ("p@rn", "$lut"), so a closing "!"
+// is still punctuation.
 export function cleanForFilter(text) {
   return String(text ?? '')
     .toLowerCase()
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[0134578@$!]/g, (ch) => SWAPS[ch] ?? ch)
+    .replace(/['‘’`]/g, '')
+    .split(/\s+/)
+    .map((token) => {
+      if (!/[a-z]/.test(token)) return '';
+      return token
+        .replace(/[0134578]/g, (ch) => DIGIT_SWAPS[ch])
+        .replace(/[@$!](?=[a-z0-9])/g, (ch) => SYMBOL_SWAPS[ch]);
+    })
+    .join(' ')
     .replace(/[^a-z]+/g, ' ')
     .trim()
     // Letters spelled out one by one ("k y s") join back into a word.
     .replace(/\b(?:[a-z] )+[a-z]\b/g, (letters) => letters.replace(/ /g, ''));
+}
+
+// A name to show, or Friend when the saved name has a blocked word (a name
+// saved before the filter, say).
+export function friendlyName(name, fallback = 'Friend') {
+  return hasBlockedContent(name) ? fallback : name;
 }
 
 // True when any of the texts has a blocked word or phrase.

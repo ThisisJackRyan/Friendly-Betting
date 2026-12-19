@@ -37,7 +37,7 @@ import NameEdit from './NameEdit';
 import { isCreateNetworkError } from './createErrors';
 import { useCloseTick } from './closeTime';
 import { NAME_BLOCKED, NAME_PLACEHOLDER, NAME_REQUIRED } from './nameEditCopy';
-import { hasBlockedContent } from './contentFilter';
+import { friendlyName, hasBlockedContent } from './contentFilter';
 import { BetSafetyLinks, HiddenBet, useHiddenCreator } from './BetSafety';
 import { cleanName, NAME_MAX } from './votes';
 import { CLOSED_LINE_CREATOR, useCreatorTools } from './useCreatorTools';
@@ -186,8 +186,9 @@ const VoteScreen = () => {
   // With none on file they get the field, as voters do. Create stores
   // 'Friend' for a creator with no name, which is not one.
   const fileCreatorName = bet?.createdByName && bet.createdByName !== 'Friend' ? cleanName(bet.createdByName) : '';
+  // A saved name with a blocked word (from before the filter) picks as Friend.
   const creatorAccountName = creator.isCreator
-    ? (nameOnFile || cleanName(user?.displayName || '') || fileCreatorName)
+    ? friendlyName(nameOnFile || cleanName(user?.displayName || '') || fileCreatorName)
     : '';
   const selectedId = pendingId || existing?.optionId || null;
   const selected = (bet?.options || []).find((option) => option.id === selectedId);
@@ -505,6 +506,7 @@ const VoteScreen = () => {
                         onChange={(event) => {
                           setName(event.target.value);
                           setNameMissing(false);
+                          if (error === NAME_BLOCKED) setError('');
                         }}
                       />
                     </label>

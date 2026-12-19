@@ -1,4 +1,4 @@
-import { BLOCKED_COPY, cleanForFilter, hasBlockedContent } from './contentFilter';
+import { BLOCKED_COPY, cleanForFilter, friendlyName, hasBlockedContent } from './contentFilter';
 
 test('blocks slurs, sexual terms and threats as whole words, in any case', () => {
   expect(hasBlockedContent('Who is the bigger RETARD')).toBe(true);
@@ -8,7 +8,11 @@ test('blocks slurs, sexual terms and threats as whole words, in any case', () =>
 });
 
 test('undoes common letter swaps and spacing tricks', () => {
-  expect(cleanForFilter('P0rn!')).toBe('porni');
+  expect(cleanForFilter('P0rn!')).toBe('porn');
+  expect(hasBlockedContent('you slut!')).toBe(true);
+  expect(hasBlockedContent('porn!!')).toBe(true);
+  expect(hasBlockedContent('kill yourself!')).toBe(true);
+  expect(hasBlockedContent('$lut')).toBe(true);
   expect(cleanForFilter('k.y.s')).toBe('kys');
   expect(hasBlockedContent('p0rn')).toBe(true);
   expect(hasBlockedContent('k.y.s')).toBe(true);
@@ -28,6 +32,9 @@ test('lets ordinary bets and banter through', () => {
     'Who cocks it up first?',
     'Does Dick Van Dyke win?',
     'Graduates summa cum laude',
+    'Final score 7-1-7-5?',
+    'It’s a lock, $5 says so',
+    'Over 8008 steps',
     '',
   ].forEach((text) => expect(hasBlockedContent(text)).toBe(false));
 });
@@ -40,4 +47,9 @@ test('checks every text it gets, lists included', () => {
 test('the message is short, plain and has no em dash', () => {
   expect(BLOCKED_COPY).not.toMatch(/—/);
   expect(BLOCKED_COPY.length).toBeLessThan(60);
+});
+
+test('friendlyName keeps a fine name and swaps a blocked one for Friend', () => {
+  expect(friendlyName('Maya')).toBe('Maya');
+  expect(friendlyName('p0rn king')).toBe('Friend');
 });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, onIdTokenChanged, signInAnonymously } from 'firebase/auth';
 import { auth } from '../Config/firebase-config';
+import { friendlyName } from './contentFilter';
 
 const NAME_KEY = 'fb.displayName';
 const LOCAL_ID_KEY = 'fb.localId';
@@ -128,9 +129,10 @@ export function rememberName(name) {
 }
 
 export function creatorName(user) {
+  // A name with a blocked word (saved before the filter) goes out as Friend.
   const saved = savedName();
-  if (saved) return saved;
-  if (user?.displayName) return user.displayName;
+  if (saved) return friendlyName(saved);
+  if (user?.displayName) return friendlyName(user.displayName);
   if (user?.email) return user.email.split('@')[0];
   return 'Friend';
 }

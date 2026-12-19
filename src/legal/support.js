@@ -13,7 +13,7 @@ export function support(legal) {
         heading: 'Report a bet or a person',
         body: [
           `On a bet a friend sent you, tap Report this bet, or email ${contactEmail} with the bet’s link and what’s wrong. We review every report and remove bets, and close accounts, that break our Terms.`,
-          'To stop seeing someone’s bets, open one of them and tap Hide bets at the bottom. They aren’t told.',
+          'To stop seeing someone’s bets, open one of their bets and tap the Hide bets button at the bottom. They aren’t told.',
         ],
       },
       {

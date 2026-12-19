@@ -2145,3 +2145,16 @@ describe('a pick or rename that came in after the close time', () => {
     expect(screen.getByRole('textbox', { name: NAME_EDIT_COPY.label })).toBeInTheDocument();
   });
 });
+
+test('a blocked-name note clears as soon as the voter edits the name', async () => {
+  useIdentity.mockReturnValue({ uid: 'friend-2', isAnonymous: true, providerData: [{ providerId: 'anonymous' }] });
+  renderAt('/b/abc123', <VoteScreen />);
+  const field = await screen.findByLabelText(/your name/i);
+  await userEvent.clear(field);
+  await userEvent.type(field, 'kys');
+  await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+  expect(screen.getByRole('alert')).toHaveTextContent(NAME_BLOCKED);
+  await userEvent.clear(field);
+  await userEvent.type(field, 'Kai');
+  expect(screen.queryByText(NAME_BLOCKED)).not.toBeInTheDocument();
+});

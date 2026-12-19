@@ -23,7 +23,8 @@ export function reportHref(code) {
 
 // True while this bet's creator is hidden here, kept live.
 export function useHiddenCreator(id) {
-  const [hidden, setHidden] = useState(false);
+  // Read at once, so a hidden person's bet never draws for a frame first.
+  const [hidden, setHidden] = useState(() => (typeof window !== 'undefined' && isHiddenCreator(id)));
   useEffect(() => {
     if (!id) {
       setHidden(false);
