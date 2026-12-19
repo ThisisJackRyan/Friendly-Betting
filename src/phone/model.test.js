@@ -127,3 +127,20 @@ test('closesInputValue formats local time as a datetime-local value', () => {
   expect(closesInputValue(new Date(2026, 0, 5, 7, 3).getTime())).toBe('2026-01-05T07:03');
   expect(closesInputValue(new Date(2026, 11, 31, 23, 59, 59).getTime())).toBe('2026-12-31T23:59');
 });
+
+describe('buildDraft content filter', () => {
+  const { buildDraft: build } = jest.requireActual('./model');
+  const { BLOCKED_COPY } = jest.requireActual('./contentFilter');
+
+  test('a blocked word in the question, a choice or the stake stops the draft', () => {
+    expect(build('money-line', { question: 'Send nudes?' })).toEqual({ ok: false, error: BLOCKED_COPY });
+    expect(build('prop', { question: 'Who wins?', propOptions: ['Sam', 'p0rn'] })).toEqual({ ok: false, error: BLOCKED_COPY });
+    expect(build('money-line', { question: 'Who wins?', stake: 'kys' })).toEqual({ ok: false, error: BLOCKED_COPY });
+  });
+
+  test('a friendly bet goes through, stake kept', () => {
+    const draft = build('money-line', { question: 'Will Alex break 90?', stake: 'Coffee on the loser' });
+    expect(draft.ok).toBe(true);
+    expect(draft.fields.stake).toBe('Coffee on the loser');
+  });
+});

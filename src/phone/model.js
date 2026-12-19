@@ -1,3 +1,5 @@
+import { BLOCKED_COPY, hasBlockedContent } from './contentFilter';
+
 // The most options a prop bet can have. firestore.rules checks a listed
 // bet's options one index at a time up to index 9, so keep this at 10 or less.
 export const PROP_MAX_OPTIONS = 10;
@@ -55,6 +57,11 @@ export function buildDraft(type, input) {
     options = labels.map((label, index) => ({ id: `p${index}`, label }));
   }
 
+  const stake = (input.stake || '').trim();
+  if (hasBlockedContent(question, options.map((option) => option.label), stake)) {
+    return { ok: false, error: BLOCKED_COPY };
+  }
+
   return {
     ok: true,
     fields: {
@@ -62,7 +69,7 @@ export function buildDraft(type, input) {
       type,
       typeLabel: meta.label,
       question,
-      stake: (input.stake || '').trim(),
+      stake,
       closesAt: input.closesAt || null,
       options,
       line,

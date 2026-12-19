@@ -8,6 +8,7 @@ import { subscribeBet } from './api';
 import { useIdentity } from './identity';
 import { rememberBet } from './notificationStore';
 import { buildSettlement } from './settlement';
+import { hideCreator, resetHiddenForTest, unhideCreator } from './hiddenCreators';
 
 jest.mock('next/link');
 jest.mock('./api', () => ({ subscribeBet: jest.fn() }));
@@ -209,4 +210,18 @@ test('on narrow screens the inbox is inset from the screen edge, safe areas incl
   expect(mobile).toMatch(/@media \(max-width: 767px\)/);
   expect(mobile).toMatch(/right: calc\(16px \+ env\(safe-area-inset-right, 0px\)\)/);
   expect(mobile).toMatch(/max-width: calc\(100vw - 32px - env\(safe-area-inset-left, 0px\) - env\(safe-area-inset-right, 0px\)\)/);
+});
+
+test('results from a person hidden here leave the bell, and come back when shown again', () => {
+  resetHiddenForTest();
+  bet = { ...bet, createdByID: 'maya' };
+  rememberBet(uid, 'abc123');
+  render(<ResultsMenu />);
+  settle();
+  expect(resultsButton()).toHaveAccessibleName('Results 1 new');
+  act(() => hideCreator('maya'));
+  expect(resultsButton()).toHaveAccessibleName('Results');
+  act(() => unhideCreator('maya'));
+  expect(resultsButton()).toHaveAccessibleName('Results 1 new');
+  resetHiddenForTest();
 });
