@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { friendlyName } from './contentFilter';
 import ConfirmDialog from './ConfirmDialog';
 import { LEGAL } from '../legal/legalConfig';
 import { PROD_ORIGIN } from '../platform/origin';
@@ -9,7 +10,8 @@ import { hideCreator, isHiddenCreator, unhideCreator, watchHidden } from './hidd
 
 // Whose bets: the creator's name as the bet shows it.
 export function creatorLabel(bet) {
-  return String(bet?.createdByName || '').trim() || SAFETY_COPY.someone;
+  const name = String(bet?.createdByName || '').trim();
+  return name ? friendlyName(name, SAFETY_COPY.someone) : SAFETY_COPY.someone;
 }
 
 // An email to the contact address with the bet's link (App Store 1.2: report
@@ -21,20 +23,12 @@ export function reportHref(code) {
   return `mailto:${LEGAL.contactEmail}?subject=${subject}&body=${body}`;
 }
 
-// True while this bet's creator is hidden here, kept live.
+// True while this bet's creator is hidden here. Read on every render, so a
+// hidden person's bet never draws for a frame first; a change re-renders.
 export function useHiddenCreator(id) {
-  // Read at once, so a hidden person's bet never draws for a frame first.
-  const [hidden, setHidden] = useState(() => (typeof window !== 'undefined' && isHiddenCreator(id)));
-  useEffect(() => {
-    if (!id) {
-      setHidden(false);
-      return undefined;
-    }
-    const read = () => setHidden(isHiddenCreator(id));
-    read();
-    return watchHidden(read);
-  }, [id]);
-  return hidden;
+  const [, setTick] = useState(0);
+  useEffect(() => watchHidden(() => setTick((tick) => tick + 1)), []);
+  return Boolean(id) && typeof window !== 'undefined' && isHiddenCreator(id);
 }
 
 // Quiet Report and Hide links at the foot of a bet someone else made.

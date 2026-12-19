@@ -57,8 +57,10 @@ export function buildDraft(type, input) {
     options = labels.map((label, index) => ({ id: `p${index}`, label }));
   }
 
+  // The stake is checked on its own step (stakeBlocked), so a blocked stake
+  // never stops the details step, where it can't be fixed.
   const stake = (input.stake || '').trim();
-  if (hasBlockedContent(question, options.map((option) => option.label), stake)) {
+  if (hasBlockedContent(question, options.map((option) => option.label))) {
     return { ok: false, error: BLOCKED_COPY };
   }
 
@@ -75,6 +77,12 @@ export function buildDraft(type, input) {
       line,
     },
   };
+}
+
+// True when the stake has a blocked word. Create checks it when the bet is
+// made, on the stake step.
+export function stakeBlocked(stake) {
+  return hasBlockedContent(stake);
 }
 
 export function questionOf(bet) {

@@ -66,3 +66,8 @@ test('no name on the bet: this person', () => {
   render(<BetSafetyLinks bet={{ createdByID: 'x' }} code="ab12" />);
   expect(screen.getByRole('button', { name: 'Hide bets from this person' })).toBeInTheDocument();
 });
+
+test('a blocked creator name never shows: this person instead', () => {
+  render(<BetSafetyLinks bet={{ createdByID: 'x', createdByName: 'p0rn king' }} code="ab12" />);
+  expect(screen.getByRole('button', { name: 'Hide bets from this person' })).toBeInTheDocument();
+});

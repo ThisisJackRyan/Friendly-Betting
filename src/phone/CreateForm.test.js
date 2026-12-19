@@ -310,6 +310,17 @@ test('stake is the last step for a creator: optional, with closes, and Text frie
   expect(saveBet.mock.calls[0][1].stake || '').toBe('');
 });
 
+test('a blocked word in the stake stops the save, with the note on the stake step', async () => {
+  saveBet.mockClear();
+  renderForm('/new/money-line');
+  await goToStake('Who is late');
+  await userEvent.type(screen.getByLabelText(/^stake$/i), 'kys');
+  await userEvent.click(screen.getByRole('button', { name: 'Text friends' }));
+  expect(saveBet).not.toHaveBeenCalled();
+  expect(await screen.findByText('Keep it friendly. Take out the word we don’t allow.')).toBeInTheDocument();
+  expect(screen.getByText('Step 3 of 3')).toBeInTheDocument();
+});
+
 test('stake suggestions and placeholder name no cash amounts', async () => {
   renderForm('/new/money-line');
   await goToStake('Who is late');

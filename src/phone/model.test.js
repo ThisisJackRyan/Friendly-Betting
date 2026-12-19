@@ -135,7 +135,13 @@ describe('buildDraft content filter', () => {
   test('a blocked word in the question, a choice or the stake stops the draft', () => {
     expect(build('money-line', { question: 'Send nudes?' })).toEqual({ ok: false, error: BLOCKED_COPY });
     expect(build('prop', { question: 'Who wins?', propOptions: ['Sam', 'p0rn'] })).toEqual({ ok: false, error: BLOCKED_COPY });
-    expect(build('money-line', { question: 'Who wins?', stake: 'kys' })).toEqual({ ok: false, error: BLOCKED_COPY });
+  });
+
+  test('a blocked stake doesn’t stop the draft: Create checks it on the stake step', () => {
+    const { stakeBlocked } = jest.requireActual('./model');
+    expect(build('money-line', { question: 'Who wins?', stake: 'kys' }).ok).toBe(true);
+    expect(stakeBlocked('kys')).toBe(true);
+    expect(stakeBlocked('Coffee')).toBe(false);
   });
 
   test('a friendly bet goes through, stake kept', () => {

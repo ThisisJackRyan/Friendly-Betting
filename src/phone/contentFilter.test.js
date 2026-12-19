@@ -35,6 +35,9 @@ test('lets ordinary bets and banter through', () => {
     'Final score 7-1-7-5?',
     'It’s a lock, $5 says so',
     'Over 8008 steps',
+    'Any chink in their armor?',
+    'Super Bowl XXX rematch',
+    'Most blue tits at the feeder',
     '',
   ].forEach((text) => expect(hasBlockedContent(text)).toBe(false));
 });

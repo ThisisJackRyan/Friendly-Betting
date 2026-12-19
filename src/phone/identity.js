@@ -133,6 +133,6 @@ export function creatorName(user) {
   const saved = savedName();
   if (saved) return friendlyName(saved);
   if (user?.displayName) return friendlyName(user.displayName);
-  if (user?.email) return user.email.split('@')[0];
+  if (user?.email) return friendlyName(user.email.split('@')[0]);
   return 'Friend';
 }

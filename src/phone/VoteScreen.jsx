@@ -185,6 +185,8 @@ const VoteScreen = () => {
   // The creator picks under the name they have on file, with no name field.
   // With none on file they get the field, as voters do. Create stores
   // 'Friend' for a creator with no name, which is not one.
+  // The creator's name as friends see it: blank when it has a blocked word.
+  const shownCreatorName = friendlyName(String(bet?.createdByName || '').trim(), '');
   const fileCreatorName = bet?.createdByName && bet.createdByName !== 'Friend' ? cleanName(bet.createdByName) : '';
   // A saved name with a blocked word (from before the filter) picks as Friend.
   const creatorAccountName = creator.isCreator
@@ -430,7 +432,7 @@ const VoteScreen = () => {
             {settled?.kind !== 'called-off' && (
               <div className={creator.isCreator ? 'invite-line invite-line--creator' : 'invite-line'}>
                 <span className="invite-avatar" aria-hidden="true">
-                  {(bet.createdByName || 'F').charAt(0).toUpperCase()}
+                  {(shownCreatorName || 'F').charAt(0).toUpperCase()}
                 </span>
                 {/* The creator's header drops their own name, so their Pro
                     badge sits after the avatar instead. */}
@@ -438,7 +440,7 @@ const VoteScreen = () => {
                 <p>
                   {!creator.isCreator && (
                     <span className="inviter">
-                      {bet.createdByName || 'A friend'}
+                      {shownCreatorName || 'A friend'}
                       {ownBet && <ProBadge badge={proBadge} />}
                     </span>
                   )}
