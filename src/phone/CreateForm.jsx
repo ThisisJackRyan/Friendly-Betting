@@ -613,7 +613,7 @@ const CreateForm = () => {
                 </span>
                 <input
                   id="line"
-                  inputMode="decimal"
+                  type="text"
                   value={line}
                   placeholder={COPY.linePlaceholder}
                   onChange={(event) => setField('line', event.target.value)}
