@@ -51,9 +51,18 @@ test('the hook follows the status live', () => {
 test('showPrivacyOptions opens Google’s form, reads the answer again, and never throws', async () => {
   const handler = jest.fn();
   setConsentChangeHandler(handler);
-  AdMob.requestConsentInfo.mockResolvedValueOnce({ canRequestAds: false, privacyOptionsRequirementStatus: 'REQUIRED' });
+  AdMob.requestConsentInfo
+    .mockResolvedValueOnce({ canRequestAds: true, privacyOptionsRequirementStatus: 'REQUIRED' })
+    .mockResolvedValueOnce({ canRequestAds: false, privacyOptionsRequirementStatus: 'REQUIRED' });
   await showPrivacyOptions();
   expect(AdMob.showPrivacyOptionsForm).toHaveBeenCalledTimes(1);
+  expect(handler).toHaveBeenCalledWith(false);
+  // A failed read after the form stops ads too.
+  handler.mockClear();
+  AdMob.requestConsentInfo
+    .mockResolvedValueOnce({ canRequestAds: true, privacyOptionsRequirementStatus: 'REQUIRED' })
+    .mockRejectedValueOnce(new Error('offline'));
+  await showPrivacyOptions();
   expect(handler).toHaveBeenCalledWith(false);
   expect(privacyOptionsRequired()).toBe(true);
   AdMob.showPrivacyOptionsForm.mockRejectedValueOnce(new Error('no form'));
@@ -68,8 +77,8 @@ test('a second tap while the form is up opens no second form', async () => {
   const first = showPrivacyOptions();
   const second = showPrivacyOptions();
   expect(second).toBe(first);
-  await Promise.resolve();
-  await Promise.resolve();
+  while (!close) await new Promise((resolve) => { setTimeout(resolve, 0); });
+  expect(showPrivacyOptions()).toBe(first);
   close();
   await first;
   expect(AdMob.showPrivacyOptionsForm).toHaveBeenCalledTimes(1);

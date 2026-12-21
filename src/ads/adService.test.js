@@ -444,19 +444,34 @@ describe('consent (UMP) and ATT order', () => {
   });
 
   test('withdrawing consent in Privacy choices stops ads for the rest of the launch', async () => {
-    const { showPrivacyOptions } = jest.requireActual('./privacyOptions');
+    const { showPrivacyOptions, __resetPrivacyOptionsForTests } = jest.requireActual('./privacyOptions');
+    __resetPrivacyOptionsForTests();
     onPlatform('ios');
     nativeAdCloses();
-    await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(shown);
-    AdMob.showPrivacyOptionsForm = jest.fn(async () => {});
-    AdMob.requestConsentInfo.mockResolvedValueOnce(consent('OBTAINED', false));
-    await showPrivacyOptions();
-    nextSlot();
-    AdMob.showInterstitial.mockClear();
-    const after = await showInterstitial({ placement: 'invite' });
-    expect(after.shown).toBe(false);
-    expect(AdMob.showInterstitial).not.toHaveBeenCalled();
-    delete AdMob.showPrivacyOptionsForm;
+    try {
+      await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(shown);
+      AdMob.showPrivacyOptionsForm = jest.fn(async () => {});
+      // Refreshed before the form, then read again after it: now withdrawn.
+      AdMob.requestConsentInfo
+        .mockResolvedValueOnce(consent('OBTAINED', true))
+        .mockResolvedValueOnce(consent('OBTAINED', false));
+      await showPrivacyOptions();
+      nextSlot();
+      AdMob.showInterstitial.mockClear();
+      const after = await showInterstitial({ placement: 'invite' });
+      expect(after.shown).toBe(false);
+      expect(AdMob.showInterstitial).not.toHaveBeenCalled();
+      // A yes in the form later turns ads back on this launch.
+      AdMob.requestConsentInfo
+        .mockResolvedValueOnce(consent('OBTAINED', false))
+        .mockResolvedValueOnce(consent('OBTAINED', true));
+      await showPrivacyOptions();
+      nextSlot();
+      await expect(showInterstitial({ placement: 'invite' })).resolves.toEqual(shown);
+    } finally {
+      delete AdMob.showPrivacyOptionsForm;
+      __resetPrivacyOptionsForTests();
+    }
   });
 
   test('no form when consent is required but no form is available, or when it is not required', async () => {

@@ -65,20 +65,42 @@ export function usePrivacyOptionsRequired() {
   return value;
 }
 
-// Opens Google's privacy options form, then reads the person's answer again,
-// so a withdrawn consent stops ads at once. Never throws.
+// The same limit initAds() gives a consent request, which can go unanswered.
+export const PRIVACY_REQUEST_TIMEOUT_MS = 6000;
+
+function withLimit(promise) {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`consent request timed out after ${PRIVACY_REQUEST_TIMEOUT_MS}ms`)), PRIVACY_REQUEST_TIMEOUT_MS);
+  });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+}
+
+// Opens Google's privacy options form. The consent info is refreshed first
+// (the form needs it this launch) and read again after, so a withdrawn
+// consent stops ads at once. If that second read fails, ads stop for this
+// launch too, since the person may have just withdrawn. Never throws.
 export function showPrivacyOptions() {
   if (open) return open;
   open = (async () => {
+    let shown = false;
     try {
       const { AdMob } = await import('@capacitor-community/admob');
+      try {
+        const before = await withLimit(AdMob.requestConsentInfo());
+        notePrivacyOptions(before?.privacyOptionsRequirementStatus);
+      } catch (err) {
+        adLog(`privacy options: consent refresh error: ${errText(err)}`);
+      }
       await AdMob.showPrivacyOptionsForm();
+      shown = true;
       adLog('privacy options form closed');
-      const info = await AdMob.requestConsentInfo();
+      const info = await withLimit(AdMob.requestConsentInfo());
       notePrivacyOptions(info?.privacyOptionsRequirementStatus);
       onConsentChange?.(Boolean(info?.canRequestAds));
     } catch (err) {
       adLog(`privacy options form error: ${errText(err)}`);
+      if (shown) onConsentChange?.(false);
     } finally {
       open = null;
     }
