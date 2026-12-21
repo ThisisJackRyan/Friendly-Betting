@@ -8,6 +8,7 @@ import ConfirmDialog from './ConfirmDialog';
 import PushSettingsRow from './PushSettingsRow';
 import { ACCOUNT_COPY, accountPhone } from './accountCopy';
 import { proPrivacyUrl, proTermsUrl, supportUrl } from './proConfig';
+import { showPrivacyOptions, usePrivacyOptionsRequired } from '../ads/privacyOptions';
 
 // A downward drag past this many pixels closes the sheet.
 const SWIPE_CLOSE_PX = 80;
@@ -40,6 +41,16 @@ export default function AccountSheet({ member, phone = '', pushUid = '', onClose
         {label}
       </a>
     ));
+  // Google's privacy options form, while its consent tool asks for an entry
+  // point (src/ads/privacyOptions.js; only ever true in the app).
+  const privacyChoices = usePrivacyOptionsRequired();
+  if (privacyChoices) {
+    legalLinks.push(
+      <button key="privacy-choices" type="button" className="account-legal-link account-legal-button" onClick={showPrivacyOptions}>
+        {ACCOUNT_COPY.privacyChoices}
+      </button>,
+    );
+  }
   const [offset, setOffset] = useState(0);
 
   useEffect(() => {

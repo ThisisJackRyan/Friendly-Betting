@@ -3,6 +3,7 @@ import { AD_IDS, AD_LIMITS, GOOGLE_TEST_PUBLISHER, adsEnabled, usingTestIds } fr
 import { capReason, notePause, noteResume, recordShow, resetCaps } from './caps';
 import { isPro, proPlanForLog } from './pro';
 import { adLog, errText } from './adLog';
+import { notePrivacyOptions, setConsentChangeHandler } from './privacyOptions';
 
 // One entry point for interstitials, three backends:
 //   native  AdMob through @capacitor-community/admob (iOS and Android app)
@@ -108,6 +109,8 @@ async function gatherConsent(AdMob) {
     info = await AdMob.showConsentForm();
     adLog(`init: consent form done, status ${info?.status}, canRequestAds ${Boolean(info?.canRequestAds)}`);
   }
+  // Whether the app must offer Privacy choices (src/ads/privacyOptions.js).
+  notePrivacyOptions(info?.privacyOptionsRequirementStatus);
   return Boolean(info?.canRequestAds);
 }
 
@@ -173,6 +176,25 @@ async function askTracking(AdMob) {
 
 const NO_ADS = { ok: false, canRequestAds: false };
 
+// After the Privacy choices form: a withdrawn consent stops ads for the rest
+// of this launch (no warm ad, no queued preload); the next launch asks UMP again.
+// A yes there lets the next show or preload run init again if this launch had no ads.
+let consentWithdrawn = false;
+let lastInit = null;
+setConsentChangeHandler((canRequestAds) => {
+  rememberConsent(canRequestAds);
+  adLog(`privacy options: canRequestAds ${canRequestAds}`);
+  if (canRequestAds) {
+    const hadAds = !consentWithdrawn && lastInit?.ok;
+    consentWithdrawn = false;
+    if (!hadAds && !initRunning) initPromise = null;
+    return;
+  }
+  consentWithdrawn = true;
+  warm = null;
+  pendingPreload = null;
+});
+
 // Native start-up, once per launch, in this order:
 //   1. UMP consent (requestConsentInfo, then showConsentForm if required)
 //   2. iOS only: ATT, if UMP left it notDetermined
@@ -187,7 +209,7 @@ const NO_ADS = { ok: false, canRequestAds: false };
 // Once an attempt can request ads, a queued preload (see preloadInterstitial) runs.
 export function initAds() {
   const os = platform();
-  if (os === 'web' || !adsEnabled(os) || proSkipsAds()) return Promise.resolve(NO_ADS);
+  if (os === 'web' || !adsEnabled(os) || proSkipsAds() || consentWithdrawn) return Promise.resolve(NO_ADS);
   if (!initPromise) {
     const attempt = (async () => {
       const { AdMob } = await loadAdMob();
@@ -222,8 +244,11 @@ export function initAds() {
       adLog(`init: error: ${errText(err)}`);
       initPromise = null;
       return NO_ADS;
-    }).then((init) => {
+    }).then((result) => {
       if (initRunning === attempt) initRunning = null;
+      // Withdrawn in Privacy choices while this attempt ran: no ads.
+      const init = consentWithdrawn ? NO_ADS : result;
+      lastInit = init;
       runQueuedPreload(init);
       return init;
     });
@@ -280,7 +305,7 @@ function loadWarm(os, init = null) {
   entry.promise = (async () => {
     if (!adId) return false;
     const ready = init || (await initAds());
-    if (!ready?.canRequestAds) {
+    if (!ready?.canRequestAds || consentWithdrawn) {
       adLog('preload: skipped (consent)');
       return false;
     }
@@ -383,7 +408,7 @@ async function showNative(os, placement, state) {
   // A failed initialize is not fatal: try the ad anyway, and skip it if that fails.
   const init = await initAds();
   if (state.cancelled) return result(false, 'timeout');
-  if (!init?.canRequestAds) return result(false, 'consent');
+  if (!init?.canRequestAds || consentWithdrawn) return result(false, 'consent');
   state.stage = 'load';
   // The preloaded ad if there is one (waiting for a load in flight, inside
   // the same timeout), else a load now. A load that lands after the
@@ -534,6 +559,8 @@ export async function showInterstitial(options) {
 // Tests only: forget init, the in-flight guard, the warm ad and every cap.
 export function __resetAdsForTests() {
   initPromise = null;
+  consentWithdrawn = false;
+  lastInit = null;
   initRunning = null;
   busy = false;
   started = false;

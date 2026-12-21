@@ -10,6 +10,7 @@ export const ACCOUNT_COPY = {
   help: 'Help',
   privacy: 'Privacy',
   terms: 'Terms',
+  privacyChoices: 'Privacy choices',
   logOutTitle: 'Log out?',
   logOutBody: 'Sign back in with your number anytime.',
   logOutConfirm: 'Log out',

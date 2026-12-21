@@ -4378,6 +4378,14 @@ html[data-arrive='home'] .landing-body.screen-fade {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.help-link-button,
+.account-legal-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
 .help-link:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
 
 /* Privacy Policy, Terms of Service and Help (/privacy, /terms, /support). */
