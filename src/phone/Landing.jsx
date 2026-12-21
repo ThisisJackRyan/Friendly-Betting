@@ -13,6 +13,7 @@ import {
 } from 'react-icons/fi';
 import { ExampleBet } from './ProductUI';
 import GoProLink from './GoProLink';
+import HelpLinks from './HelpLinks';
 import { useCreateChrome } from './createChrome';
 import { clearHomeArrival, homeArrivalPending } from './createMotion';
 
@@ -144,6 +145,7 @@ const Landing = ({ quiet = false }) => {
           ))}
         </div>
       </section>
+      <HelpLinks />
     </div>
   );
 

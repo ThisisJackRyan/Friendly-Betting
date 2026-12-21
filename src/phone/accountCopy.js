@@ -7,6 +7,7 @@ export const ACCOUNT_COPY = {
   signedInAs: (phone) => `Signed in as ${phone}`,
   logOut: 'Log out',
   deleteRow: 'Delete account',
+  help: 'Help',
   privacy: 'Privacy',
   terms: 'Terms',
   logOutTitle: 'Log out?',

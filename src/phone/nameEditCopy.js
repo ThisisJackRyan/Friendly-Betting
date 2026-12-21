@@ -5,6 +5,9 @@ export const NAME_PLACEHOLDER = 'First name is fine';
 // the name blank. UX approved this copy. Plain ASCII only.
 export const NAME_REQUIRED = 'Add your name to make your pick.';
 
+// When the name has a word the content filter blocks (contentFilter.js).
+export const NAME_BLOCKED = 'Keep it friendly. Pick another name.';
+
 // Adding or changing a voter's name after they've picked a side.
 // UX approved this copy. Keep it plain and short, with no em dashes
 // (noPlaceholders.test.jsx).

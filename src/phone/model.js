@@ -1,3 +1,5 @@
+import { BLOCKED_COPY, hasBlockedContent } from './contentFilter';
+
 // The most options a prop bet can have. firestore.rules checks a listed
 // bet's options one index at a time up to index 9, so keep this at 10 or less.
 export const PROP_MAX_OPTIONS = 10;
@@ -57,6 +59,13 @@ export function buildDraft(type, input) {
     options = labels.map((label, index) => ({ id: `p${index}`, label }));
   }
 
+  // The stake is checked on its own step (stakeBlocked), so a blocked stake
+  // never stops the details step, where it can't be fixed.
+  const stake = (input.stake || '').trim();
+  if (hasBlockedContent(question, options.map((option) => option.label), line === null ? '' : String(line))) {
+    return { ok: false, error: BLOCKED_COPY };
+  }
+
   return {
     ok: true,
     fields: {
@@ -64,12 +73,18 @@ export function buildDraft(type, input) {
       type,
       typeLabel: meta.label,
       question,
-      stake: (input.stake || '').trim(),
+      stake,
       closesAt: input.closesAt || null,
       options,
       line,
     },
   };
+}
+
+// True when the stake has a blocked word. Create checks it when the bet is
+// made, on the stake step.
+export function stakeBlocked(stake) {
+  return hasBlockedContent(stake);
 }
 
 export function questionOf(bet) {

@@ -1,5 +1,6 @@
 import { isCalledOff, isSettled } from './betStatus';
 import { settlementOf } from './settlement';
+import { friendlyName } from './contentFilter';
 
 // Head to head on My bets: every friend who picked on the creator's own bets,
 // with their record. Built only from the bets subscribeMyBets already loaded,
@@ -55,7 +56,7 @@ export function friendStats(bets, creatorId) {
         friends.set(vote.voterId, friend);
       }
       // Bets are newest first, so the first name seen is the latest.
-      const name = String(vote.name || '').trim();
+      const name = friendlyName(String(vote.name || '').trim(), '');
       if (!friend.name && name) friend.name = name;
       const outcome = outcomeFor(bet, vote, creatorVote, result);
       friend.betsTogether += 1;

@@ -129,6 +129,30 @@ test('closesInputValue formats local time as a datetime-local value', () => {
   expect(closesInputValue(new Date(2026, 11, 31, 23, 59, 59).getTime())).toBe('2026-12-31T23:59');
 });
 
+describe('buildDraft content filter', () => {
+  const { buildDraft: build } = jest.requireActual('./model');
+  const { BLOCKED_COPY } = jest.requireActual('./contentFilter');
+
+  test('a blocked word in the question, a choice or the stake stops the draft', () => {
+    expect(build('money-line', { question: 'Send nudes?' })).toEqual({ ok: false, error: BLOCKED_COPY });
+    expect(build('prop', { question: 'Who wins?', propOptions: ['Sam', 'p0rn'] })).toEqual({ ok: false, error: BLOCKED_COPY });
+    expect(build('over-under', { question: 'Home by?', line: 'p0rn o clock' })).toEqual({ ok: false, error: BLOCKED_COPY });
+  });
+
+  test('a blocked stake doesn’t stop the draft: Create checks it on the stake step', () => {
+    const { stakeBlocked } = jest.requireActual('./model');
+    expect(build('money-line', { question: 'Who wins?', stake: 'kys' }).ok).toBe(true);
+    expect(stakeBlocked('kys')).toBe(true);
+    expect(stakeBlocked('Coffee')).toBe(false);
+  });
+
+  test('a friendly bet goes through, stake kept', () => {
+    const draft = build('money-line', { question: 'Will Alex break 90?', stake: 'Coffee on the loser' });
+    expect(draft.ok).toBe(true);
+    expect(draft.fields.stake).toBe('Coffee on the loser');
+  });
+});
+
 test('an over-under line takes text and is shown as typed', () => {
   const draft = (line) => buildDraft('over-under', { question: 'Home by?', line });
   expect(draft('  8 pm ').fields.line).toBe('8 pm');

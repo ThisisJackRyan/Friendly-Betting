@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import VoteScreen, { RENAME_RECONCILE_MS, RENAME_WAIT_MS } from './VoteScreen';
 import TallyScreen from './TallyScreen';
 import { castVote, readVoteName, renameVote, settleBet, subscribeBet } from './api';
-import { NAME_EDIT_COPY, NAME_PLACEHOLDER, NAME_REQUIRED } from './nameEditCopy';
+import { NAME_BLOCKED, NAME_EDIT_COPY, NAME_PLACEHOLDER, NAME_REQUIRED } from './nameEditCopy';
 import { rememberName, useIdentity } from './identity';
 import { shareMessage } from './share';
 import { navigation } from 'next/navigation';
@@ -15,6 +15,7 @@ import { saveResultText } from './resultTexts';
 import { RESULT_TEXT_COPY } from './resultTextCopy';
 import { PHONE_INVALID_ERROR, PHONE_OFFLINE_ERROR, phoneError } from './creatorSession';
 import { CACHE_MISS_GRACE_MS } from './useLiveBet';
+import { resetHiddenForTest } from './hiddenCreators';
 
 // Every screen here waits behind the loader's 450ms hold (useMinHold) before
 // its buttons show; under full-suite load that plus rendering can pass the
@@ -116,6 +117,29 @@ function renderAt(path, element) {
   navigation.params = { code: path.split('/').pop() };
   return render(element);
 }
+
+test('a friend can report the bet or hide the creator’s bets; hidden bets don’t open until shown again', async () => {
+  localStorage.removeItem('fb.hidden.v1');
+  resetHiddenForTest();
+  useIdentity.mockReturnValue({ uid: 'friend-1', isAnonymous: true, providerData: [{ providerId: 'anonymous' }] });
+  renderAt('/b/abc123', <VoteScreen />);
+  expect(await screen.findByRole('heading', { name: 'Who is late' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Report this bet' }).getAttribute('href')).toMatch(/^mailto:/);
+  await userEvent.click(screen.getByRole('button', { name: 'Hide bets from Maya' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Hide bets' }));
+  expect(await screen.findByRole('heading', { name: 'You hid bets from Maya' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Who is late' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Yes' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Show their bets again' }));
+  expect(await screen.findByRole('heading', { name: 'Who is late' })).toBeInTheDocument();
+});
+
+test('the creator sees no Report or Hide on their own bet', async () => {
+  renderAt('/b/abc123', <VoteScreen />);
+  expect(await screen.findByRole('heading', { name: 'Who is late' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Report this bet' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Hide bets from/ })).not.toBeInTheDocument();
+});
 
 test('a shared link opens the vote screen and records a one-tap choice', async () => {
   // A friend on the link: the creator with a name on file has no name field.
@@ -1218,6 +1242,33 @@ describe('adding or editing a name after picking', () => {
     expect(screen.queryByText(NAME_REQUIRED)).not.toBeInTheDocument();
   });
 
+  test('a name with a blocked word never goes out, and says why', async () => {
+    rememberName.mockClear();
+    castVote.mockClear();
+    renderAt('/b/abc123', <VoteScreen />);
+    const field = await screen.findByLabelText(/your name/i);
+    await userEvent.clear(field);
+    await userEvent.type(field, 'p0rn king');
+    await userEvent.click(screen.getByRole('button', { name: 'No' }));
+    expect(castVote).not.toHaveBeenCalled();
+    expect(rememberName).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(NAME_BLOCKED);
+    expect(field).toHaveFocus();
+  });
+
+  test('editing a name to one with a blocked word never saves, and says why', async () => {
+    current = pickedAs('Sam');
+    renderAt('/b/abc123', <VoteScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: NAME_EDIT_COPY.editLabel('Sam') }));
+    const input = screen.getByRole('textbox', { name: NAME_EDIT_COPY.label });
+    await userEvent.clear(input);
+    await userEvent.type(input, 'kys');
+    await userEvent.click(screen.getByRole('button', { name: NAME_EDIT_COPY.save }));
+    expect(renameVote).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(NAME_BLOCKED);
+    expect(input).toHaveFocus();
+  });
+
   test('editing a name to blank never saves, and keeps the old name', async () => {
     current = pickedAs('Sam');
     renderAt('/b/abc123', <VoteScreen />);
@@ -2093,4 +2144,17 @@ describe('a pick or rename that came in after the close time', () => {
     expect(screen.queryByText(LATE)).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: NAME_EDIT_COPY.label })).toBeInTheDocument();
   });
+});
+
+test('a blocked-name note clears as soon as the voter edits the name', async () => {
+  useIdentity.mockReturnValue({ uid: 'friend-2', isAnonymous: true, providerData: [{ providerId: 'anonymous' }] });
+  renderAt('/b/abc123', <VoteScreen />);
+  const field = await screen.findByLabelText(/your name/i);
+  await userEvent.clear(field);
+  await userEvent.type(field, 'kys');
+  await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
+  expect(screen.getByRole('alert')).toHaveTextContent(NAME_BLOCKED);
+  await userEvent.clear(field);
+  await userEvent.type(field, 'Kai');
+  expect(screen.queryByText(NAME_BLOCKED)).not.toBeInTheDocument();
 });

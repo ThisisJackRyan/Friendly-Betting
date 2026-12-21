@@ -2,13 +2,21 @@ import { isSettled } from './betStatus';
 import { isBetCreator } from './creatorSession';
 import { creatorName } from './identity';
 import { DEFAULT_CLOSES, parseCloses, questionOf, typeLabelOf } from './model';
+import { hasBlockedContent } from './contentFilter';
 
 // "Run it back": the creator of a bet settled with a winner starts the same
 // bet again. Never a called-off bet, never a voter (making a bet needs the
-// phone-verified creator), and never a bet with nothing to copy.
+// phone-verified creator), never a bet with nothing to copy, and never one
+// with a blocked word (made before the filter, contentFilter.js).
 export function canRunItBack(user, bet) {
   return isSettled(bet) && isBetCreator(user, bet)
-    && Boolean(questionOf(bet)) && (bet.options || []).length >= 2;
+    && Boolean(questionOf(bet)) && (bet.options || []).length >= 2
+    && !hasBlockedContent(
+      questionOf(bet),
+      (bet.options || []).map((option) => option?.label || ''),
+      String(bet.stake || ''),
+      String(bet.line ?? ''),
+    );
 }
 
 // The new bet's fields for saveBet(null, fields): the question, stake, type

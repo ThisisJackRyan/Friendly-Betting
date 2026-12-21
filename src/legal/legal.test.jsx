@@ -3,6 +3,7 @@ import LegalPage from './LegalPage';
 import { LEGAL, legalReady } from './legalConfig';
 import { privacyPolicy } from './privacyPolicy';
 import { termsOfService } from './terms';
+import { support } from './support';
 
 const FILLED = {
   effectiveDate: 'January 5, 2027',
@@ -78,4 +79,23 @@ test('the policy text sits in an article inside the phone column', () => {
   const main = screen.getByRole('main');
   expect(main).toHaveClass('phone', 'legal-page');
   expect(within(main).getByRole('article')).toHaveClass('legal-body');
+});
+
+describe('Help', () => {
+  const doc = support(FILLED);
+
+  test('gives the contact email, how to report and how to delete an account, with no em dashes or placeholders', () => {
+    const text = allText(doc);
+    expect(doc.title).toBe('Help');
+    expect(text).toContain('help@example.com');
+    expect(doc.sections.map((s) => s.heading)).toEqual(['Report a bet or a person', 'Delete your account', 'Money']);
+    expect(text).toMatch(/Delete account/);
+    expect(text).not.toMatch(/—|undefined|TODO|\[|\]/);
+  });
+
+  test('renders with no effective date line', () => {
+    render(<LegalPage doc={doc} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Help' })).toBeInTheDocument();
+    expect(screen.queryByText(/^Effective/)).toBeNull();
+  });
 });
