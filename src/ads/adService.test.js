@@ -437,10 +437,26 @@ describe('consent (UMP) and ATT order', () => {
     const { __resetPrivacyOptionsForTests, privacyOptionsRequired } = jest.requireActual('./privacyOptions');
     __resetPrivacyOptionsForTests();
     onPlatform('ios');
-    AdMob.requestConsentInfo.mockResolvedValue({ ...consent('OBTAINED', true), privacyOptionsRequirementStatus: 'REQUIRED' });
+    AdMob.requestConsentInfo.mockResolvedValueOnce({ ...consent('OBTAINED', true), privacyOptionsRequirementStatus: 'REQUIRED' });
     await showInterstitial({ placement: 'settle' });
     expect(privacyOptionsRequired()).toBe(true);
     __resetPrivacyOptionsForTests();
+  });
+
+  test('withdrawing consent in Privacy choices stops ads for the rest of the launch', async () => {
+    const { showPrivacyOptions } = jest.requireActual('./privacyOptions');
+    onPlatform('ios');
+    nativeAdCloses();
+    await expect(showInterstitial({ placement: 'settle' })).resolves.toEqual(shown);
+    AdMob.showPrivacyOptionsForm = jest.fn(async () => {});
+    AdMob.requestConsentInfo.mockResolvedValueOnce(consent('OBTAINED', false));
+    await showPrivacyOptions();
+    nextSlot();
+    AdMob.showInterstitial.mockClear();
+    const after = await showInterstitial({ placement: 'invite' });
+    expect(after.shown).toBe(false);
+    expect(AdMob.showInterstitial).not.toHaveBeenCalled();
+    delete AdMob.showPrivacyOptionsForm;
   });
 
   test('no form when consent is required but no form is available, or when it is not required', async () => {

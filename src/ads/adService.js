@@ -3,7 +3,7 @@ import { AD_IDS, AD_LIMITS, GOOGLE_TEST_PUBLISHER, adsEnabled, usingTestIds } fr
 import { capReason, notePause, noteResume, recordShow, resetCaps } from './caps';
 import { isPro, proPlanForLog } from './pro';
 import { adLog, errText } from './adLog';
-import { notePrivacyOptions } from './privacyOptions';
+import { notePrivacyOptions, setConsentChangeHandler } from './privacyOptions';
 
 // One entry point for interstitials, three backends:
 //   native  AdMob through @capacitor-community/admob (iOS and Android app)
@@ -175,6 +175,18 @@ async function askTracking(AdMob) {
 }
 
 const NO_ADS = { ok: false, canRequestAds: false };
+
+// After the Privacy choices form: a withdrawn consent stops ads for the rest
+// of this launch (no warm ad, no queued preload); the next launch asks UMP again.
+setConsentChangeHandler((canRequestAds) => {
+  rememberConsent(canRequestAds);
+  adLog(`privacy options: canRequestAds ${canRequestAds}`);
+  if (canRequestAds) return;
+  initPromise = Promise.resolve(NO_ADS);
+  initRunning = null;
+  warm = null;
+  pendingPreload = null;
+});
 
 // Native start-up, once per launch, in this order:
 //   1. UMP consent (requestConsentInfo, then showConsentForm if required)

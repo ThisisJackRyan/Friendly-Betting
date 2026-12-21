@@ -4,14 +4,38 @@ import { adLog, errText } from './adLog';
 // The privacy options entry point Google's UMP asks for (US state regulations
 // and GDPR messages in AdMob > Privacy & messaging). initAds() notes UMP's
 // privacyOptionsRequirementStatus after each consent request; while it is
-// REQUIRED, the app shows a Privacy choices link (HelpLinks, Account sheet)
+// REQUIRED, the app shows a Privacy choices button (HelpLinks, Account sheet)
 // that opens Google's privacy options form, where people can change or
 // withdraw their choice (opt out of sale or sharing in US states).
+//
+// The last status is kept on the device, so the button still shows on a
+// launch where the consent request fails or never runs (offline, Pro, ads off).
 
-let required = false;
+export const PRIVACY_OPTIONS_KEY = 'fb.ads.privacyOptions.v1';
+
+function stored() {
+  try {
+    return localStorage.getItem(PRIVACY_OPTIONS_KEY) === 'REQUIRED';
+  } catch {
+    return false;
+  }
+}
+
+let required = stored();
 const listeners = new Set();
+// Told the new canRequestAds after the form closes (adService registers it).
+let onConsentChange = null;
+// The form while it is up, so a second tap doesn't ask for another.
+let open = null;
 
+// Only a real answer from UMP changes the saved status.
 export function notePrivacyOptions(status) {
+  if (status !== 'REQUIRED' && status !== 'NOT_REQUIRED') return;
+  try {
+    localStorage.setItem(PRIVACY_OPTIONS_KEY, status);
+  } catch {
+    // No storage: this launch only.
+  }
   const next = status === 'REQUIRED';
   if (next === required) return;
   required = next;
@@ -27,7 +51,11 @@ export function watchPrivacyOptions(onChange) {
   return () => listeners.delete(onChange);
 }
 
-// True while the Privacy choices link should show, kept live.
+export function setConsentChangeHandler(handler) {
+  onConsentChange = handler;
+}
+
+// True while the Privacy choices button should show, kept live.
 export function usePrivacyOptionsRequired() {
   const [value, setValue] = useState(required);
   useEffect(() => {
@@ -37,18 +65,34 @@ export function usePrivacyOptionsRequired() {
   return value;
 }
 
-// Opens Google's privacy options form. Never throws.
-export async function showPrivacyOptions() {
-  try {
-    const { AdMob } = await import('@capacitor-community/admob');
-    await AdMob.showPrivacyOptionsForm();
-    adLog('privacy options form closed');
-  } catch (err) {
-    adLog(`privacy options form error: ${errText(err)}`);
-  }
+// Opens Google's privacy options form, then reads the person's answer again,
+// so a withdrawn consent stops ads at once. Never throws.
+export function showPrivacyOptions() {
+  if (open) return open;
+  open = (async () => {
+    try {
+      const { AdMob } = await import('@capacitor-community/admob');
+      await AdMob.showPrivacyOptionsForm();
+      adLog('privacy options form closed');
+      const info = await AdMob.requestConsentInfo();
+      notePrivacyOptions(info?.privacyOptionsRequirementStatus);
+      onConsentChange?.(Boolean(info?.canRequestAds));
+    } catch (err) {
+      adLog(`privacy options form error: ${errText(err)}`);
+    } finally {
+      open = null;
+    }
+  })();
+  return open;
 }
 
 export function __resetPrivacyOptionsForTests() {
   required = false;
+  open = null;
   listeners.clear();
+  try {
+    localStorage.removeItem(PRIVACY_OPTIONS_KEY);
+  } catch {
+    // nothing
+  }
 }
