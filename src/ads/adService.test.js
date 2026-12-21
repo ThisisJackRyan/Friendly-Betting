@@ -6,6 +6,11 @@ import { AD_IDS, AD_LIMITS, placementLimits } from './config';
 import { App } from '@capacitor/app';
 import { CONSENT_KEY, __resetAdsForTests, canShowInterstitial, initAds, interstitialSkipReason, preloadInterstitial, showInterstitial, startAdsOnAppActive } from './adService';
 import { recordShow } from './caps';
+import { restoreAdIds, useSampleAdIds } from './testing/sampleAdIds';
+
+// Written for Google's sample IDs (test-ID behavior); the shipped iOS IDs are real.
+useSampleAdIds();
+afterAll(restoreAdIds);
 
 jest.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: jest.fn(() => false), getPlatform: jest.fn(() => 'web') },

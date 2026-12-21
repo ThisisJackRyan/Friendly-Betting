@@ -270,8 +270,9 @@ export async function startAdsOnAppActive() {
 // show tries again. Without consent nothing is requested.
 // `init` is the initAds() result when the caller already has it.
 // No isTesting: on iOS the plugin swaps in its own hard coded test unit,
-// which is Google's Android one and may not load on iOS. The configured ID is
-// already a test unit.
+// which is Google's Android one and may not load on iOS. The iOS unit is real
+// (src/ads/config.js), so a developer's own phone must be an AdMob test device
+// (AdMob > Settings > Test devices) to get test ads from it.
 function loadWarm(os, init = null) {
   const adId = AD_IDS[os]?.interstitial;
   const entry = { loadedAt: 0, promise: null };

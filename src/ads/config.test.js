@@ -1,17 +1,22 @@
-import { AD_IDS, AD_LIMITS, GOOGLE_TEST_PUBLISHER, adsEnabled, placementLimits, usingTestIds } from './config';
+import { ADMOB_PUBLISHER, AD_IDS, AD_LIMITS, GOOGLE_TEST_PUBLISHER, adsEnabled, placementLimits, usingTestIds } from './config';
+import { SAMPLE_AD_IDS, restoreAdIds, useSampleAdIds } from './testing/sampleAdIds';
 
-test("every ad ID is one of Google's public test IDs", () => {
-  const ids = Object.values(AD_IDS).flatMap((platform) => Object.values(platform));
-  expect(ids.length).toBeGreaterThanOrEqual(8);
-  ids.forEach((id) => expect(id.startsWith(`${GOOGLE_TEST_PUBLISHER}`)).toBe(true));
+test('iOS ships the real Friendly Bets AdMob app and interstitial; the rest stay Google sample IDs', () => {
+  expect(ADMOB_PUBLISHER).toBe('ca-app-pub-9541225944350988');
+  expect(AD_IDS.ios.appId).toBe('ca-app-pub-9541225944350988~3637034542');
+  expect(AD_IDS.ios.interstitial).toBe('ca-app-pub-9541225944350988/3605244956');
+  // Not used by the app: iOS banner and rewarded, and Android (not released).
+  expect(AD_IDS.ios.banner.startsWith(`${GOOGLE_TEST_PUBLISHER}/`)).toBe(true);
+  expect(AD_IDS.ios.rewarded.startsWith(`${GOOGLE_TEST_PUBLISHER}/`)).toBe(true);
+  expect(AD_IDS.android).toEqual(SAMPLE_AD_IDS.android);
   expect(GOOGLE_TEST_PUBLISHER).toBe('ca-app-pub-3940256099942544');
-  expect(AD_IDS.ios.appId).toBe('ca-app-pub-3940256099942544~1458002511');
-  expect(AD_IDS.android.appId).toBe('ca-app-pub-3940256099942544~3347511713');
-  expect(AD_IDS.ios.interstitial).toBe('ca-app-pub-3940256099942544/4411468910');
-  expect(AD_IDS.android.interstitial).toBe('ca-app-pub-3940256099942544/1033173712');
 });
 
-test('the native app IDs match the test IDs in config', () => {
+test('with real iOS IDs, usingTestIds() is false, so Pro members get no native ads', () => {
+  expect(usingTestIds()).toBe(false);
+});
+
+test('the native app IDs match the app IDs in config', () => {
   const fs = jest.requireActual('fs');
   const path = jest.requireActual('path');
   const root = path.join(__dirname, '..', '..');
@@ -95,14 +100,14 @@ test('limits: 60 seconds between interstitials, 3 second timeout, preload kept 5
   expect(placementLimits('anything')).toBe(AD_LIMITS.placements.default);
 });
 
+// The rules of usingTestIds(), checked from Google's sample IDs.
 describe('usingTestIds()', () => {
-  const saved = JSON.parse(JSON.stringify(AD_IDS));
-  afterEach(() => {
-    Object.keys(saved).forEach((os) => Object.assign(AD_IDS[os], saved[os]));
-  });
+  const saved = SAMPLE_AD_IDS;
+  beforeEach(useSampleAdIds);
+  afterEach(restoreAdIds);
   const slots = Object.entries(saved).flatMap(([os, ids]) => Object.keys(ids).map((key) => [os, key]));
 
-  test('true with the default config', () => {
+  test('true with every slot a sample ID', () => {
     expect(slots).toHaveLength(8);
     expect(usingTestIds()).toBe(true);
   });
@@ -139,4 +144,10 @@ describe('usingTestIds()', () => {
     AD_IDS.ios.interstitial = `${GOOGLE_TEST_PUBLISHER}9/2222222222`;
     expect(usingTestIds()).toBe(false);
   });
+});
+
+test('SHIPPED_AD_IDS is a frozen copy of the shipped IDs', () => {
+  const { SHIPPED_AD_IDS } = jest.requireActual('./config');
+  expect(Object.isFrozen(SHIPPED_AD_IDS)).toBe(true);
+  expect(SHIPPED_AD_IDS.ios.appId).toBe('ca-app-pub-9541225944350988~3637034542');
 });

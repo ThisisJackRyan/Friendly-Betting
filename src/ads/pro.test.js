@@ -1,5 +1,10 @@
 import { __resetProForTests, isPro, noteProKnown, proPlanForLog, setProEntitlement, whenProKnown } from './pro';
 import { usingTestIds } from './config';
+import { restoreAdIds, useSampleAdIds } from './testing/sampleAdIds';
+
+// Written for Google's sample IDs (test-ID behavior); the shipped iOS IDs are real.
+useSampleAdIds();
+afterAll(restoreAdIds);
 
 beforeEach(() => __resetProForTests());
 afterEach(() => jest.useRealTimers());

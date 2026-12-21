@@ -7,6 +7,11 @@ import { __resetAdsForTests, canShowInterstitial, showInterstitial } from './adS
 import { capReason, notePause, noteResume, recordShow } from './caps';
 import { SETTLE_PLACEMENT, canTrySettleAd, runSettleAd } from './settleGate';
 import { INVITE_PLACEMENT } from './inviteGate';
+import { restoreAdIds, useSampleAdIds } from './testing/sampleAdIds';
+
+// Written for Google's sample IDs (test-ID behavior); the shipped iOS IDs are real.
+useSampleAdIds();
+afterAll(restoreAdIds);
 
 // The settle gate (Pick the winner, before the picker opens) on top of the
 // real ad service, with the plugin and house ad mocked.

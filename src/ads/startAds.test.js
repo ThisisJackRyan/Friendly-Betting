@@ -4,6 +4,11 @@ import { AD_IDS } from './config';
 import { isProEntitlement } from '../phone/entitlement';
 import { __resetProForTests, noteProKnown, setProEntitlement } from './pro';
 import { PRO_KNOWN_WAIT_MS, startAdsWhenProKnown } from './startAds';
+import { restoreAdIds, useSampleAdIds } from './testing/sampleAdIds';
+
+// Written for Google's sample IDs (test-ID behavior); the shipped iOS IDs are real.
+useSampleAdIds();
+afterAll(restoreAdIds);
 
 jest.mock('./adLog', () => ({ adLog: jest.fn() }));
 jest.mock('./adService', () => ({ startAdsOnAppActive: jest.fn(async () => {}) }));
