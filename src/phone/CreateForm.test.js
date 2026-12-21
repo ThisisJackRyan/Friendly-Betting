@@ -195,6 +195,8 @@ test('money line, over-under, and prop keep their detail fields', () => {
 
   const { unmount: unmountLine } = renderForm('/new/over-under');
   expect(screen.getByLabelText(/line/i)).toHaveAttribute('placeholder', '13.5');
+  expect(screen.getByLabelText(/line/i)).toHaveAttribute('type', 'text');
+  expect(screen.getByLabelText(/line/i)).not.toHaveAttribute('inputMode');
   expect(screen.getByLabelText(/^over$/i)).toHaveValue('Over');
   expect(screen.getByLabelText(/^under$/i)).toHaveValue('Under');
   unmountLine();

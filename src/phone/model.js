@@ -12,7 +12,7 @@ export const TYPE_META = {
   },
   'over-under': {
     label: 'Over-Under',
-    hint: 'A number line',
+    hint: 'Over or under a line',
   },
   prop: {
     label: 'Prop',
@@ -38,16 +38,18 @@ export function buildDraft(type, input) {
       { id: 'b', label: (input.optionB || '').trim() || 'No' },
     ];
   } else if (type === 'over-under') {
+    // The line is text, like 13.5 or 8 pm, shown as typed. A plain number
+    // (one that reads back the same) is still saved as a number, as before.
     const raw = String(input.line ?? '').trim();
-    const lineNumber = Number(raw);
-    if (raw === '' || Number.isNaN(lineNumber)) {
+    if (raw === '') {
       return { ok: false, error: 'Add a line.' };
     }
+    const lineNumber = Number(raw);
     options = [
       { id: 'over', label: (input.overLabel || '').trim() || 'Over' },
       { id: 'under', label: (input.underLabel || '').trim() || 'Under' },
     ];
-    line = lineNumber;
+    line = Number.isFinite(lineNumber) && String(lineNumber) === raw ? lineNumber : raw;
   } else {
     const labels = (input.propOptions || [])
       .map((value) => String(value || '').trim())
@@ -60,7 +62,7 @@ export function buildDraft(type, input) {
   // The stake is checked on its own step (stakeBlocked), so a blocked stake
   // never stops the details step, where it can't be fixed.
   const stake = (input.stake || '').trim();
-  if (hasBlockedContent(question, options.map((option) => option.label))) {
+  if (hasBlockedContent(question, options.map((option) => option.label), line === null ? '' : String(line))) {
     return { ok: false, error: BLOCKED_COPY };
   }
 

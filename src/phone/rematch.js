@@ -11,7 +11,12 @@ import { hasBlockedContent } from './contentFilter';
 export function canRunItBack(user, bet) {
   return isSettled(bet) && isBetCreator(user, bet)
     && Boolean(questionOf(bet)) && (bet.options || []).length >= 2
-    && !hasBlockedContent(questionOf(bet), (bet.options || []).map((option) => option?.label || ''), String(bet.stake || ''));
+    && !hasBlockedContent(
+      questionOf(bet),
+      (bet.options || []).map((option) => option?.label || ''),
+      String(bet.stake || ''),
+      String(bet.line ?? ''),
+    );
 }
 
 // The new bet's fields for saveBet(null, fields): the question, stake, type

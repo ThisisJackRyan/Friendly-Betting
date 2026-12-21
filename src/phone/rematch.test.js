@@ -174,5 +174,6 @@ describe('saveRematch', () => {
 test('a bet with a blocked word (made before the filter) can’t be run back', () => {
   expect(canRunItBack(creator, { ...settled, question: 'Who is a wh0re' })).toBe(false);
   expect(canRunItBack(creator, { ...settled, stake: 'kys' })).toBe(false);
+  expect(canRunItBack(creator, { ...settled, line: 'p0rn o clock' })).toBe(false);
   expect(canRunItBack(creator, settled)).toBe(true);
 });

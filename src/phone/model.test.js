@@ -1,4 +1,4 @@
-import { buildDraft, closesHasPassed, closesInputValue, hasVote, PROP_MAX_OPTIONS, TYPE_META, statusLabel, tallyCounts, withOptimisticVote } from './model';
+import { buildDraft, choiceLabels, closesHasPassed, closesInputValue, hasVote, PROP_MAX_OPTIONS, TYPE_META, statusLabel, tallyCounts, withOptimisticVote } from './model';
 
 test('builds all three bet types', () => {
   const money = buildDraft('money-line', {
@@ -30,6 +30,7 @@ test('builds all three bet types', () => {
 
   expect(buildDraft('prop', { question: 'Who?', propOptions: ['Only'] }).ok).toBe(false);
   expect(buildDraft('over-under', { question: 'Rolls', line: '' }).ok).toBe(false);
+  expect(buildDraft('over-under', { question: 'Rolls', line: '   ' }).ok).toBe(false);
   expect(buildDraft('money-line', { question: '  ' }).ok).toBe(false);
 });
 
@@ -135,6 +136,7 @@ describe('buildDraft content filter', () => {
   test('a blocked word in the question, a choice or the stake stops the draft', () => {
     expect(build('money-line', { question: 'Send nudes?' })).toEqual({ ok: false, error: BLOCKED_COPY });
     expect(build('prop', { question: 'Who wins?', propOptions: ['Sam', 'p0rn'] })).toEqual({ ok: false, error: BLOCKED_COPY });
+    expect(build('over-under', { question: 'Home by?', line: 'p0rn o clock' })).toEqual({ ok: false, error: BLOCKED_COPY });
   });
 
   test('a blocked stake doesn’t stop the draft: Create checks it on the stake step', () => {
@@ -149,4 +151,16 @@ describe('buildDraft content filter', () => {
     expect(draft.ok).toBe(true);
     expect(draft.fields.stake).toBe('Coffee on the loser');
   });
+});
+
+test('an over-under line takes text and is shown as typed', () => {
+  const draft = (line) => buildDraft('over-under', { question: 'Home by?', line });
+  expect(draft('  8 pm ').fields.line).toBe('8 pm');
+  expect(draft('13.50').fields.line).toBe('13.50');
+  expect(draft('1e3').fields.line).toBe('1e3');
+  expect(draft('-2').fields.line).toBe(-2);
+  expect(draft('7').fields.line).toBe(7);
+  const bet = { type: 'over-under', ...draft('8 pm').fields };
+  expect(choiceLabels(bet)).toEqual(['Over 8 pm', 'Under 8 pm']);
+  expect(choiceLabels({ type: 'over-under', line: 13.5, options: bet.options })).toEqual(['Over 13.5', 'Under 13.5']);
 });
