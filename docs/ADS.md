@@ -18,14 +18,16 @@ None of these block merging the infrastructure. All of them block shipping ads.
   show test interstitials. Before an App Store release with real IDs, decide whether iOS ads stay
   on by default or go back to opt in (`NEXT_PUBLIC_IOS_ADS=0` for that build, or change the default
   in `mobile/vite.config.mjs` and `mobile/viteConfig.test.js`).
-- **TODO: real IDs.** Every ID in `src/ads/config.js` is one of Google's public test IDs.
-  Create the AdMob apps and interstitial units, then swap in the real values in all three places:
-  - `src/ads/config.js` (`AD_IDS`)
-  - `ios/App/App/Info.plist` (`GADApplicationIdentifier`)
-  - `android/app/src/main/AndroidManifest.xml` (`com.google.android.gms.ads.APPLICATION_ID`)
-
-  `src/ads/config.test.js` asserts the IDs are test IDs and that the native files match
-  config. Update that test with the real IDs in the same change.
+- **Done on iOS (Dec 21): real IDs.** `src/ads/config.js` has the Friendly Bets AdMob app
+  (`ca-app-pub-9541225944350988~3637034542`) and its one interstitial unit
+  (`ca-app-pub-9541225944350988/3605244956`), and `Info.plist` has the same app ID. Both
+  placements share that unit. iOS banner and rewarded aren't used and stay Google's sample IDs.
+  **Still TODO on Android:** create the Android app and interstitial unit, then swap them into
+  `AD_IDS.android` and `AndroidManifest.xml`. `src/ads/config.test.js` checks the IDs and that the
+  native files match config. Tests written for test-ID behavior put the sample IDs back with
+  `src/ads/testing/sampleAdIds.js`.
+  On a real device, add it in AdMob as a test device (Settings > Test devices) so tapping your
+  own ads never counts as real clicks.
 
   Swapping real IDs into `AD_IDS` restores Pro no-ads automatically (`usingTestIds()` turns
   false). There is no separate flag. A store build that still has Google's test IDs in `AD_IDS`
@@ -499,7 +501,8 @@ platform (`'ios'`, `'android'` or `'web'`; anything else counts as `'web'`).
 
 ## Test IDs
 
-From Google's sample ad units (they always serve test ads, safe to click):
+From Google's sample ad units (they always serve test ads, safe to click). The iOS app now
+ships real IDs; these are still the Android IDs and what the tests use:
 
 | | iOS | Android |
 | --- | --- | --- |

@@ -9,6 +9,11 @@ import { __resetAdsForTests } from '../ads/adService';
 import { showHouseAd } from '../ads/HouseAd';
 import { AD_IDS } from '../ads/config';
 import { navigation } from 'next/navigation';
+import { restoreAdIds, useSampleAdIds } from '../ads/testing/sampleAdIds';
+
+// Written for Google's sample IDs (test-ID behavior); the shipped iOS IDs are real.
+useSampleAdIds();
+afterAll(restoreAdIds);
 
 // A Pro creator on the tally with ads on, through the real entitlement store,
 // pro.js and ad service, on the native app. With real ad IDs no ad call

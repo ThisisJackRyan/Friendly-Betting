@@ -5,6 +5,11 @@ import { isPro } from './pro';
 import { AD_IDS, AD_LIMITS, placementLimits } from './config';
 import { __resetAdsForTests, canShowInterstitial, interstitialSkipReason } from './adService';
 import { INVITE_PLACEMENT, runInviteShare, thanksNeedsTap } from './inviteGate';
+import { restoreAdIds, useSampleAdIds } from './testing/sampleAdIds';
+
+// Written for Google's sample IDs (test-ID behavior); the shipped iOS IDs are real.
+useSampleAdIds();
+afterAll(restoreAdIds);
 
 // The gate on top of the real ad service, with the plugin and house ad mocked.
 jest.mock('@capacitor/core', () => ({

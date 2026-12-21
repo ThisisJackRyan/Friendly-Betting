@@ -1,13 +1,17 @@
-// The one place ad IDs and ad limits live. Every ID below is one of Google's
-// public sample IDs, which always serve test ads. See docs/ADS.md before
-// release: the real app IDs and ad unit IDs replace these (and the native
-// app IDs in Info.plist and AndroidManifest.xml).
+// The one place ad IDs and ad limits live. iOS uses the real Friendly Bets
+// AdMob app and its one interstitial unit (both placements share it); the
+// same app ID is in Info.plist. iOS banner and rewarded aren't used, so they
+// stay Google's sample IDs. Android isn't released yet and keeps every
+// sample ID (and the sample app ID in AndroidManifest.xml). See docs/ADS.md.
 export const GOOGLE_TEST_PUBLISHER = 'ca-app-pub-3940256099942544';
+
+// Jack's AdMob publisher. Not a secret: it ships in every app build.
+export const ADMOB_PUBLISHER = 'ca-app-pub-9541225944350988';
 
 export const AD_IDS = {
   ios: {
-    appId: 'ca-app-pub-3940256099942544~1458002511',
-    interstitial: 'ca-app-pub-3940256099942544/4411468910',
+    appId: `${ADMOB_PUBLISHER}~3637034542`,
+    interstitial: `${ADMOB_PUBLISHER}/3605244956`,
     banner: 'ca-app-pub-3940256099942544/2934735716',
     rewarded: 'ca-app-pub-3940256099942544/1712485313',
   },
