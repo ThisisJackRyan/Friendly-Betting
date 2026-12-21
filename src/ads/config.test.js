@@ -145,3 +145,9 @@ describe('usingTestIds()', () => {
     expect(usingTestIds()).toBe(false);
   });
 });
+
+test('SHIPPED_AD_IDS is a frozen copy of the shipped IDs', () => {
+  const { SHIPPED_AD_IDS } = jest.requireActual('./config');
+  expect(Object.isFrozen(SHIPPED_AD_IDS)).toBe(true);
+  expect(SHIPPED_AD_IDS.ios.appId).toBe('ca-app-pub-9541225944350988~3637034542');
+});

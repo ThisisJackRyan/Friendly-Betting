@@ -2,7 +2,7 @@
 // real iOS IDs (src/ads/config.js); tests written for the test-ID behavior
 // (Pro ignored, sample units after a UMP error) put these back into AD_IDS
 // with useSampleAdIds(), and restoreAdIds() puts the shipped ones back.
-import { AD_IDS } from '../config';
+import { AD_IDS, SHIPPED_AD_IDS } from '../config';
 
 export const SAMPLE_AD_IDS = {
   ios: {
@@ -19,8 +19,6 @@ export const SAMPLE_AD_IDS = {
   },
 };
 
-const SHIPPED = JSON.parse(JSON.stringify(AD_IDS));
-
 function copyInto(source) {
   ['ios', 'android'].forEach((os) => Object.assign(AD_IDS[os], source[os]));
 }
@@ -30,5 +28,5 @@ export function useSampleAdIds() {
 }
 
 export function restoreAdIds() {
-  copyInto(SHIPPED);
+  copyInto(SHIPPED_AD_IDS);
 }

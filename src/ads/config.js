@@ -23,6 +23,9 @@ export const AD_IDS = {
   },
 };
 
+// The IDs as shipped, before any test changes AD_IDS (src/ads/testing).
+export const SHIPPED_AD_IDS = Object.freeze(JSON.parse(JSON.stringify(AD_IDS)));
+
 // True only while every ID in AD_IDS (both platforms, every key) is one of
 // Google's test IDs. While true, Pro is ignored for native ad gating so a Pro
 // tester still sees test ads (never on web: the house ad always respects Pro). Swapping any real ID in makes this false and restores
