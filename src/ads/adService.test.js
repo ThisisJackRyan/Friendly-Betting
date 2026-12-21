@@ -433,6 +433,16 @@ describe('consent (UMP) and ATT order', () => {
     expect(AdMob.prepareInterstitial).toHaveBeenCalledTimes(1);
   });
 
+  test('init passes UMP’s privacy options status on, after the consent form', async () => {
+    const { __resetPrivacyOptionsForTests, privacyOptionsRequired } = jest.requireActual('./privacyOptions');
+    __resetPrivacyOptionsForTests();
+    onPlatform('ios');
+    AdMob.requestConsentInfo.mockResolvedValue({ ...consent('OBTAINED', true), privacyOptionsRequirementStatus: 'REQUIRED' });
+    await showInterstitial({ placement: 'settle' });
+    expect(privacyOptionsRequired()).toBe(true);
+    __resetPrivacyOptionsForTests();
+  });
+
   test('no form when consent is required but no form is available, or when it is not required', async () => {
     onPlatform('android');
     AdMob.requestConsentInfo.mockResolvedValue(consent('REQUIRED', false, false));

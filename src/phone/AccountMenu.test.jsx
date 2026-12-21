@@ -272,6 +272,16 @@ describe('Help, Privacy and Terms', () => {
   });
 });
 
+test('Privacy choices joins the links while Google’s consent tool asks for it', async () => {
+  const { __resetPrivacyOptionsForTests, notePrivacyOptions } = jest.requireActual('../ads/privacyOptions');
+  __resetPrivacyOptionsForTests();
+  notePrivacyOptions('REQUIRED');
+  render(<AccountMenu />);
+  const dialog = await openSheet();
+  expect(within(dialog).getByRole('button', { name: 'Privacy choices' })).toBeInTheDocument();
+  __resetPrivacyOptionsForTests();
+});
+
 describe('Log out?', () => {
   const openConfirm = async () => {
     const dialog = await openSheet();

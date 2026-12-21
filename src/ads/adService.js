@@ -3,6 +3,7 @@ import { AD_IDS, AD_LIMITS, GOOGLE_TEST_PUBLISHER, adsEnabled, usingTestIds } fr
 import { capReason, notePause, noteResume, recordShow, resetCaps } from './caps';
 import { isPro, proPlanForLog } from './pro';
 import { adLog, errText } from './adLog';
+import { notePrivacyOptions } from './privacyOptions';
 
 // One entry point for interstitials, three backends:
 //   native  AdMob through @capacitor-community/admob (iOS and Android app)
@@ -108,6 +109,8 @@ async function gatherConsent(AdMob) {
     info = await AdMob.showConsentForm();
     adLog(`init: consent form done, status ${info?.status}, canRequestAds ${Boolean(info?.canRequestAds)}`);
   }
+  // Whether the app must offer Privacy choices (src/ads/privacyOptions.js).
+  notePrivacyOptions(info?.privacyOptionsRequirementStatus);
   return Boolean(info?.canRequestAds);
 }
 
