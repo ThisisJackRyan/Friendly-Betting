@@ -167,6 +167,9 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   const sheetCloseTimeRow = useRef(null);
   // Back on the rows after the editor's Cancel: focus its row again.
   const refocusSheetRow = useRef(false);
+  // The editor's title, fixed as it opens: a save or the clock can change
+  // what it would be called while it is up.
+  const editorTitle = useRef('');
   // Set by an editor save, so its onClose closes the whole sheet.
   const sheetSaved = useRef(false);
   // Set as the sheet closes: finds what gets focus once it has.
@@ -295,6 +298,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     focusAfterSheet.current = null;
     setError('');
     setConfirm({ busy: false, error: '' });
+    if (next === 'editor') editorTitle.current = closeTimeTitle();
     setStep(next);
   };
 
@@ -632,7 +636,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
       </SheetActions>
     </div>
   );
-  const editorTitle = () => {
+  const closeTimeTitle = () => {
     if (manage) return MANAGE_BET_LABEL;
     if (!canStopVoting) return CLOSE_TIME_COPY.reopen;
     return hasCloseTime ? CLOSE_TIME_COPY.change : CLOSE_TIME_COPY.set;
@@ -640,7 +644,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   const steps = {
     rows: () => [MANAGE_BET_LABEL, sheetRows()],
     editor: () => [
-      editorTitle(),
+      editorTitle.current,
       <CloseTimeEditor bet={bet} code={betId} disabled={locked} onBusy={setEditorBusy} onSaved={sheetEditorSaved} onClose={sheetEditorClosed} />,
     ],
     stop: () => [

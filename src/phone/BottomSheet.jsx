@@ -18,6 +18,9 @@ const EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const OPEN_MS = 420;
 const CLOSE_MS = 280;
 const RESIZE_MS = 320;
+// After a step change its buttons ignore taps this long, so a double tap on a
+// menu row never lands on the confirm that slid in under it.
+const SWAP_GUARD_MS = 400;
 
 // No Web Animations (jsdom, old browsers) or reduced motion: every change is
 // instant.
@@ -69,10 +72,14 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
   const contentRef = useRef(null);
   const moves = useRef([]);
   const drag = useRef(null);
-  const [view, setView] = useState({ present: false, step: '', enter: '' });
-  if (open && (!view.present || view.step !== step)) {
+  // `turn` counts steps shown, so each one mounts fresh, even the same step
+  // opened again while it was still sliding away.
+  const [view, setView] = useState({ present: false, open: false, step: '', enter: '', turn: 0 });
+  if (open && (!view.open || view.step !== step)) {
     const swap = step === home ? 'back' : 'forward';
-    setView({ present: true, step, enter: view.present ? swap : '' });
+    setView({ present: true, open: true, step, enter: view.present ? swap : '', turn: view.turn + 1 });
+  } else if (!open && view.open) {
+    setView({ ...view, open: false });
   }
   const { present } = view;
   const shown = useRef(null);
@@ -111,7 +118,7 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
       move('open', fresh);
       return;
     }
-    const gone = () => setView({ present: false, step: '', enter: '' });
+    const gone = () => setView((last) => ({ ...last, present: false, open: false, step: '', enter: '' }));
     if (move('closed', false)) moves.current[0].onfinish = gone;
     else gone();
   }, [open, present]);
@@ -127,7 +134,19 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
     const target = sheet.querySelector('[data-autofocus]');
     if (target) target.focus({ preventScroll: true });
     else if (!sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true });
-  }, [open, present, view.step]);
+  }, [open, present, view.turn]);
+
+  useLayoutEffect(() => {
+    if (!open || !view.enter) return undefined;
+    const sheet = sheetRef.current;
+    sheet.dataset.swapping = '';
+    const clear = () => { delete sheet.dataset.swapping; };
+    const timer = setTimeout(clear, SWAP_GUARD_MS);
+    return () => {
+      clearTimeout(timer);
+      clear();
+    };
+  }, [open, view.enter, view.turn]);
 
   // Disabled buttons drop focus; hold it on the sheet until the outcome.
   useEffect(() => {
@@ -140,7 +159,9 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
     if (!present || typeof ResizeObserver === 'undefined') return undefined;
     const sheet = sheetRef.current;
     const scroller = scrollRef.current;
+    const content = contentRef.current;
     let height = sheet.offsetHeight;
+    let inner = content.offsetHeight;
     let resize = null;
     // What a choice just added (the result preview), when it is taller than
     // the sheet can grow.
@@ -155,12 +176,13 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
       resize = null;
       delete sheet.dataset.resizing;
       height = sheet.offsetHeight;
-      if (Math.abs(height - from) < 2) return;
-      if (!canAnimate(sheet)) {
-        if (height > from) reveal();
+      const grew = content.offsetHeight > inner + 1;
+      inner = content.offsetHeight;
+      // Already as tall as it gets: only the content moves.
+      if (Math.abs(height - from) < 2 || !canAnimate(sheet)) {
+        if (grew) reveal();
         return;
       }
-      const grew = height > from;
       sheet.dataset.resizing = '';
       resize = sheet.animate([{ height: `${from}px` }, { height: `${height}px` }], { duration: RESIZE_MS, easing: EASING });
       resize.onfinish = () => {
@@ -168,7 +190,7 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
         else delete sheet.dataset.resizing;
       };
     });
-    observer.observe(contentRef.current);
+    observer.observe(content);
     return () => {
       observer.disconnect();
       resize?.cancel();
@@ -205,12 +227,15 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
   };
 
   // Swipe down: the sheet follows the finger and the scrim clears with it.
-  // Only from the top of the content's scroll, so a scroll is never a close.
+  // On the content, only from the top of its scroll, so a scroll is never a
+  // close; the handle always works.
   // Written straight to the elements: no render per touch move.
   const onTouchStart = (event) => {
+    // A second finger ends the swipe: back up.
+    if (drag.current?.on) move('open', false);
     drag.current = null;
     if (!open || busy || isDialogWidth() || event.touches.length > 1) return;
-    if (scrollRef.current.scrollTop > 0) return;
+    if (scrollRef.current.scrollTop > 0 && scrollRef.current.contains(event.target)) return;
     const { clientX, clientY } = event.touches[0];
     drag.current = { x: clientX, y: clientY, base: 0, shift: 0, speed: 0, lastY: clientY, lastAt: event.timeStamp, on: false };
   };
@@ -274,7 +299,7 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
         <span className="sheet-handle" aria-hidden="true" />
         <div ref={scrollRef} className="sheet-scroll">
           <div ref={contentRef}>
-            <div key={view.step} className="sheet-step" data-enter={view.enter || undefined}>
+            <div key={view.turn} className="sheet-step" data-enter={view.enter || undefined}>
               <h2 id={titleId} className="sheet-title">{shown.current.title}</h2>
               {shown.current.children}
             </div>
