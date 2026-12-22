@@ -269,7 +269,7 @@ describe('Pick the winner with an ad', () => {
     await act(async () => { jest.advanceTimersByTime(1); });
     expect(thanks()).not.toBeInTheDocument();
     expect(picker()).toBeInTheDocument();
-    expect(pickWinner()).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Who won?' })).toBeInTheDocument();
     // Nothing settled: the creator still picks.
     expect(runTransaction).not.toHaveBeenCalled();
     expect(revealRegion()).not.toBeInTheDocument();

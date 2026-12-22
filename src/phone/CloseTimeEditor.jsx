@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { saveBet } from './api';
+import { SheetActions } from './BottomSheet';
 import { closesInputValue, friendlyError, votingOpen } from './model';
 import { CLOSE_TIME_COPY, closedOnSchedule, toLocalInputValue, validateFutureCloses } from './closeTime';
 
@@ -17,13 +18,13 @@ function focusesInput() {
   }
 }
 
-// The creator sets, changes or removes an open bet's close time from the
-// tally. Writes only closesAt, through saveBet. Once voting has stopped (Stop
+// The creator sets, changes or removes an open bet's close time, in the bet's
+// bottom sheet (BottomSheet). Writes only closesAt, through saveBet. Once voting has stopped (Stop
 // voting, or the close time passed) the same editor reopens voting with a new
-// future time. The screen owns the links that open it; onSaved(closesAt) lets
-// the screen show the new time before the snapshot brings it, and onClose
-// runs after a save or Cancel.
-const CloseTimeEditor = ({ bet, code, disabled = false, onSaved, onClose }) => {
+// future time. onSaved(closesAt) lets the screen show the new time before the
+// snapshot brings it, onClose runs after a save or Cancel, and onBusy(busy)
+// holds the sheet up while a save is in flight.
+const CloseTimeEditor = ({ bet, code, disabled = false, onBusy, onSaved, onClose }) => {
   const inputId = useId();
   const errorId = useId();
   const live = votingOpen(bet);
@@ -40,12 +41,13 @@ const CloseTimeEditor = ({ bet, code, disabled = false, onSaved, onClose }) => {
   const input = useRef(null);
 
   useEffect(() => {
-    if (focusesInput()) input.current?.focus();
-    else group.current?.focus();
+    // preventScroll: the sheet may still be sliding in from off screen.
+    (focusesInput() ? input : group).current?.focus({ preventScroll: true });
   }, []);
 
   const write = async (closesAt) => {
     setBusy(true);
+    onBusy?.(true);
     setError('');
     try {
       await saveBet(code, { closesAt });
@@ -56,6 +58,8 @@ const CloseTimeEditor = ({ bet, code, disabled = false, onSaved, onClose }) => {
       if (reopen && err?.code === 'permission-denied') setError(CLOSE_TIME_COPY.reopenFailed);
       else setError(friendlyError(err, reopen ? CLOSE_TIME_COPY.reopenFailed : CLOSE_TIME_COPY.saveFailed));
       setBusy(false);
+    } finally {
+      onBusy?.(false);
     }
   };
 
@@ -112,17 +116,19 @@ const CloseTimeEditor = ({ bet, code, disabled = false, onSaved, onClose }) => {
           {error}
         </p>
       )}
-      <button type="button" className="cta press" disabled={busy || disabled} onClick={save}>
-        {saveLabel}
-      </button>
-      {(reopen ? pastSchedule : hasFutureTime) && (
-        <button type="button" className="text-link" disabled={busy || disabled} onClick={() => write(null)}>
-          {CLOSE_TIME_COPY.clear}
+      <SheetActions>
+        <button type="button" className="cta press" disabled={busy || disabled} onClick={save}>
+          {saveLabel}
         </button>
-      )}
-      <button type="button" className="text-link close-time-cancel" disabled={busy} onClick={() => onClose?.()}>
-        {CLOSE_TIME_COPY.cancel}
-      </button>
+        {(reopen ? pastSchedule : hasFutureTime) && (
+          <button type="button" className="text-link" disabled={busy || disabled} onClick={() => write(null)}>
+            {CLOSE_TIME_COPY.clear}
+          </button>
+        )}
+        <button type="button" className="text-link sheet-cancel close-time-cancel" disabled={busy} onClick={() => onClose?.()}>
+          {CLOSE_TIME_COPY.cancel}
+        </button>
+      </SheetActions>
     </div>
   );
 };

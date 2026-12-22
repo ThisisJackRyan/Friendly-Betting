@@ -86,7 +86,6 @@ const TallyScreen = () => {
               {creator.closeTimeSet}
               {!settled && !votingOpen(bet) && <p className="closes">{creator.closedLine}</p>}
             </div>
-            {creator.editor}
             <BetFacts bet={bet} />
             <hr className="meta-rule" />
             {settled ? (

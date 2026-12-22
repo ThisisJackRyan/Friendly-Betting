@@ -126,6 +126,8 @@ async function push(bet) {
 }
 
 const button = (name) => screen.queryByRole('button', { name });
+// In the bottom sheet, over the page's own buttons.
+const sheetButton = (name) => within(screen.getByRole('dialog')).queryByRole('button', { name });
 
 // The editor focuses its field only at 768px and up (phones would pop the
 // date wheel). jsdom has no matchMedia, which counts as a phone.
@@ -364,10 +366,10 @@ describe('the close-time editor', () => {
     await userEvent.click(button('Set close time'));
     await userEvent.click(button('Pick the winner'));
     expect(screen.queryByRole('group', { name: 'Closes' })).not.toBeInTheDocument();
-    expect(screen.getByText('Who won?')).toBeInTheDocument();
-    expect(button('Set close time')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Who won?' })).toBeInTheDocument();
     await userEvent.click(button('Not yet'));
-    expect(button('Set close time')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button('Pick the winner')).toHaveFocus();
   });
 
   test('Change close time starts with a value, so no placeholder', async () => {
@@ -463,14 +465,14 @@ describe('the creator layout', () => {
     expect(within(linkRow()).getAllByRole('button').map((el) => el.textContent)).toEqual(['Stop voting', 'Call off']);
   });
 
-  test('the editor opens right under the meta line, with its link hidden while it is open', async () => {
+  test('the editor opens in the bottom sheet, and the page under it holds still', async () => {
     mockLive.bet = { ...openBet, closesAt: Date.now() + 48 * HOUR };
     await renderScreen();
     await signIn(creator);
     await userEvent.click(button('Change close time'));
-    const editor = screen.getByRole('group', { name: 'Closes' });
-    expect(metaLine().nextElementSibling).toBe(editor);
-    expect(button('Change close time')).not.toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Change close time' });
+    expect(within(dialog).getByRole('group', { name: 'Closes' })).toBeInTheDocument();
+    expect(button('Change close time')).toBeInTheDocument();
     expect(screen.getByText(/^Picks close /)).toBeInTheDocument();
     expect(within(linkRow()).getAllByRole('button').map((el) => el.textContent)).toEqual(['Stop voting', 'Call off']);
   });
@@ -489,24 +491,22 @@ describe('the creator layout', () => {
     expect(within(linkRow()).getAllByRole('button').map((el) => el.textContent)).toEqual(['Reopen voting', 'Call off']);
   });
 
-  test('stopped: the Reopen voting editor opens under the meta line, and the row keeps Call off', async () => {
+  test('stopped: the Reopen voting editor opens in the bottom sheet, and the row stays', async () => {
     mockLive.bet = { ...openBet, closesAt: Date.now() - HOUR };
     await renderScreen();
     await signIn(creator);
     await userEvent.click(button('Reopen voting'));
-    const editor = screen.getByRole('group', { name: 'Closes' });
-    expect(metaLine().nextElementSibling).toBe(editor);
-    expect(within(editor).getByRole('button', { name: 'Reopen voting' })).toHaveClass('cta');
-    expect(within(linkRow()).getAllByRole('button').map((el) => el.textContent)).toEqual(['Call off']);
+    const dialog = screen.getByRole('dialog', { name: 'Reopen voting' });
+    expect(within(dialog).getByRole('group', { name: 'Closes' })).toBeInTheDocument();
+    expect(sheetButton('Reopen voting')).toHaveClass('cta');
+    expect(within(linkRow()).getAllByRole('button').map((el) => el.textContent)).toEqual(['Reopen voting', 'Call off']);
   });
 
   test('Pick the winner still opens the settle picker', async () => {
     await renderScreen();
     await signIn(creator);
     await userEvent.click(button('Pick the winner'));
-    expect(screen.getByText('Who won?')).toBeInTheDocument();
-    expect(button('Stop voting')).not.toBeInTheDocument();
-    expect(button('Call off')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('dialog', { name: 'Who won?' })).getByRole('button', { name: 'Not yet' })).toBeInTheDocument();
   });
 });
 
@@ -552,7 +552,7 @@ describe('Reopen voting', () => {
     await userEvent.click(button('Reopen voting'));
     expect(editorInput()).toHaveFocus();
     expect(editorInput()).toHaveValue('');
-    expect(button('Reopen voting')).toHaveClass('cta');
+    expect(sheetButton('Reopen voting')).toHaveClass('cta');
     expect(button('Save close time')).not.toBeInTheDocument();
     expect(button('Remove close time')).not.toBeInTheDocument();
     expect(button('Cancel')).toBeInTheDocument();
@@ -567,7 +567,7 @@ describe('Reopen voting', () => {
     expect(screen.getByText(CREATOR_CLOSED_LINE)).toBeInTheDocument();
     await userEvent.click(button('Reopen voting'));
     expect(editorInput()).toHaveValue('');
-    expect(button('Reopen voting')).toHaveClass('cta');
+    expect(sheetButton('Reopen voting')).toHaveClass('cta');
     await userEvent.click(button('Remove close time'));
     expect(saveBet).toHaveBeenCalledTimes(1);
     expect(saveBet).toHaveBeenCalledWith('abc123', { closesAt: null });
@@ -584,10 +584,10 @@ describe('Reopen voting', () => {
     await renderScreen();
     await signIn(creator);
     await userEvent.click(button('Reopen voting'));
-    await userEvent.click(button('Reopen voting'));
+    await userEvent.click(sheetButton('Reopen voting'));
     expect(screen.getByRole('alert')).toHaveTextContent('Pick a date and time.');
     fireEvent.change(editorInput(), { target: { value: toLocalInputValue(Date.now() - HOUR) } });
-    await userEvent.click(button('Reopen voting'));
+    await userEvent.click(sheetButton('Reopen voting'));
     expect(screen.getByRole('alert')).toHaveTextContent('Pick a time that hasn’t passed yet.');
     expect(saveBet).not.toHaveBeenCalled();
   });
@@ -602,7 +602,7 @@ describe('Reopen voting', () => {
     await userEvent.click(button('Reopen voting'));
     const value = toLocalInputValue(Date.now() + 2 * HOUR);
     fireEvent.change(editorInput(), { target: { value } });
-    await userEvent.click(button('Reopen voting'));
+    await userEvent.click(sheetButton('Reopen voting'));
     expect(button('Reopening…')).toBeDisabled();
     expect(saveBet).toHaveBeenCalledTimes(1);
     const [code, fields] = saveBet.mock.calls[0];
@@ -623,7 +623,7 @@ describe('Reopen voting', () => {
     await signIn(creator);
     await userEvent.click(button('Reopen voting'));
     fireEvent.change(editorInput(), { target: { value: toLocalInputValue(Date.now() + HOUR) } });
-    await userEvent.click(button('Reopen voting'));
+    await userEvent.click(sheetButton('Reopen voting'));
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t reopen voting. Try again.');
     expect(editorInput()).toBeInTheDocument();
     expect(screen.getByText(CREATOR_CLOSED_LINE)).toBeInTheDocument();
@@ -636,7 +636,7 @@ describe('Reopen voting', () => {
     await signIn(creator);
     await userEvent.click(button('Reopen voting'));
     fireEvent.change(editorInput(), { target: { value: toLocalInputValue(Date.now() + HOUR) } });
-    await userEvent.click(button('Reopen voting'));
+    await userEvent.click(sheetButton('Reopen voting'));
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t reopen voting. Try again.');
   });
 

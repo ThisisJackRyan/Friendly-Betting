@@ -1180,7 +1180,7 @@ button:focus-visible {
   justify-content: center;
   min-height: 40px;
   padding: 0 15px;
-  background: var(--ink);
+  background: var(--accent);
   border-radius: 9px;
   color: white;
   font-size: 12px;
@@ -1188,7 +1188,7 @@ button:focus-visible {
   text-decoration: none;
 }
 .header-action:hover {
-  background: var(--accent);
+  background: var(--accent-press);
 }
 .brand {
   display: inline-flex;
@@ -1303,8 +1303,13 @@ button:focus-visible {
   font-weight: 700;
   font-size: 14px;
 }
-.cta:hover:not(:disabled) {
-  background: var(--accent-press);
+/* Only where there is a real hover: on a phone it sticks after a tap and
+   leaves the button dark. */
+@media (hover: hover) {
+  .cta:hover:not(:disabled),
+  .dialog-primary:hover:not(:disabled) {
+    background: var(--accent-press);
+  }
 }
 .secondary {
   border-radius: 12px;
@@ -2486,16 +2491,6 @@ html[data-arrive='home'] .landing-body.screen-fade {
   margin-top: 12px;
   width: 100%;
 }
-.settle {
-  padding: 22px;
-  margin-top: 20px;
-  background: #f5f7ef;
-  border-radius: 16px;
-}
-.settle .field-label {
-  font-size: 18px;
-  font-weight: 800;
-}
 .text-link {
   font-size: 13px;
   font-weight: 700;
@@ -3185,7 +3180,6 @@ html[data-arrive='home'] .landing-body.screen-fade {
 .result-card .result-one-liner { font-size: 14px; font-weight: 700; }
 .result-card .result-personal { margin-top: 9px; font-size: 12px; color: #deecd5; }
 .result-share { margin-bottom: 28px; }
-.settle .result-card { margin: 12px 0 0; }
 /* The settled reveal: who won, in the result card's green. */
 .reveal {
   background: var(--accent);
@@ -3404,7 +3398,7 @@ html[data-arrive='home'] .landing-body.screen-fade {
   min-height: 56px;
   border: 0;
   border-radius: 12px;
-  background: var(--ink);
+  background: var(--accent);
   color: #fff;
   font: inherit;
   font-size: 14px;
@@ -4276,24 +4270,6 @@ html[data-arrive='home'] .landing-body.screen-fade {
   transform: translateY(-50%);
 }
 .text-link.close-time-toggle:disabled { opacity: 0.5; }
-/* The close-time editor (CloseTimeEditor), right under the meta line. */
-.close-time-editor {
-  /* Less at the bottom: Cancel's own 56px tap area is the bottom space. */
-  padding: 22px 22px 8px;
-  margin-bottom: 14px;
-  background: #f5f7ef;
-  border-radius: 16px;
-}
-.close-time-editor:focus { outline: none; }
-.close-time-editor:focus-visible { box-shadow: var(--focus); }
-.close-time-editor .text-link.close-time-cancel { color: var(--muted); }
-.close-time-editor .field { margin-bottom: 12px; }
-.close-time-editor .form-error { margin: 0 0 12px; }
-/* Dark ink, like .dialog-primary, so Text the crew stays the only green. */
-.close-time-editor .cta,
-.close-time-editor .cta:hover:not(:disabled),
-.close-time-editor .cta:active:not(:disabled) { background: var(--ink); }
-
 /* The bet page's creator tools (useCreatorTools with manage): Manage bet,
    outlined with an ink label under Text the crew (or under Pick the winner
    once picks stop), so the page has one green button. */
@@ -4305,10 +4281,100 @@ html[data-arrive='home'] .landing-body.screen-fade {
   box-shadow: inset 0 0 0 1.5px var(--line), var(--focus);
 }
 .tally-creator-actions > .secondary.manage-bet-button:disabled { opacity: 0.55; cursor: default; }
-/* The Manage bet sheet (ManageBetSheet): the Account sheet below 768px, a
-   centered dialog from 768px. */
-.manage-sheet { padding-left: 20px; padding-right: 20px; }
-.manage-sheet-rows { display: flex; flex-direction: column; margin-top: 12px; }
+/* The bet's one bottom sheet (BottomSheet): the Manage bet menu, the close
+   time, Stop voting, Call off and Who won, all with the same handle, title,
+   spacing and buttons. BottomSheet.jsx moves it (open, close, drag, resize);
+   a centered dialog from 768px. */
+.sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482000;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  overflow: hidden;
+  font-family: inherit;
+  color: var(--ink);
+}
+/* On its way out it takes no taps: the page under it is live again. */
+.sheet-layer[data-closing] { pointer-events: none; }
+.sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 31, 22, 0.45);
+}
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 480px;
+  /* Never under the status bar. */
+  max-height: calc(100dvh - 24px);
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px);
+  overflow: hidden;
+  border-radius: 24px 24px 0 0;
+  background: var(--raised);
+  box-shadow: 0 -12px 40px rgba(15, 31, 22, 0.18);
+  outline: none;
+  will-change: transform;
+}
+.sheet-handle {
+  align-self: center;
+  flex: none;
+  width: 36px;
+  height: 5px;
+  margin: 12px 0 16px;
+  border-radius: 999px;
+  background: var(--line);
+}
+.sheet-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: none;
+}
+/* No scrollbar flashing by while the sheet is still growing. */
+.sheet[data-resizing] .sheet-scroll { overflow-y: hidden; }
+.sheet-step { padding: 0 20px; }
+.sheet-step[data-enter='forward'] { animation: sheet-step-forward 280ms cubic-bezier(0.32, 0.72, 0, 1); }
+.sheet-step[data-enter='back'] { animation: sheet-step-back 280ms cubic-bezier(0.32, 0.72, 0, 1); }
+@keyframes sheet-step-forward { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: none; } }
+@keyframes sheet-step-back { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .sheet-step[data-enter] { animation: none; }
+}
+.sheet-title { margin: 0 0 12px; font-size: 22px; font-weight: 800; line-height: 1.2; color: var(--ink); }
+.sheet-copy { margin: 0 0 12px; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.sheet-step .form-error { margin: 0 0 12px; }
+/* The main button, then the quiet way out. Held at the bottom of the sheet
+   while longer content scrolls under it. The way out's own 56px tap area is
+   most of the space at the end. */
+.sheet-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0 -20px;
+  padding: 4px 20px calc(env(safe-area-inset-bottom, 0px) + 8px);
+  background: var(--raised);
+}
+.sheet-actions .danger { margin: 0; }
+.sheet-actions .danger,
+.sheet-actions .text-link { font-size: 14px; }
+.sheet-actions .text-link { margin: 0; }
+.sheet-actions .sheet-cancel { color: var(--muted); }
+.sheet-actions .text-link:disabled { opacity: 0.55; }
+.close-time-editor:focus { outline: none; }
+.close-time-editor:focus-visible { box-shadow: var(--focus); border-radius: 8px; }
+.close-time-editor .field { margin-bottom: 8px; }
+/* Who won?: the preview a choice adds, sized for the sheet. */
+.settle .sheet-copy { margin-bottom: 4px; }
+.settle .result-card { margin: 0 0 12px; padding: 18px; border-radius: 16px; }
+.settle .result-mark { display: none; }
+.settle .result-card h2 { margin: 0 0 6px; font-size: 24px; letter-spacing: -0.5px; }
+.settle .result-card .result-stake { margin: 12px 0; padding: 12px 0; }
 .manage-row {
   display: flex;
   align-items: center;
@@ -4326,38 +4392,17 @@ html[data-arrive='home'] .landing-body.screen-fade {
   cursor: pointer;
 }
 .manage-row:first-child { border-top: 0; }
-.manage-row:hover:not(:disabled) { background: var(--hover-wash); }
 .manage-row:disabled { opacity: 0.55; cursor: default; }
 .manage-row:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
+@media (hover: hover) {
+  .manage-row:hover:not(:disabled) { background: var(--hover-wash); }
+}
 /* Call off: set apart, in red. */
 .manage-row.manage-row-danger { margin-top: 12px; color: var(--danger); }
-.manage-sheet-cancel {
-  width: 100%;
-  min-height: 56px;
-  margin-top: 4px;
-  border: 0;
-  border-top: 1px solid var(--line);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 16px;
-  font-weight: 600;
-  text-align: center;
-  cursor: pointer;
-}
-.manage-sheet-cancel:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
-/* The close-time editor inside the sheet: the sheet is its card. */
-.manage-sheet .close-time-editor { margin: 12px 0 0; padding: 0; background: transparent; }
 @media (min-width: 768px) {
-  .push-sheet-layer.manage-sheet-layer { justify-content: center; padding: 16px; box-sizing: border-box; }
-  .push-sheet.manage-sheet {
-    max-width: 400px;
-    padding-bottom: 12px;
-    border-radius: var(--radius-card);
-    animation: none;
-  }
-  .manage-sheet .account-sheet-handle { display: none; }
-  .manage-sheet .manage-sheet-title { margin-top: 12px; }
+  .sheet-layer { justify-content: center; padding: 16px; }
+  .sheet { max-width: 400px; border-radius: var(--radius-card); }
+  .sheet-handle { visibility: hidden; margin: 0 0 12px; }
 }
 
 /* Help, Privacy and Terms at the foot of the home page (HelpLinks). */
