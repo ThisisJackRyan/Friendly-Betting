@@ -342,7 +342,7 @@ async function settle(page) {
 // heading), or the voted block for anyone who has.
 async function showBars(page, selector = '.results-heading, .voted-in') {
   await page.locator(selector).first().evaluate((node) => {
-    const scroller = node.closest('.scroll');
+    const scroller = node.closest('.scroll, .sheet-scroll');
     scroller.scrollTop += node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 24;
   });
 }

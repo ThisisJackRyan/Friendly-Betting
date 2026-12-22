@@ -705,6 +705,7 @@ test('Call off on an open bet: confirm, then the called-off result', async ({ pa
   await expect(manageSheet(page)).toHaveCount(0);
   const dialog = page.getByRole('dialog', { name: 'Call off this bet?' });
   await expect(dialog).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(dialog).toContainText('Nobody wins this one.');
   await page.screenshot({ path: testInfo.outputPath('call-off-confirm.png'), animations: 'disabled', scale: 'css' });
   await dialog.getByRole('button', { name: 'Keep it', exact: true }).click();

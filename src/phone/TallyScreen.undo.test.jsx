@@ -399,10 +399,11 @@ describe('Call off', () => {
     expect(callOffButton()).not.toBeInTheDocument();
   });
 
-  test('hidden while the settle picker is open', async () => {
+  test('not in the Who won? sheet', async () => {
     await renderTally();
     await tap(screen.getByRole('button', { name: 'Pick the winner' }));
-    expect(callOffButton()).not.toBeInTheDocument();
+    const sheet = screen.getByRole('dialog', { name: 'Who won?' });
+    expect(within(sheet).queryByRole('button', { name: 'Call off' })).not.toBeInTheDocument();
   });
 
   test('Keep it closes the dialog with nothing written', async () => {
@@ -418,7 +419,7 @@ describe('Call off', () => {
     expect(callOffButton()).toHaveFocus();
   });
 
-  test('Escape and the backdrop also keep the bet and put focus back on Call off', async () => {
+  test('Escape and the scrim also keep the bet and put focus back on Call off', async () => {
     await renderTally();
     await tap(callOffButton());
     await act(async () => { fireEvent.keyDown(dialog(), { key: 'Escape' }); });
@@ -426,7 +427,7 @@ describe('Call off', () => {
     expect(callOffButton()).toHaveFocus();
     await tap(callOffButton());
     expect(within(dialog()).getByRole('button', { name: 'Keep it' })).toHaveFocus();
-    await tap(document.querySelector('.dialog-backdrop'));
+    await tap(screen.getByTestId('sheet-scrim'));
     expect(dialog()).not.toBeInTheDocument();
     expect(callOffButton()).toHaveFocus();
     expect(runTransaction).not.toHaveBeenCalled();

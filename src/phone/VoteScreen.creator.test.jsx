@@ -350,11 +350,13 @@ describe('the creator', () => {
     await show(creator, withCreatorPick);
     await openSheet();
     await userEvent.click(sheetRow('Pick the winner'));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    const picker = document.querySelector('.settle');
+    // The same sheet, on its next step.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    const picker = screen.getByRole('dialog', { name: 'Who won?' });
     await userEvent.click(within(picker).getByRole('button', { name: 'No' }));
     await userEvent.click(button('Settle & notify'));
     expect(settleBet).toHaveBeenCalledWith('abc123', 'b');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   test('a fresh settle shows the reveal with Undo and Run it back', async () => {
@@ -481,7 +483,7 @@ describe('the Manage bet sheet', () => {
   test('a tap on the backdrop closes it, as does Cancel', async () => {
     await show(creator, withCreatorPick);
     await openSheet();
-    await userEvent.click(screen.getByTestId('manage-sheet-scrim'));
+    await userEvent.click(screen.getByTestId('sheet-scrim'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(button(MANAGE_BET_LABEL)).toHaveFocus();
     await openSheet();
@@ -501,15 +503,19 @@ describe('the Manage bet sheet', () => {
     expect(sheetRow('Pick the winner')).toHaveFocus();
   });
 
-  test('Stop voting closes the sheet and opens the Stop voting dialog; Keep it goes back to Manage bet', async () => {
+  test('Stop voting swaps the sheet to its confirm; Keep it closes it and goes back to Manage bet', async () => {
     await show(creator, withCreatorPick);
     await openSheet();
+    const sheet = screen.getByRole('dialog', { name: MANAGE_BET_LABEL });
     await userEvent.click(sheetRow('Stop voting'));
-    expect(screen.queryByRole('dialog', { name: MANAGE_BET_LABEL })).not.toBeInTheDocument();
+    // One sheet all the way through, never a second one over it.
+    expect(screen.getByRole('dialog')).toBe(sheet);
     const dialog = screen.getByRole('dialog', { name: 'Stop voting?' });
     expect(dialog).toHaveTextContent('Nobody can pick after this. You can still pick the winner or call it off.');
     expect(within(dialog).getByRole('button', { name: 'Keep it' })).toHaveFocus();
+    expect(within(dialog).getByRole('button', { name: 'Stop voting' })).toHaveClass('danger');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Keep it' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(button(MANAGE_BET_LABEL)).toHaveFocus();
   });
 
@@ -523,7 +529,7 @@ describe('the Manage bet sheet', () => {
     expect(button('Pick the winner')).toHaveFocus();
   });
 
-  test('Call off closes the sheet and opens the call-off confirm', async () => {
+  test('Call off swaps the sheet to the call-off confirm', async () => {
     await show(creator, withCreatorPick);
     await openSheet();
     await userEvent.click(sheetRow('Call off'));
@@ -609,8 +615,8 @@ describe('ads on the bet page', () => {
     await userEvent.click(sheetRow('Pick the winner'));
     expect(canShowInterstitial).toHaveBeenCalledWith('settle');
     expect(showInterstitial).toHaveBeenCalledWith({ placement: 'settle' });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(await screen.findByText('Who won?')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: MANAGE_BET_LABEL })).not.toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Who won?' })).toBeInTheDocument();
   });
 
   test('once picks stop, the green Pick the winner goes through the settle ad gate', async () => {

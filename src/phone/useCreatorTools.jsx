@@ -25,7 +25,7 @@ import ResultCard from './ResultCard';
 import RunItBack from './RunItBack';
 import UndoSettle from './UndoSettle.jsx';
 import { undoRemainingMs } from './undoSettle.js';
-import ConfirmDialog from './ConfirmDialog';
+import BottomSheet, { SheetActions, SheetConfirm } from './BottomSheet';
 import { buildReveal } from './reveal';
 import { prefersReducedMotion } from './createMotion';
 import { useInviteShare } from '../ads/useInviteShare';
@@ -33,14 +33,14 @@ import { useSettleAd } from '../ads/useSettleAd';
 import { canShowInterstitial, preloadInterstitial } from '../ads/adService';
 import { focusIsFree } from '../ads/AdThanks';
 import CloseTimeEditor from './CloseTimeEditor';
-import ManageBetSheet from './ManageBetSheet';
 import { CLOSE_TIME_COPY, closedOnSchedule, useCloseTick } from './closeTime';
 
 // The creator's tools for one bet, shared by the tally (TallyScreen, the
 // legacy /Bet/ route) and the bet page (/b/, VoteScreen): Text the crew (and
 // the share sheet after Create), the push opt-in sheet, Pick the winner,
 // Stop voting, Call off, the close-time editor, Undo and Run it back, with
-// their ad gates, dialogs and thank-yous. Each screen places the pieces.
+// their ad gates and thank-yous. Each screen places the pieces. Everything
+// that asks the creator something opens in one BottomSheet.
 
 const INVITE_LABEL = 'Text the crew';
 
@@ -93,31 +93,41 @@ const SHARE_NOTE = {
   manual: 'Copy the message below.',
 };
 
-// voterId: the creator's, so the preview reads their own win as the reveal will.
-function SettlePicker({ bet, voterId, saving, onPick, onCancel, pickerRef }) {
+// Who won? in the sheet. voterId: the creator's, so the preview reads their own
+// win as the reveal will.
+function SettlePicker({ bet, voterId, saving, error, onPick, onCancel, pickerRef }) {
   const [picked, setPicked] = useState(null);
   const preview = (bet.options || []).some((option) => option.id === picked) ? {
     ...bet, status: 'closed', winnerId: picked, settlement: buildSettlement(bet, picked),
   } : null;
   return (
     <div className="settle" ref={pickerRef}>
-      <p className="field-label">Who won?</p>
-      <p className="field-hint">Call the outcome. We’ll give the crew the final word.</p>
+      <p className="sheet-copy">Call the outcome. We’ll give the crew the final word.</p>
       {(bet.options || []).map((option) => (
         <button key={option.id} type="button" className="choice press" aria-pressed={picked === option.id} disabled={saving} onClick={() => setPicked(option.id)}>
           {optionVoteLabel(bet, option)}
         </button>
       ))}
-      {preview && <>
-        <ResultCard bet={preview} voterId={voterId} preview />
-        <p className="field-hint">This locks the result. Friends see who won next time they open the bet.</p>
-        <button type="button" className="cta press" disabled={saving} onClick={() => onPick(picked)}>{saving ? 'Settling…' : 'Settle & notify'}</button>
-      </>}
-      <button type="button" className="text-link" disabled={saving} onClick={onCancel}>Not yet</button>
+      {preview && (
+        <div data-reveal>
+          <ResultCard bet={preview} voterId={voterId} preview />
+          <p className="sheet-copy">This locks the result. Friends see who won next time they open the bet.</p>
+        </div>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <SheetActions>
+        {preview && (
+          <button type="button" className="cta press" disabled={saving} onClick={() => onPick(picked)}>{saving ? 'Settling…' : 'Settle & notify'}</button>
+        )}
+        <button type="button" className="text-link sheet-cancel" disabled={saving} onClick={onCancel}>Not yet</button>
+      </SheetActions>
     </div>
   );
 }
-
 
 // betId: the route's code. liveBet and setBet: from useLiveBet(betId).
 // ready: the screen is past its loader (gates the push opt-in sheet).
@@ -130,7 +140,6 @@ function SettlePicker({ bet, voterId, saving, onPick, onCancel, pickerRef }) {
 export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink = false, manage = false }) {
   const bet = liveBet;
   const [error, setError] = useState('');
-  const [settling, setSettling] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [shareState, setShareState] = useState('');
@@ -139,31 +148,32 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   const [settledLocalAt, setSettledLocalAt] = useState(null);
   const [undoing, setUndoing] = useState(false);
   const [undoError, setUndoError] = useState('');
-  const [callOff, setCallOff] = useState({ open: false, busy: false, error: '' });
+  // The sheet's step: '' (closed), 'rows' (the Manage bet menu, manage only),
+  // 'editor' (the close time), 'stop', 'callOff' or 'settle' (Who won?).
+  const [step, setStep] = useState('');
+  // The Stop voting or Call off confirm in the sheet.
+  const [confirm, setConfirm] = useState({ busy: false, error: '' });
+  const [editorBusy, setEditorBusy] = useState(false);
   const callOffTrigger = useRef(null);
-  const [stopVoting, setStopVoting] = useState({ open: false, busy: false, error: '' });
   const stopTrigger = useRef(null);
   const pickWinnerButton = useRef(null);
-  // The close-time editor opens under the meta line, from Set close time or
-  // Change there, or from Reopen voting in the link row once picks stopped.
-  const [closeEditor, setCloseEditor] = useState(false);
+  // The legacy tally's ways into the close-time editor: Set close time or
+  // Change in the meta line, or Reopen voting in the link row once picks stop.
   const closeTimeTrigger = useRef(null);
   const reopenTrigger = useRef(null);
-  const refocusCloseTime = useRef(false);
   const resultRef = useRef(null);
   const inviteButton = useRef(null);
-  // The Manage bet sheet (manage only): closed, 'rows', or 'editor' (the
-  // close-time editor in place of the rows).
-  const [sheet, setSheet] = useState('');
   const manageButton = useRef(null);
   const sheetCloseTimeRow = useRef(null);
   // Back on the rows after the editor's Cancel: focus its row again.
   const refocusSheetRow = useRef(false);
+  // The editor's title, fixed as it opens: a save or the clock can change
+  // what it would be called while it is up.
+  const editorTitle = useRef('');
   // Set by an editor save, so its onClose closes the whole sheet.
   const sheetSaved = useRef(false);
-  // After Stop voting on the bet page, Pick the winner only renders once
-  // the new close time does; focus it then.
-  const focusPickWinner = useRef(false);
+  // Set as the sheet closes: finds what gets focus once it has.
+  const focusAfterSheet = useRef(null);
   // Where focus goes once an ad's thank-you has closed: back to Text the
   // crew when it opened the ad (once the share is done and the button is
   // live again), or into the winner picker after the settle ad.
@@ -260,7 +270,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
       setSettledLocalAt(Date.now());
       revealSettlement.current = true;
       if (settled) setBet(settled);
-      setSettling(false);
+      leaveStep('settle');
     } catch (err) {
       setError(friendlyError(err, 'Could not settle this bet.'));
     } finally {
@@ -284,46 +294,61 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     }
   };
 
-  // Kept the bet: back to the Call off button, as My bets does for Delete.
-  // On the bet page the trigger was in the sheet: back to Manage bet.
-  const closeCallOff = () => {
-    setCallOff({ open: false, busy: false, error: '' });
-    (manage ? manageButton : callOffTrigger).current?.focus();
+  const openStep = (next) => {
+    focusAfterSheet.current = null;
+    setError('');
+    setConfirm({ busy: false, error: '' });
+    if (next === 'editor') editorTitle.current = closeTimeTitle();
+    setStep(next);
   };
 
+  // Closes the sheet on any step. Focus goes back to what opened it: on the
+  // bet page that is Manage bet, or Pick the winner once picks stop.
+  const closeSheet = () => {
+    const from = step;
+    refocusSheetRow.current = false;
+    focusAfterSheet.current = () => {
+      if (from === 'settle') return pickWinnerButton.current || manageButton.current;
+      if (manage) return manageButton.current;
+      if (from === 'stop') return stopTrigger.current;
+      if (from === 'callOff') return callOffTrigger.current;
+      return closeTimeTrigger.current || reopenTrigger.current;
+    };
+    setError('');
+    setStep('');
+  };
+
+  // After a save: closes the sheet unless it has moved on from that step.
+  const leaveStep = (from) => setStep((current) => (current === from ? '' : current));
+
   const confirmCallOff = async () => {
-    if (callOff.busy) return;
-    setCallOff({ open: true, busy: true, error: '' });
+    if (confirm.busy) return;
+    setConfirm({ busy: true, error: '' });
     try {
       const off = await callOffBet(betId);
       setBet(off);
-      setCallOff({ open: false, busy: false, error: '' });
+      leaveStep('callOff');
+      setConfirm({ busy: false, error: '' });
     } catch (err) {
-      setCallOff({ open: true, busy: false, error: callOffErrorCopy(err) });
+      setConfirm({ busy: false, error: callOffErrorCopy(err) });
     }
-  };
-
-  // Kept voting open: back to the Stop voting button.
-  const closeStopVoting = () => {
-    setStopVoting({ open: false, busy: false, error: '' });
-    (manage ? manageButton : stopTrigger).current?.focus();
   };
 
   // Ends picks now by moving closesAt to this moment. The bet stays open for
   // the creator to pick the winner or call it off.
   const confirmStopVoting = async () => {
-    if (stopVoting.busy) return;
-    setStopVoting({ open: true, busy: true, error: '' });
+    if (confirm.busy) return;
+    setConfirm({ busy: true, error: '' });
     const closesAt = Date.now();
     try {
       await saveBet(betId, { closesAt });
       showClosesAt(closesAt);
-      setStopVoting({ open: false, busy: false, error: '' });
       // Stop voting is gone now; the next move is picking the winner.
-      if (manage) focusPickWinner.current = true;
-      else pickWinnerButton.current?.focus();
+      focusAfterSheet.current = () => pickWinnerButton.current;
+      leaveStep('stop');
+      setConfirm({ busy: false, error: '' });
     } catch (err) {
-      setStopVoting({ open: true, busy: false, error: stopErrorCopy(err) });
+      setConfirm({ busy: false, error: stopErrorCopy(err) });
     }
   };
 
@@ -332,17 +357,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     setBet((current) => (current ? { ...current, closesAt } : current));
   };
 
-  // After a save or Cancel, focus goes back to whichever link now stands for
-  // the close time (see the effect below).
-  const closeCloseEditor = () => {
-    refocusCloseTime.current = true;
-    setCloseEditor(false);
-  };
-
-  const openPicker = () => {
-    setCloseEditor(false);
-    setSettling(true);
-  };
+  const openPicker = () => openStep('settle');
 
   // Pick the winner. With no ad to try, the picker opens inside the tap as
   // before ads. Otherwise the ad (and thank-you if shown) comes first; any
@@ -414,21 +429,25 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   // on any bet that isn't finished (a future time reopens stopped picks).
   const canStopVoting = canCallOff && votingOpen(bet);
   useCloseTick(bet?.closesAt);
-  const editingCloseTime = closeEditor && canCallOff && !settling;
+  // Only the picker can stay up on a bet that closed with no winner yet; the
+  // rest needs one that isn't finished.
+  const sheetUp = Boolean(step) && (step === 'settle' ? canSettle : canCallOff);
+  const settling = sheetUp && step === 'settle';
+  // A sheet that went away because the bet changed stays closed.
   useEffect(() => {
-    if (!refocusCloseTime.current || editingCloseTime) return;
-    refocusCloseTime.current = false;
-    (closeTimeTrigger.current || reopenTrigger.current)?.focus();
-  });
+    if (step && !sheetUp) setStep('');
+  }, [step, sheetUp]);
   useEffect(() => {
-    if (sheet === 'rows' && refocusSheetRow.current) {
+    if (step === 'rows' && refocusSheetRow.current) {
       refocusSheetRow.current = false;
-      sheetCloseTimeRow.current?.focus();
+      sheetCloseTimeRow.current?.focus({ preventScroll: true });
     }
-    if (focusPickWinner.current && pickWinnerButton.current) {
-      focusPickWinner.current = false;
-      pickWinnerButton.current.focus();
-    }
+    if (sheetUp || !focusAfterSheet.current) return;
+    // Pick the winner may only render once the new close time does.
+    const target = focusAfterSheet.current();
+    if (!target) return;
+    focusAfterSheet.current = null;
+    target.focus({ preventScroll: true });
   });
   const result = settlementOf(bet);
   const settled = buildReveal({ bet, viewerId: user?.uid });
@@ -462,12 +481,15 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     }
     if (target !== 'picker') return;
     focusAfterThanks.current = null;
-    // The first winner choice, if the picker opened.
-    if (focusIsFree()) pickerRef.current?.querySelector('.choice')?.focus({ preventScroll: true });
+    // The first winner choice, if the picker opened. Its sheet takes focus
+    // when it comes up under the thank-you; that counts as free too.
+    const picker = pickerRef.current;
+    const onSheet = Boolean(picker) && document.activeElement === picker.closest('[role="dialog"]');
+    if (focusIsFree() || onSheet) picker?.querySelector('.choice')?.focus({ preventScroll: true });
   });
 
   useEffect(() => {
-    if (!result || settling || !revealSettlement.current) return;
+    if (!result || settling || saving || !revealSettlement.current) return;
     const card = resultRef.current;
     const scroller = card?.closest('.scroll');
     // Scroll only this screen: scrollIntoView also moves overflow-hidden
@@ -477,13 +499,12 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
       behavior: prefersReducedMotion() ? 'auto' : 'smooth',
     });
     revealSettlement.current = false;
-  }, [result, settling]);
-
+  }, [result, settling, saving]);
 
   const isCreator = isBetCreator(user, bet);
 
   // The inline Change after "Picks close ...", while picks are open.
-  const closeTimeChange = !manage && canStopVoting && !settling && !editingCloseTime && (
+  const closeTimeChange = !manage && canStopVoting && (
     <>
       {' '}
       <button
@@ -492,7 +513,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
         className="text-link close-time-toggle"
         aria-label={CLOSE_TIME_COPY.change}
         disabled={locked}
-        onClick={() => setCloseEditor(true)}
+        onClick={() => openStep('editor')}
       >
         {CLOSE_TIME_COPY.changeShort}
       </button>
@@ -500,22 +521,18 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   );
 
   // Set close time, for an open bet with none.
-  const closeTimeSet = !manage && Boolean(bet) && !bet.closesAt && canStopVoting && !settling && !editingCloseTime && (
+  const closeTimeSet = !manage && Boolean(bet) && !bet.closesAt && canStopVoting && (
     <p className="closes">
       <button
         ref={closeTimeTrigger}
         type="button"
         className="text-link close-time-toggle"
         disabled={locked}
-        onClick={() => setCloseEditor(true)}
+        onClick={() => openStep('editor')}
       >
         {CLOSE_TIME_COPY.set}
       </button>
     </p>
-  );
-
-  const editor = !manage && editingCloseTime && (
-    <CloseTimeEditor bet={bet} code={betId} disabled={locked} onSaved={showClosesAt} onClose={closeCloseEditor} />
   );
 
   // Inside SettledReveal, for the creator.
@@ -525,7 +542,8 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
 
   const runItBack = Boolean(settled) && <RunItBack bet={bet} code={betId} user={user} />;
 
-  const errorNote = error && (
+  // The picker shows its own error, in the sheet.
+  const errorNote = error && !settling && (
     <p className="form-error" role="alert">
       {error}
     </p>
@@ -555,93 +573,126 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     </div>
   );
 
-  // The Manage bet sheet's rows. A row that opens a dialog or the picker
-  // closes the sheet first; Pick the winner still calls startSettling inside
-  // the tap, so the settle ad keeps its user gesture.
-  const closeSheet = () => {
-    refocusSheetRow.current = false;
-    setSheet('');
-  };
+  // The Manage bet menu's rows. Each step opens in the same sheet. Pick the
+  // winner still calls startSettling inside the tap, so the settle ad keeps
+  // its user gesture; the sheet closes for the ad, and with none to show it
+  // goes straight to the picker.
   const sheetPickWinner = () => {
     if (locked) return;
-    closeSheet();
+    setStep('');
     startSettling();
   };
-  const sheetStopVoting = () => {
-    closeSheet();
-    setStopVoting({ open: true, busy: false, error: '' });
-  };
-  const sheetCallOff = () => {
-    closeSheet();
-    setCallOff({ open: true, busy: false, error: '' });
-  };
-  // The editor's own Cancel goes back to the rows; a save closes the sheet.
+  // A save closes the sheet. The editor's own Cancel goes back to the rows,
+  // or closes the sheet where it opened without them (the legacy tally).
   const sheetEditorSaved = (closesAt) => {
     sheetSaved.current = true;
     showClosesAt(closesAt);
   };
   const sheetEditorClosed = () => {
-    if (sheetSaved.current) {
-      sheetSaved.current = false;
+    const saved = sheetSaved.current;
+    sheetSaved.current = false;
+    if (saved || !manage) {
       closeSheet();
       return;
     }
-    setSheet('rows');
-  };
-  const openSheetEditor = () => {
     refocusSheetRow.current = true;
-    setSheet('editor');
+    openStep('rows');
   };
-  // Nothing to manage once the bet is finished or while the picker is up.
-  const sheetUp = manage && Boolean(sheet) && canCallOff && !settling;
-  // A sheet that went away that way stays closed.
-  useEffect(() => {
-    if (sheet && !sheetUp) setSheet('');
-  }, [sheet, sheetUp]);
   const hasCloseTime = Boolean(bet?.closesAt);
-  const sheetRows = (
-    <div className="manage-sheet-rows">
+  const sheetRows = () => (
+    <div className="manage-rows">
       {canStopVoting ? (
         <>
           <button type="button" className="manage-row press" disabled={locked} onClick={sheetPickWinner}>
             {PICK_WINNER_LABEL}
           </button>
-          <button ref={sheetCloseTimeRow} type="button" className="manage-row press" disabled={locked} onClick={openSheetEditor}>
+          <button ref={sheetCloseTimeRow} type="button" className="manage-row press" disabled={locked} onClick={() => openStep('editor')}>
             {hasCloseTime ? CLOSE_TIME_COPY.change : CLOSE_TIME_COPY.set}
           </button>
-          <button type="button" className="manage-row press" disabled={locked} onClick={sheetStopVoting}>
+          <button type="button" className="manage-row press" disabled={locked} onClick={() => openStep('stop')}>
             {CLOSE_TIME_COPY.stop}
           </button>
         </>
       ) : (
         <>
-          <button ref={sheetCloseTimeRow} type="button" className="manage-row press" disabled={locked} onClick={openSheetEditor}>
+          <button ref={sheetCloseTimeRow} type="button" className="manage-row press" disabled={locked} onClick={() => openStep('editor')}>
             {CLOSE_TIME_COPY.reopen}
           </button>
           {/* A close time that passed on its own, not one Stop voting set. */}
           {closedOnSchedule(bet) && (
-            <button type="button" className="manage-row press" disabled={locked} onClick={openSheetEditor}>
+            <button type="button" className="manage-row press" disabled={locked} onClick={() => openStep('editor')}>
               {CLOSE_TIME_COPY.change}
             </button>
           )}
         </>
       )}
-      <button type="button" className="manage-row manage-row-danger press" disabled={locked} onClick={sheetCallOff}>
+      <button type="button" className="manage-row manage-row-danger press" disabled={locked} onClick={() => openStep('callOff')}>
         Call off
       </button>
+      <SheetActions>
+        <button type="button" className="text-link sheet-cancel" onClick={closeSheet}>
+          {CLOSE_TIME_COPY.cancel}
+        </button>
+      </SheetActions>
     </div>
   );
-  const manageSheet = sheetUp && (
-    <ManageBetSheet title={MANAGE_BET_LABEL} showCancel={sheet === 'rows'} onClose={closeSheet}>
-      {sheet === 'editor'
-        ? <CloseTimeEditor bet={bet} code={betId} disabled={locked} onSaved={sheetEditorSaved} onClose={sheetEditorClosed} />
-        : sheetRows}
-    </ManageBetSheet>
+  const closeTimeTitle = () => {
+    if (manage) return MANAGE_BET_LABEL;
+    if (!canStopVoting) return CLOSE_TIME_COPY.reopen;
+    return hasCloseTime ? CLOSE_TIME_COPY.change : CLOSE_TIME_COPY.set;
+  };
+  const steps = {
+    rows: () => [MANAGE_BET_LABEL, sheetRows()],
+    editor: () => [
+      editorTitle.current,
+      <CloseTimeEditor bet={bet} code={betId} disabled={locked} onBusy={setEditorBusy} onSaved={sheetEditorSaved} onClose={sheetEditorClosed} />,
+    ],
+    stop: () => [
+      CLOSE_TIME_COPY.stopTitle,
+      <SheetConfirm
+        copy={CLOSE_TIME_COPY.stopCopy}
+        confirmLabel={CLOSE_TIME_COPY.stop}
+        busyLabel={CLOSE_TIME_COPY.stopBusy}
+        busy={confirm.busy}
+        error={confirm.error}
+        onConfirm={confirmStopVoting}
+        onCancel={closeSheet}
+      />,
+    ],
+    callOff: () => [
+      'Call off this bet?',
+      <SheetConfirm
+        copy={CALL_OFF_COPY}
+        confirmLabel="Call off bet"
+        busyLabel="Calling off…"
+        busy={confirm.busy}
+        error={confirm.error}
+        onConfirm={confirmCallOff}
+        onCancel={closeSheet}
+      />,
+    ],
+    settle: () => [
+      'Who won?',
+      <SettlePicker bet={bet} voterId={user?.uid} saving={saving} error={error} onPick={confirmSettle} onCancel={closeSheet} pickerRef={pickerRef} />,
+    ],
+  };
+  const [sheetTitle, sheetBody] = sheetUp ? steps[step]() : ['', null];
+  const sheet = (
+    <BottomSheet
+      open={sheetUp}
+      step={step}
+      home="rows"
+      title={sheetTitle}
+      busy={saving || confirm.busy || editorBusy}
+      onClose={closeSheet}
+    >
+      {sheetBody}
+    </BottomSheet>
   );
 
   const manageActions = (
     <>
-      {canSettle && !settling && canCallOff && (
+      {canCallOff && (
         <div className="tally-creator-actions manage-actions">
           {/* Once picks stop, Pick the winner is the one green button. */}
           {!canStopVoting && (
@@ -662,21 +713,18 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
             aria-haspopup="dialog"
             aria-expanded={sheetUp || undefined}
             disabled={locked}
-            onClick={() => setSheet('rows')}
+            onClick={() => openStep('rows')}
           >
             {MANAGE_BET_LABEL}
           </button>
         </div>
-      )}
-      {canSettle && settling && (
-        <SettlePicker bet={bet} voterId={user?.uid} saving={saving} onPick={confirmSettle} onCancel={() => setSettling(false)} pickerRef={pickerRef} />
       )}
     </>
   );
 
   const actions = manage ? manageActions : (
     <>
-      {canSettle && !settling && (
+      {canSettle && (
         <div className="tally-creator-actions">
           {/* Under Text the crew while picks are open; the one green button once they stop. */}
           <button
@@ -696,18 +744,18 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
                   type="button"
                   className="text-link tally-stop-voting"
                   disabled={locked}
-                  onClick={() => setStopVoting({ open: true, busy: false, error: '' })}
+                  onClick={() => openStep('stop')}
                 >
                   {CLOSE_TIME_COPY.stop}
                 </button>
               )}
-              {!canStopVoting && !editingCloseTime && (
+              {!canStopVoting && (
                 <button
                   ref={reopenTrigger}
                   type="button"
                   className="text-link close-time-toggle"
                   disabled={locked}
-                  onClick={() => setCloseEditor(true)}
+                  onClick={() => openStep('editor')}
                 >
                   {CLOSE_TIME_COPY.reopen}
                 </button>
@@ -717,7 +765,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
                 type="button"
                 className="text-link tally-call-off"
                 disabled={locked}
-                onClick={() => setCallOff({ open: true, busy: false, error: '' })}
+                onClick={() => openStep('callOff')}
               >
                 Call off
               </button>
@@ -725,40 +773,13 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
           )}
         </div>
       )}
-      {canSettle && settling && (
-        <SettlePicker bet={bet} voterId={user?.uid} saving={saving} onPick={confirmSettle} onCancel={() => setSettling(false)} pickerRef={pickerRef} />
-      )}
     </>
   );
 
   const overlays = (
     <>
       {optIn === 'show' && ready && bet && <PushOptInSheet onDone={closeOptIn} />}
-      {manageSheet}
-      {callOff.open && (
-        <ConfirmDialog
-          title="Call off this bet?"
-          copy={CALL_OFF_COPY}
-          confirmLabel="Call off bet"
-          busyLabel="Calling off…"
-          busy={callOff.busy}
-          error={callOff.error}
-          onConfirm={confirmCallOff}
-          onCancel={closeCallOff}
-        />
-      )}
-      {stopVoting.open && (
-        <ConfirmDialog
-          title={CLOSE_TIME_COPY.stopTitle}
-          copy={CLOSE_TIME_COPY.stopCopy}
-          confirmLabel={CLOSE_TIME_COPY.stop}
-          busyLabel={CLOSE_TIME_COPY.stopBusy}
-          busy={stopVoting.busy}
-          error={stopVoting.error}
-          onConfirm={confirmStopVoting}
-          onCancel={closeStopVoting}
-        />
-      )}
+      {sheet}
       {invite.thanks}
       {settleAd.thanks}
     </>
@@ -769,13 +790,11 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     settled,
     isCreator,
     canSettle,
-    settling,
     error,
     closedLine: canSettle ? CLOSED_LINE_CREATOR : CLOSED_LINE,
     resultRef,
     closeTimeChange,
     closeTimeSet,
-    editor,
     undo,
     runItBack,
     errorNote,
