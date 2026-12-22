@@ -46,7 +46,8 @@ export function votingOpen(bet, now = Date.now()) {
   return !isClosed(bet, now);
 }
 
-// The pill on My Bets, /b/ and the legacy tally.
+// The pill on My Bets, /b/ and the legacy tally. The two bet pages show it
+// only once picks stop.
 export function statusLabel(bet, now = Date.now()) {
   if (!bet) return '';
   if (isSettled(bet)) return 'Settled';

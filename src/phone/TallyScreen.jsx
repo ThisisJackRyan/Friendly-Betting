@@ -73,7 +73,9 @@ const TallyScreen = () => {
           <>
             <div className="bet-card-top">
               <span className="chip">{typeLabelOf(bet)}</span>
-              <span className={`status ${statusLabel(bet).toLowerCase()}`}>{statusLabel(bet)}</span>
+              {!votingOpen(bet) && (
+                <span className={`status ${statusLabel(bet).toLowerCase()}`}>{statusLabel(bet)}</span>
+              )}
             </div>
             <h2 className="question-xl">{questionOf(bet)}</h2>
             <div className="vote-meta">
