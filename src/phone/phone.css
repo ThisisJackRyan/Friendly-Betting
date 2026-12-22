@@ -2169,19 +2169,11 @@ html[data-arrive='home'] .landing-body.screen-fade {
 .status {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   font-size: 10px;
   font-weight: 700;
   background: #edf3e8;
   border-radius: 20px;
   padding: 4px 9px;
-}
-.status::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
 }
 .status.closed {
   color: #796038;

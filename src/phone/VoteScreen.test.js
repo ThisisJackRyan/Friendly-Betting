@@ -151,6 +151,8 @@ test('a shared link opens the vote screen and records a one-tap choice', async (
   expect(screen.getByLabelText(/your name/i)).toHaveAttribute('placeholder', 'First name is fine');
   expect(screen.getByRole('heading', { name: 'What’s your call?' })).toBeInTheDocument();
   expect(screen.queryByText('Pick a side. Make it official.')).not.toBeInTheDocument();
+  // An open bet has only its type at the top, no status pill.
+  expect(document.querySelector('.bet-card-top')).toHaveTextContent(/^Money Line$/);
 
   await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
   expect(castVote).toHaveBeenCalledWith('abc123', {
@@ -400,6 +402,7 @@ test('an expired deadline is waiting for a result, never a winner notification',
   subscribeBet.mockImplementation((_code, onChange) => { onChange({ ...openBet, closesAt: 1 }); return () => {}; });
   renderAt('/b/abc123', <VoteScreen />);
   expect(await screen.findByText('Picks are closed. The final call is coming.')).toBeInTheDocument();
+  expect(document.querySelector('.bet-card-top .status')).toHaveTextContent('Closed');
   expect(screen.queryByRole('region', { name: 'Settled result' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Share the result' })).not.toBeInTheDocument();
 });
@@ -2085,7 +2088,7 @@ describe('a pick or rename that came in after the close time', () => {
       expect(screen.queryByText(LATE)).not.toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'What’s your call?' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Yes' })).toBeEnabled();
-      expect(document.querySelector('.bet-card-top .status')).toHaveTextContent('Open');
+      expect(document.querySelector('.bet-card-top .status')).toBeNull();
     };
     const expectStillClosed = () => {
       expect(screen.getByText(CLOSED)).toBeInTheDocument();

@@ -697,6 +697,8 @@ describe('live tally', () => {
     await renderTally();
     await signIn(creator);
     expect(closeButton()).toBeInTheDocument();
+    // No status pill while picks are open.
+    expect(document.querySelector('.bet-card-top .status')).toBeNull();
     await userEvent.click(closeButton());
     expect(screen.getByText('Who won?')).toBeInTheDocument();
 

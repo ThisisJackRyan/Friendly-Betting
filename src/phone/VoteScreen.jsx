@@ -214,7 +214,7 @@ const VoteScreen = () => {
     }
   }, [lateClosed, bet, closesAtNow]);
   const open = bet ? votingOpen(bet) && !lateClosed : false;
-  // The pill agrees with a late refusal too: Closed, not Open.
+  // The pill shows only once picks stop, and agrees with a late refusal too.
   const status = lateClosed && statusLabel(bet) === 'Open' ? 'Closed' : statusLabel(bet);
   const showVoted = Boolean(selected);
   // Only a recorded pick on a bet that isn't settled or called off, from a
@@ -426,7 +426,7 @@ const VoteScreen = () => {
           <>
             <div className="bet-card-top">
               <span className="chip">{typeLabelOf(bet)}</span>
-              <span className={`status ${status.toLowerCase()}`}>{status}</span>
+              {!open && <span className={`status ${status.toLowerCase()}`}>{status}</span>}
             </div>
             {/* A called-off bet has no invite header; the result card below
                 says it all. */}
