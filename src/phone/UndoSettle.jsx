@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { undoRemainingMs } from './undoSettle.js';
 
 // The creator's Undo under a fresh reveal, with a seconds countdown. Gone
-// once the window runs out (undoSettle.js); the rules hold the same line.
+// once the window runs out (undoSettle.js); the rules hold the same line. Its
+// space at the foot of the page stays, so a page scrolled to the end doesn't
+// jump as the link goes.
 export default function UndoSettle({ bet, localAt, busy, error, onUndo }) {
   const [now, setNow] = useState(() => Date.now());
   const left = undoRemainingMs(bet, { now, localAt });
@@ -16,7 +18,9 @@ export default function UndoSettle({ bet, localAt, busy, error, onUndo }) {
     return () => clearTimeout(id);
   }, [now, left > 0, bet?.settledAt, localAt]);
 
-  if (left <= 0 && !error) return null;
+  const shown = useRef(false);
+  if (left > 0) shown.current = true;
+  if (!shown.current && !error) return null;
   return (
     <div className="undo-settle">
       {left > 0 && (

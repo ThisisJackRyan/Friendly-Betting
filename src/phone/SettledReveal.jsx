@@ -1,17 +1,17 @@
-import Link from '../platform/Link';
 import ResultCard from './ResultCard';
-import ResultShare from './ResultShare';
+import ResultActions from './ResultActions';
 import { REVEAL_COPY } from './reveal';
 import ProBadge from './ProBadge';
 
-// The settled view on /b/ and the legacy tally: who won, then Share the result. Takes a
-// buildReveal() result. A count-only legacy bet keeps the plain result card.
-// A called-off bet has no result to share, so it gets no Share button.
+// The settled view on /b/ and the legacy tally: who won, then what to do with it
+// (ResultActions). Takes a buildReveal() result. A count-only legacy bet keeps the plain result card.
+// A called-off bet has no result to share, so it gets no buttons.
 // `badge`, the viewer's own Pro badge, follows a headline about them.
-// `children` (the creator's Undo, useCreatorTools) go right under the share buttons.
+// `children` (the creator's Undo, useCreatorTools) go last, so nothing moves
+// when the Undo runs out.
 const ABOUT_VIEWER = new Set(['you-won', 'you-solo']);
 
-export default function SettledReveal({ bet, code, reveal, voterId, badge = null, children = null }) {
+export default function SettledReveal({ bet, code, reveal, user = null, voterId = user?.uid, badge = null, children = null }) {
   return (
     <>
       {reveal.kind === 'legacy' ? <ResultCard bet={bet} voterId={voterId} /> : (
@@ -26,13 +26,8 @@ export default function SettledReveal({ bet, code, reveal, voterId, badge = null
           {reveal.stake && <p className="reveal-stake">{REVEAL_COPY.stake(reveal.stake)}</p>}
         </section>
       )}
-      {reveal.kind !== 'called-off' && <ResultShare bet={bet} code={code} voterId={voterId} />}
+      {reveal.kind !== 'called-off' && <ResultActions bet={bet} code={code} user={user} voterId={voterId} startBet={reveal.startBet} />}
       {children}
-      {reveal.startBet && (
-        <Link className="cta press reveal-start" href="/new">
-          {REVEAL_COPY.startBet}
-        </Link>
-      )}
     </>
   );
 }

@@ -169,6 +169,9 @@ const PROPS10_VOTE_BET = { ...PROPS10_BET, votes: PROPS10_BET.votes.filter((vote
 // returns the PNG it downloads.
 async function winnerCardPng(page) {
   const download = page.waitForEvent('download');
+  // The outlined button itself, or a row in the More sheet when there is more.
+  const more = page.getByRole('button', { name: 'More', exact: true });
+  if (await more.count()) await more.click();
   await page.getByRole('button', { name: 'Share as image', exact: true }).click();
   const stream = await (await download).createReadStream();
   const chunks = [];
@@ -634,7 +637,7 @@ const SHOTS = [
     settled: true,
     async run(page) {
       await page.goto(`/b/${CODE}`);
-      await page.getByRole('link', { name: 'Start a bet', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'More', exact: true }).waitFor();
       await showBars(page, '.reveal');
     },
   },
@@ -821,7 +824,7 @@ const SHOTS = [
     settled: true,
     async run(page) {
       await page.goto(`/b/${CODE}`);
-      await page.getByRole('button', { name: 'Share as image', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Share the result', exact: true }).waitFor();
       await showBars(page, '.reveal');
     },
   },
@@ -834,7 +837,7 @@ const SHOTS = [
     settled: true,
     async run(page) {
       await page.goto(`/b/${CODE}`);
-      await page.getByRole('button', { name: 'Share as image', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Share the result', exact: true }).waitFor();
     },
     capture: winnerCardPng,
   },
@@ -847,7 +850,7 @@ const SHOTS = [
     settled: true,
     async run(page) {
       await page.goto(`/b/${CODE}`);
-      await page.getByRole('button', { name: 'Share as image', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Share the result', exact: true }).waitFor();
     },
     capture: winnerCardPng,
   },
@@ -901,7 +904,7 @@ const SHOTS = [
       settled: 'p9',
       async run(page) {
         await page.goto(`/b/${CODE}`);
-        await page.getByRole('button', { name: 'Share as image', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Share the result', exact: true }).waitFor();
         await showBars(page, '.reveal');
       },
     },
@@ -915,7 +918,7 @@ const SHOTS = [
     settled: 'p9',
     async run(page) {
       await page.goto(`/b/${CODE}`);
-      await page.getByRole('button', { name: 'Share as image', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Share the result', exact: true }).waitFor();
     },
     capture: winnerCardPng,
   },

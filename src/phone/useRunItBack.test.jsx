@@ -79,7 +79,15 @@ const creator = { uid: 'creator-1', displayName: 'Maya', providerData: [{ provid
 const voter = { uid: 'anon-1', isAnonymous: true, providerData: [{ providerId: 'anonymous' }] };
 const otherPhone = { uid: 'creator-9', providerData: [{ providerId: 'phone' }] };
 
-const runItBack = () => screen.queryByRole('button', { name: /run it back|getting it ready/i });
+// Run it back is a row in the settled bet's More sheet (ResultActions). The
+// More button shows its wait.
+const more = () => screen.queryByRole('button', { name: /^(More|Getting it ready…)$/ });
+const row = () => screen.queryByRole('button', { name: /^Run it back/ });
+async function openRow() {
+  await userEvent.click(more());
+  return row();
+}
+const tapRunItBack = async () => userEvent.click(await openRow());
 
 function deferred() {
   let resolve;
@@ -128,40 +136,44 @@ async function renderTally(user) {
 describe('who sees Run it back', () => {
   test('the creator on their settled bet', async () => {
     await renderTally(creator);
-    expect(runItBack()).toHaveTextContent('Run it back');
-    expect(runItBack()).toHaveClass('secondary', 'press');
-    expect(runItBack()).toBeEnabled();
+    expect(row()).not.toBeInTheDocument();
+    expect(await openRow()).toHaveTextContent('Run it back');
+    expect(row()).toBeEnabled();
   });
 
   test('not on a called-off bet', async () => {
     mockBets.current = { old123: { ...settledBet, calledOff: true } };
     await renderTally(creator);
     expect(screen.getByText('This bet was called off.')).toBeInTheDocument();
-    expect(runItBack()).not.toBeInTheDocument();
+    expect(more()).not.toBeInTheDocument();
+    expect(row()).not.toBeInTheDocument();
   });
 
   test('not on an open bet', async () => {
     mockBets.current = { old123: openBet };
     await renderTally(creator);
     expect(screen.getByRole('button', { name: /text the crew/i })).toBeInTheDocument();
-    expect(runItBack()).not.toBeInTheDocument();
+    expect(more()).not.toBeInTheDocument();
+    expect(row()).not.toBeInTheDocument();
   });
 
   test('not for a voter or another phone user', async () => {
     await renderTally(voter);
     expect(screen.getByRole('heading', { name: 'The final word' })).toBeInTheDocument();
-    expect(runItBack()).not.toBeInTheDocument();
+    expect(more()).not.toBeInTheDocument();
+    expect(row()).not.toBeInTheDocument();
     await act(async () => {
       mockAuth.listener(otherPhone);
     });
-    expect(runItBack()).not.toBeInTheDocument();
+    expect(more()).not.toBeInTheDocument();
+    expect(row()).not.toBeInTheDocument();
   });
 });
 
 test('one tap makes the same bet, marks it fresh, and pushes its tally', async () => {
   saveBet.mockResolvedValue('new456');
   await renderTally(creator);
-  await userEvent.click(runItBack());
+  await tapRunItBack();
 
   expect(saveBet).toHaveBeenCalledTimes(1);
   const [existing, fields] = saveBet.mock.calls[0];
@@ -188,14 +200,14 @@ test('a double tap makes one bet', async () => {
   const save = deferred();
   saveBet.mockReturnValue(save.promise);
   await renderTally(creator);
-  const button = runItBack();
+  const button = await openRow();
   await act(async () => {
     button.click();
     button.click();
   });
   expect(saveBet).toHaveBeenCalledTimes(1);
-  expect(runItBack()).toBeDisabled();
-  expect(runItBack()).toHaveTextContent('Getting it ready…');
+  expect(more()).toBeDisabled();
+  expect(more()).toHaveTextContent('Getting it ready…');
   await act(async () => {
     save.resolve('new456');
   });
@@ -206,22 +218,22 @@ test('a double tap makes one bet', async () => {
 test('a failed save shows the shared fallback and lets the creator try again', async () => {
   saveBet.mockRejectedValueOnce({});
   await renderTally(creator);
-  await userEvent.click(runItBack());
+  await tapRunItBack();
   expect(screen.getByRole('alert')).toHaveTextContent(/^Couldn’t save this bet\. Try again\.$/);
   expect(screen.queryByRole('button', { name: /^(Go Pro|Try again)$/ })).toBeNull();
-  expect(runItBack()).toBeEnabled();
-  expect(runItBack()).toHaveTextContent('Run it back');
+  expect(more()).toBeEnabled();
+  expect(more()).toHaveTextContent('More');
   expect(navigation.push).not.toHaveBeenCalled();
   expect(takeFreshBet('new456')).toBe(false);
 
   // Denied twice: the save without the rematch link is denied too.
   saveBet.mockRejectedValueOnce({ code: 'permission-denied' });
   saveBet.mockRejectedValueOnce({ code: 'permission-denied' });
-  await userEvent.click(runItBack());
+  await tapRunItBack();
   expect(screen.getByRole('alert')).toHaveTextContent('Saving was blocked. Try again in a moment.');
 
   saveBet.mockResolvedValueOnce('new456');
-  await userEvent.click(runItBack());
+  await tapRunItBack();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(navigation.push).toHaveBeenCalledWith('/b/new456');
 });
@@ -230,13 +242,13 @@ test('offline or a dropped network shows the shared fallback, never the raw mess
   // Firestore's own error when the network is gone.
   saveBet.mockRejectedValueOnce(Object.assign(new Error('Connection failed.'), { code: 'unavailable' }));
   await renderTally(creator);
-  await userEvent.click(runItBack());
+  await tapRunItBack();
   expect(screen.getByRole('alert')).toHaveTextContent(/^Couldn’t save this bet\. Try again\.$/);
   expect(screen.queryByText(/Connection failed|offline/i)).toBeNull();
-  expect(runItBack()).toBeEnabled();
+  expect(more()).toBeEnabled();
 
   saveBet.mockResolvedValueOnce('new456');
-  await userEvent.click(runItBack());
+  await tapRunItBack();
   expect(navigation.push).toHaveBeenCalledWith('/b/new456');
 });
 
@@ -244,9 +256,7 @@ test('leaving mid-save opens no tally', async () => {
   const save = deferred();
   saveBet.mockReturnValue(save.promise);
   const view = await renderTally(creator);
-  await act(async () => {
-    runItBack().click();
-  });
+  await tapRunItBack();
   view.unmount();
   await act(async () => {
     save.resolve('new456');
@@ -262,7 +272,7 @@ test('the new code gets a fresh tally that opens the invite once', async () => {
     new456: { ...openBet, id: 'new456', code: 'new456', votes: [], rematchOf: { code: 'old123' } },
   };
   const view = await renderTally(creator);
-  await userEvent.click(runItBack());
+  await tapRunItBack();
   expect(navigation.push).toHaveBeenCalledWith('/b/new456');
 
   // React Router keeps the same element for a param change; the tally is
@@ -281,6 +291,7 @@ test('the new code gets a fresh tally that opens the invite once', async () => {
   await act(async () => {});
   expect(screen.getByRole('heading', { name: 'The picks' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: /text the crew/i })).toBeInTheDocument();
-  expect(runItBack()).not.toBeInTheDocument();
+  expect(more()).not.toBeInTheDocument();
+  expect(row()).not.toBeInTheDocument();
   expect(openShareSheet).toHaveBeenCalledTimes(1);
 });

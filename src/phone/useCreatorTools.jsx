@@ -22,7 +22,6 @@ import { noteOptInShown, shouldOfferPushOptIn } from './pushOptIn';
 import PushOptInSheet from './PushOptInSheet';
 import { buildSettlement, settlementOf } from './settlement';
 import ResultCard from './ResultCard';
-import RunItBack from './RunItBack';
 import UndoSettle from './UndoSettle.jsx';
 import { undoRemainingMs } from './undoSettle.js';
 import BottomSheet, { SheetActions, SheetConfirm } from './BottomSheet';
@@ -38,7 +37,7 @@ import { CLOSE_TIME_COPY, closedOnSchedule, useCloseTick } from './closeTime';
 // The creator's tools for one bet, shared by the tally (TallyScreen, the
 // legacy /Bet/ route) and the bet page (/b/, VoteScreen): Text the crew (and
 // the share sheet after Create), the push opt-in sheet, Pick the winner,
-// Stop voting, Call off, the close-time editor, Undo and Run it back, with
+// Stop voting, Call off, the close-time editor and Undo, with
 // their ad gates and thank-yous. Each screen places the pieces. Everything
 // that asks the creator something opens in one BottomSheet.
 
@@ -540,8 +539,6 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     <UndoSettle bet={bet} localAt={settledLocalAt} busy={undoing} error={undoError} onUndo={onUndo} />
   );
 
-  const runItBack = Boolean(settled) && <RunItBack bet={bet} code={betId} user={user} />;
-
   // The picker shows its own error, in the sheet.
   const errorNote = error && !settling && (
     <p className="form-error" role="alert">
@@ -796,7 +793,6 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     closeTimeChange,
     closeTimeSet,
     undo,
-    runItBack,
     errorNote,
     share,
     actions,

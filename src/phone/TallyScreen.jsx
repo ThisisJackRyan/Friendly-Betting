@@ -92,7 +92,7 @@ const TallyScreen = () => {
             <hr className="meta-rule" />
             {settled ? (
               <div ref={creator.resultRef} className="reveal-wrap">
-                <SettledReveal bet={bet} code={betId} reveal={settled} voterId={user?.uid} badge={proBadge}>
+                <SettledReveal bet={bet} code={betId} reveal={settled} user={user} badge={proBadge}>
                   {creator.undo}
                 </SettledReveal>
               </div>
@@ -105,7 +105,6 @@ const TallyScreen = () => {
                 <Bars bet={bet} highlightId={bet.winnerId} waiting={votingOpen(bet)} showVoters viewerId={user?.uid} viewerBadge={proBadge} />
               </>
             )}
-            {creator.runItBack}
             {creator.errorNote}
             {creator.share}
             {creator.actions}

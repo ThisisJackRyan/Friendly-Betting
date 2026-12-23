@@ -103,7 +103,7 @@ const revealRegion = () => screen.queryByRole('region', { name: 'Settled result'
 const undoButton = () => screen.queryByRole('button', { name: 'Undo' });
 const callOffButton = () => screen.queryByRole('button', { name: 'Call off' });
 const shareTextButton = () => screen.queryByRole('button', { name: 'Share the result' });
-const shareImageButton = () => screen.queryByRole('button', { name: 'Share as image' });
+const moreButton = () => screen.queryByRole('button', { name: 'More' });
 const dialog = () => screen.queryByRole('dialog', { name: 'Call off this bet?' });
 let stored;
 let writes;
@@ -201,21 +201,25 @@ describe('Undo after a settle', () => {
     expect(revealRegion()).toHaveTextContent('No won');
   });
 
-  test('sits right under Share the result and Share as image, above Run it back', async () => {
+  test('sits last, under Share the result and More, and leaves its space when it runs out', async () => {
     await renderTally();
     // Maya picked Yes, so her reveal also offers to start a bet.
     await settleOnNo();
-    const order = [
-      shareTextButton(),
-      shareImageButton(),
-      undoButton(),
-      screen.getByRole('link', { name: REVEAL_COPY.startBet }),
-      screen.getByRole('button', { name: 'Run it back' }),
-    ];
+    const order = [shareTextButton(), moreButton(), undoButton()];
+    expect(screen.queryByRole('link', { name: REVEAL_COPY.startBet })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run it back' })).not.toBeInTheDocument();
     order.forEach((node) => expect(node).toBeInTheDocument());
     order.slice(1).forEach((node, i) => {
       expect(order[i].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
+    await tap(moreButton());
+    const sheet = screen.getByRole('dialog', { name: 'More' });
+    expect(Array.from(sheet.querySelectorAll('.manage-row')).map((node) => node.textContent))
+      .toEqual(['Share as image', 'Run it back', REVEAL_COPY.startBet]);
+    await tap(screen.getByRole('button', { name: 'Cancel' }));
+    await advance(30000);
+    expect(undoButton()).not.toBeInTheDocument();
+    expect(document.querySelector('.undo-settle')).toBeEmptyDOMElement();
   });
 
   test('Undo takes the share buttons with it, and no card is drawn after', async () => {
@@ -225,7 +229,7 @@ describe('Undo after a settle', () => {
     await tap(undoButton());
     await pushStored();
     expect(shareTextButton()).not.toBeInTheDocument();
-    expect(shareImageButton()).not.toBeInTheDocument();
+    expect(moreButton()).not.toBeInTheDocument();
     renderWinnerCard.mockClear();
     await advance(2000);
     expect(renderWinnerCard).not.toHaveBeenCalled();
@@ -449,7 +453,7 @@ describe('Call off', () => {
     expect(screen.queryByRole('button', { name: 'Text the crew' })).not.toBeInTheDocument();
     // A called-off bet has nothing to share, as text or as an image.
     expect(shareTextButton()).not.toBeInTheDocument();
-    expect(shareImageButton()).not.toBeInTheDocument();
+    expect(moreButton()).not.toBeInTheDocument();
     await advance(2000);
     expect(renderWinnerCard).not.toHaveBeenCalled();
   });
