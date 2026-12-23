@@ -463,12 +463,11 @@ const VoteScreen = () => {
 
             {settled && (
               <div ref={creator.resultRef} className="reveal-wrap">
-                <SettledReveal bet={bet} code={code} reveal={settled} voterId={user?.uid} badge={proBadge}>
+                <SettledReveal bet={bet} code={code} reveal={settled} user={user} badge={proBadge}>
                   {creator.undo}
                 </SettledReveal>
               </div>
             )}
-            {creator.runItBack}
 
             {showVoted && !settled && (
               <div className="voted-in">

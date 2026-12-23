@@ -1,5 +1,5 @@
 import { CREATE_ERROR_COPY, createSaveError } from './createErrors';
-import { RUN_IT_BACK_COPY } from './RunItBack';
+import { RUN_IT_BACK_COPY } from './useRunItBack';
 
 const EXACT = {
   proRequired: 'Your Pro ended, so Run it back is locked.',

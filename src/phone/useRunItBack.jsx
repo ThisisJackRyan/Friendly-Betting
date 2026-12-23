@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { FiRotateCcw } from 'react-icons/fi';
 import { useRouter } from '../platform/navigation';
 import { saveBet } from './api';
 import { markFreshBet } from './freshBet';
@@ -26,14 +25,17 @@ export const RUN_IT_BACK_COPY = {
 // the paywall on: without Pro the tap opens the Pro sheet on its row instead.
 // If Pro lapsed after the lock last looked, the server refuses the rematch
 // (pro-required) and Go Pro opens the same sheet.
-export default function RunItBack({ bet, code, user }) {
+//
+// ResultActions places the pieces: the label (with the Pro chip), what a tap
+// runs, the error line, and the Pro sheet. returnFocus: puts focus back on
+// the button that led here once the Pro sheet closes.
+export function useRunItBack({ bet, code, user, returnFocus }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [proSheet, setProSheet] = useState(false);
   const savingRef = useRef(false);
   const mountedRef = useRef(false);
-  const buttonRef = useRef(null);
   const locked = useProLocked();
 
   useEffect(() => {
@@ -42,8 +44,6 @@ export default function RunItBack({ bet, code, user }) {
       mountedRef.current = false;
     };
   }, []);
-
-  if (!canRunItBack(user, bet)) return null;
 
   // Once saved, the button stays busy until the new tally shows.
   const run = async () => {
@@ -73,13 +73,17 @@ export default function RunItBack({ bet, code, user }) {
     }
   };
 
-  return (
-    <>
-      <button ref={buttonRef} type="button" className="secondary press" disabled={saving} aria-busy={saving || undefined} onClick={run}>
-        <FiRotateCcw size={18} aria-hidden="true" />
-        {saving ? RUN_IT_BACK_COPY.busy : RUN_IT_BACK_COPY.label}
+  return {
+    available: canRunItBack(user, bet),
+    saving,
+    label: (
+      <>
+        {RUN_IT_BACK_COPY.label}
         {locked && <ProChip />}
-      </button>
+      </>
+    ),
+    run,
+    error: error && (
       <CreateSaveError
         error={error}
         disabled={saving}
@@ -89,16 +93,16 @@ export default function RunItBack({ bet, code, user }) {
         }}
         onRetry={run}
       />
-      {proSheet && (
-        <ProSheet
-          highlight={PRO_ROW.runItBack}
-          onClose={() => {
-            setProSheet(false);
-            buttonRef.current?.focus();
-          }}
-          onDone={() => router.push('/bets')}
-        />
-      )}
-    </>
-  );
+    ),
+    sheet: proSheet && (
+      <ProSheet
+        highlight={PRO_ROW.runItBack}
+        onClose={() => {
+          setProSheet(false);
+          returnFocus?.();
+        }}
+        onDone={() => router.push('/bets')}
+      />
+    ),
+  };
 }

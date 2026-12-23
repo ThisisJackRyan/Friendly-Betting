@@ -279,16 +279,18 @@ describe('settled screens', () => {
     expect(card).not.toHaveTextContent(/pot/);
   });
 
-  test('loser on /b/ gets the green Start a bet to /new, after Share the result', async () => {
+  test('loser on /b/ gets Start a bet to /new in the More sheet, so Share the result is the one green button', async () => {
     as('bart');
     feed(settled(crew));
     await renderAt('/b/abc123', <VoteScreen />);
     expect(within(region()).getByRole('heading', { name: 'Jack, Maya & Sam won.' })).toBeInTheDocument();
     expect(region()).toHaveTextContent('Not your day. Get ’em next time.');
-    const start = screen.getByRole('link', { name: 'Start a bet' });
-    expect(start).toHaveAttribute('href', '/new');
-    expect(start).toHaveClass('cta', 'press');
-    expect(screen.getByRole('button', { name: 'Share the result' }).compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect([...document.querySelectorAll('.cta')].map((node) => node.textContent)).toEqual(['Share the result']);
+    expect(screen.queryByRole('link', { name: 'Start a bet' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    const sheet = screen.getByRole('dialog', { name: 'More' });
+    expect(within(sheet).getByRole('link', { name: 'Start a bet' })).toHaveAttribute('href', '/new');
+    expect(within(sheet).getByRole('button', { name: 'Share as image' })).toBeInTheDocument();
     expect(document.querySelector('.voter-list')).toBeNull();
   });
 
@@ -394,14 +396,12 @@ describe('settled screens', () => {
     expect(screen.queryByRole('button', { name: 'Share as image' })).not.toBeInTheDocument();
   });
 
-  test('settled on /b/ and /t/: Share as image sits right under Share the result', async () => {
+  test('settled on /b/ and /t/: one green button and one outlined one, Share as image or the creator\'s More', async () => {
     feed(settled(crew));
-    for (const [route, Screen, uid, phone] of [['/b/abc123', VoteScreen, 'maya', false], ['/t/abc123', TallyScreen, 'jack', true]]) {
+    for (const [route, Screen, uid, phone, second] of [['/b/abc123', VoteScreen, 'maya', false, 'Share as image'], ['/t/abc123', TallyScreen, 'jack', true, 'More']]) {
       as(uid, phone);
       await renderAt(route, <Screen />);
-      const text = screen.getByRole('button', { name: 'Share the result' });
-      const image = screen.getByRole('button', { name: 'Share as image' });
-      expect(text.nextElementSibling).toBe(image);
+      expect([...document.querySelectorAll('.reveal-wrap button')].map((node) => node.textContent)).toEqual(['Share the result', second]);
       cleanup();
     }
   });

@@ -146,7 +146,7 @@ vote or tally pages: a muted text link under the ad thank-you note, under Start 
 and under the phone sign-in on signed-out My bets (there is no My bets header there); an
 outlined chip right of the My bets heading when signed in.
 
-Locked features (`ProLock.jsx`): with the paywall on and no Pro, Run it back (tally reveal) and
+Locked features (`ProLock.jsx`): with the paywall on and no Pro, Run it back (the settled bet's More sheet) and
 the Friends head-to-head filter on My bets keep their look plus a small outlined `Pro` chip, and
 a tap opens the sheet on their row. With the paywall off they work for everyone. With the paywall
 on, the server also refuses a rematch without Pro (see
@@ -162,7 +162,7 @@ Launch step 11: every Pro gate, and where it is enforced.
 | Gate | Before | Now | Caveat |
 | --- | --- | --- | --- |
 | No ads | Client: `src/ads/adService.js` skips ads when `isPro()` (`src/ads/pro.js`, filled from `entitlements/{uid}`). Not tied to the paywall flag. While `AD_IDS` are Google's test IDs, Pro is ignored for native ads only; the web house ad always respects Pro (see [docs/ADS.md](ADS.md)). | Unchanged, client only. | Ads are shown by the client (AdMob, the web house ad); there is no ad API to gate, so a patched client can always hide ads. Nothing to enforce. |
-| Run it back | Client lock: `useProLocked()` in `RunItBack.jsx`. The write was a plain client create. | Paywall on: `POST /api/bets` refuses a create with `rematchOf` unless the caller is Pro (`403 pro-required`). Paywall off: unchanged, client create for everyone. | The same bet typed into Create without the link is an ordinary bet, which anyone can make. See the rules caveat below. |
+| Run it back | Client lock: `useProLocked()` in `useRunItBack.jsx`. The write was a plain client create. | Paywall on: `POST /api/bets` refuses a create with `rematchOf` unless the caller is Pro (`403 pro-required`). Paywall off: unchanged, client create for everyone. | The same bet typed into Create without the link is an ordinary bet, which anyone can make. See the rules caveat below. |
 | Head-to-head stats | Client lock: `useProLocked()` in `MyBets.jsx`; `friendStats()` over My bets. | Unchanged, client only. | Computed from bets the creator can already list; there is no data to withhold. |
 | Early-access types | Client: `visibleEarlyTypes()` in `TypePicker.jsx` (flag and Pro). | Also on the server: with the paywall on, `POST /api/bets` refuses a type in `EARLY_ACCESS_TYPES` unless `NEXT_PUBLIC_PRO_EARLY_TYPES=1` and the caller is Pro (`403 pro-required`). | The list is empty, so nothing is refused today. With the paywall off the client writes the bet and only the picker hides the types. |
 | Creating bets | Not a Pro feature. | Not capped, with or without Pro or the paywall: `POST /api/bets` never counts a creator's bets. | Free creators see ads. |

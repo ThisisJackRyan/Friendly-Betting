@@ -282,7 +282,7 @@ app is active, so the consent form, the ATT prompt and SDK startup stay out of t
 
 Every invite share on the tally (`src/phone/TallyScreen.jsx`) goes through one flow,
 `useInviteShare` / `runInviteShare` (`src/ads/inviteGate.js`): the Text the crew button and the
-one-time share sheet right after Create. The result texts (`ResultShare`) do not.
+one-time share sheet right after Create. The result texts (`ResultActions`) do not.
 
 1. `canShowInterstitial('invite')`. If false (flag off, Pro, capped, too soon, busy), the share
    runs at once, synchronously, inside the same click.
@@ -359,7 +359,7 @@ the picker does not open. Only the creator ever reaches it (`canSettleBet`); bet
 vote and bet pages never call the ad service (`src/phone/VoteScreen.creator.test.jsx`).
 
 Settle & notify (`confirmSettle`) has no ad at all: the save, the result texts request, the reveal
-and the Undo countdown run as they did before ads. Share the result (`ResultShare`) is untouched:
+and the Undo countdown run as they did before ads. Share the result (`ResultActions`) is untouched:
 the ad flow never calls it, and on the web it still opens only from the person's own tap.
 
 Caps: `placements.settle` is 1 per session, 3 per day, counted apart from `invite`. The global

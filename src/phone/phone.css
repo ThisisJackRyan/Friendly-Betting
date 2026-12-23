@@ -3174,7 +3174,6 @@ html[data-arrive='home'] .landing-body.screen-fade {
 .result-stake strong { display: block; font-size: 19px; color: #fff; margin-top: 4px; }
 .result-card .result-one-liner { font-size: 14px; font-weight: 700; }
 .result-card .result-personal { margin-top: 9px; font-size: 12px; color: #deecd5; }
-.result-share { margin-bottom: 28px; }
 /* The settled reveal: who won, in the result card's green. */
 .reveal {
   background: var(--accent);
@@ -3212,8 +3211,8 @@ html[data-arrive='home'] .landing-body.screen-fade {
   line-height: 1.5;
   color: #deecd5;
 }
-.result-share:has(+ .reveal-start) { margin-bottom: 12px; }
-.reveal-start { margin-bottom: 28px; }
+/* Under a settled bet's buttons: what came of a share or Run it back. */
+.result-notes { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .choice[aria-pressed='true'] { background: var(--wash); box-shadow: inset 0 0 0 2px var(--accent); }
 .choice[aria-pressed='true']::after { background: var(--accent); border-color: var(--accent); }
 /* Results: a header button with an inbox dialog dropping down below it. */
@@ -3845,14 +3844,15 @@ html[data-arrive='home'] .landing-body.screen-fade {
 .friend-bet:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 /* F8: the creator's Undo under a fresh reveal, and Call off on an open bet. */
-.undo-settle { margin: 4px 0 16px; }
+/* Last under the buttons; its height stays when it runs out (UndoSettle). */
+.undo-settle { min-height: 44px; margin-top: 8px; }
 .undo-settle-row {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
 }
-.undo-settle-row .text-link { width: auto; margin-top: 0; padding: 0 12px; color: var(--ink); font-size: 15px; }
+.undo-settle-row .text-link { width: auto; min-height: 44px; margin-top: 0; padding: 0 4px; color: var(--muted); font-size: 14px; font-weight: 600; }
 .undo-settle-count { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 .text-link.tally-call-off { color: var(--muted); }
 .text-link.tally-call-off:disabled { opacity: 0.5; }
@@ -4387,6 +4387,7 @@ html[data-arrive='home'] .landing-body.screen-fade {
   font-size: 16px;
   font-weight: 600;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 .manage-row:first-child { border-top: 0; }

@@ -359,7 +359,7 @@ describe('the creator', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  test('a fresh settle shows the reveal with Undo and Run it back', async () => {
+  test('a fresh settle shows the reveal with Undo, and Run it back in the More sheet', async () => {
     const settled = {
       ...withCreatorPick,
       status: 'closed',
@@ -370,7 +370,9 @@ describe('the creator', () => {
     await show(creator, settled);
     expect(screen.getByRole('region', { name: 'Settled result' })).toBeInTheDocument();
     expect(within(document.querySelector('.reveal-wrap')).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
-    expect(button('Run it back')).toBeInTheDocument();
+    expect(button('Run it back')).not.toBeInTheDocument();
+    await userEvent.click(button('More'));
+    expect(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Run it back' })).toBeInTheDocument();
     expect(button('Pick the winner')).not.toBeInTheDocument();
     expect(button('Text the crew')).not.toBeInTheDocument();
     expectNoTallyLinks();

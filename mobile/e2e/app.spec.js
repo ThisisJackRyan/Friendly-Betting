@@ -664,19 +664,19 @@ test('after a settle the creator can Undo for 30s, back to the open bet', async 
   await expect(undo).toBeVisible();
   await expect(page.locator('.undo-settle-count')).toHaveText('30s');
   await page.screenshot({ path: testInfo.outputPath('undo-countdown.png'), animations: 'disabled', scale: 'css' });
-  // Undo sits right under both share buttons.
-  const shareImage = page.getByRole('button', { name: 'Share as image', exact: true });
-  await expect(shareImage).toBeVisible();
-  const imageBox = await shareImage.boundingBox();
+  // Undo sits last, right under Share the result and More.
+  const more = page.getByRole('button', { name: 'More', exact: true });
+  await expect(more).toBeVisible();
+  const moreBox = await more.boundingBox();
   const undoBox = await undo.boundingBox();
-  expect(undoBox.y).toBeGreaterThan(imageBox.y + imageBox.height);
+  expect(undoBox.y).toBeGreaterThanOrEqual(moreBox.y + moreBox.height);
   await page.clock.runFor(10000);
   await expect(page.locator('.undo-settle-count')).toHaveText('20s');
 
   await undo.click();
   await expect(settledRegion(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Share the result', exact: true })).toHaveCount(0);
-  await expect(shareImage).toHaveCount(0);
+  await expect(more).toHaveCount(0);
   await expect(page.locator('.voted-in .voter-list').first()).toContainText('Jack');
   await manageBet(page).click();
   await expect(manageSheet(page).getByRole('button', { name: 'Pick the winner', exact: true })).toBeVisible();
@@ -688,8 +688,11 @@ test('after a settle the creator can Undo for 30s, back to the open bet', async 
   // Settled again, the Undo runs out after 30s.
   await settleOnPackers(page);
   await expect(undo).toBeVisible();
+  const before = await more.boundingBox();
   await page.clock.runFor(30000);
   await expect(undo).toHaveCount(0);
+  // Nothing moves as it goes.
+  expect(await more.boundingBox()).toEqual(before);
   await expect(settledRegion(page)).toContainText('Packers won');
   expect(errors).toEqual([]);
 });
@@ -769,8 +772,12 @@ for (const [side, winner, ping, headline, subline, previewLines] of [
     await expect(reveal).toContainText('Stakes: $20 pot');
     // The reveal replaces the per-side breakdown and voter lists.
     await expect(page.locator('.bars, .voter-list')).toHaveCount(0);
-    // Only the viewer who lost gets the way back in.
-    await expect(page.getByRole('link', { name: 'Start a bet', exact: true })).toHaveCount(winner === 'Jack' ? 0 : 1);
+    // Only the viewer who lost gets the way back in, in the More sheet.
+    const moreSheet = page.getByRole('dialog', { name: 'More', exact: true });
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await expect(moreSheet.locator('.manage-row')).toHaveText(['Share as image', 'Run it back', ...(winner === 'Jack' ? [] : ['Start a bet'])]);
+    await page.keyboard.press('Escape');
+    await expect(moreSheet).toHaveCount(0);
     // Nothing floats over the settled screen; Results lives in the header now.
     await expect(page.locator('.results-trigger, .result-toast')).toHaveCount(0);
     await expect(reveal.getByRole('heading', { name: headline, exact: true })).toBeInViewport({ ratio: 1 });

@@ -76,6 +76,10 @@ async function mockRematch(page, { uid = 'jack', patch } = {}) {
   });
 }
 
+// Run it back sits in the settled bet's More sheet.
+const more = (page) => page.getByRole('button', { name: 'More', exact: true });
+const runItBack = (page) => page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: 'Run it back', exact: true });
+
 const created = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('e2e-created') || '[]'));
 const shares = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('e2e-shares') || '[]'));
 
@@ -86,7 +90,10 @@ test('Run it back makes the same bet and lands on its bet page, and back returns
 
   await page.goto('/b/old123');
   await expect(page.getByRole('region', { name: 'Settled result' })).toBeVisible();
-  const button = page.getByRole('button', { name: 'Run it back', exact: true });
+  await expect(more(page)).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('settled-actions.png'), animations: 'disabled', scale: 'css' });
+  await more(page).click();
+  const button = runItBack(page);
   await expect(button).toBeVisible();
   const box = await button.boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(44);
@@ -126,7 +133,7 @@ test('Run it back makes the same bet and lands on its bet page, and back returns
   await page.goBack();
   await expect(page).toHaveURL(/\/b\/old123$/);
   await expect(page.getByRole('region', { name: 'Settled result' })).toBeVisible();
-  await expect(button).toBeEnabled();
+  await expect(more(page)).toBeEnabled();
   expect(await shares(page)).toHaveLength(1);
   expect(errors).toEqual([]);
 });
@@ -134,7 +141,8 @@ test('Run it back makes the same bet and lands on its bet page, and back returns
 test('a double tap on Run it back makes one bet', async ({ page }) => {
   await mockRematch(page);
   await page.goto('/b/old123');
-  const button = page.getByRole('button', { name: 'Run it back', exact: true });
+  await more(page).click();
+  const button = runItBack(page);
   await expect(button).toBeVisible();
   await button.evaluate((el) => {
     el.click();
@@ -149,6 +157,7 @@ test('a called-off bet has no Run it back', async ({ page }) => {
   await mockRematch(page, { patch: { calledOff: true } });
   await page.goto('/b/old123');
   await expect(page.getByRole('region', { name: 'Settled result' })).toContainText('This bet was called off.');
+  await expect(more(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Run it back', exact: true })).toHaveCount(0);
 });
 
@@ -156,5 +165,6 @@ test('a voter gets no Run it back on the bet page', async ({ page }) => {
   await mockRematch(page, { uid: 'sam' });
   await page.goto('/b/old123');
   await expect(page.getByRole('region', { name: 'Settled result' })).toBeVisible();
+  await expect(more(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Run it back', exact: true })).toHaveCount(0);
 });

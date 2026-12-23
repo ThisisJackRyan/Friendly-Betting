@@ -1,6 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import RunItBack from './RunItBack';
+import ResultActions from './ResultActions';
 import { MyBetsList } from './MyBets';
 import EntitlementSync from './EntitlementSync';
 import { saveBet, subscribeMyBets } from './api';
@@ -96,12 +96,17 @@ afterEach(() => {
 });
 
 describe('Run it back', () => {
+  const more = () => screen.getByRole('button', { name: 'More' });
   const button = () => screen.getByRole('button', { name: /^Run it back/ });
+  // The settled bet with its More sheet open, where Run it back is a row.
+  async function showRow() {
+    await show(<ResultActions bet={SETTLED} code="old123" user={MAYA} />);
+    await userEvent.click(more());
+  }
 
   test('locked: a Pro chip, and a tap opens the sheet on row 3 without saving', async () => {
     setup();
-    await show(<RunItBack bet={SETTLED} code="old123" user={MAYA} />);
-    expect(button()).toHaveClass('secondary');
+    await showRow();
     expect(chip(button())).toHaveTextContent(/^Pro$/);
     expect(button()).toHaveTextContent(/^Run it backPro$/);
     await userEvent.click(button());
@@ -112,12 +117,12 @@ describe('Run it back', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(button()).toHaveFocus();
+    expect(more()).toHaveFocus();
   });
 
   test('paywall off: no chip, it runs it back as today', async () => {
     setup({ paywall: false });
-    await show(<RunItBack bet={SETTLED} code="old123" user={MAYA} />);
+    await showRow();
     expect(chip(button())).toBeNull();
     await userEvent.click(button());
     expect(saveBet).toHaveBeenCalledTimes(1);
@@ -127,7 +132,7 @@ describe('Run it back', () => {
 
   test('a Pro member: no chip, it runs it back', async () => {
     setup({ pro: true });
-    await show(<RunItBack bet={SETTLED} code="old123" user={MAYA} />);
+    await showRow();
     expect(chip(button())).toBeNull();
     await userEvent.click(button());
     expect(saveBet).toHaveBeenCalledTimes(1);
@@ -141,7 +146,7 @@ describe('Run it back', () => {
     // A fresh read finds the plan ended, as the server did.
     fetchEntitlement.mockResolvedValue({ plan: 'pro', source: 'mock', expiresAt: Date.now() - 1000 });
     saveBet.mockRejectedValueOnce(Object.assign(new Error('Couldn’t save this bet. Try again.'), { code: 'pro-required' }));
-    await show(<RunItBack bet={SETTLED} code="old123" user={MAYA} />);
+    await showRow();
     await userEvent.click(button());
     expect(fetchEntitlement).toHaveBeenCalledWith('creator-1');
     expect(screen.getByRole('alert')).toHaveTextContent(/^Your Pro ended, so Run it back is locked\.$/);
@@ -158,7 +163,7 @@ describe('Run it back', () => {
   test('the server can\'t check Pro: the line, then Try again saves again', async () => {
     setup({ pro: true });
     saveBet.mockRejectedValueOnce(Object.assign(new Error('Couldn’t save this bet. Try again.'), { code: 'not-configured' }));
-    await show(<RunItBack bet={SETTLED} code="old123" user={MAYA} />);
+    await showRow();
     await userEvent.click(button());
     expect(screen.getByRole('alert')).toHaveTextContent(/^Couldn’t check Pro right now\. Try again in a bit\.$/);
     expect(screen.queryByRole('button', { name: 'Go Pro' })).toBeNull();
@@ -253,14 +258,17 @@ describe('head-to-head stats (Friends on My bets)', () => {
 // Restoring… (disabled, aria-busy) from the tap until the answer.
 describe.each([
   ['My bets (Friends)', () => <MyBetsList user={MAYA} />, () => within(screen.getByRole('group', { name: 'Filter bets by status' })).getByRole('button', { name: /^Friends/ })],
-  ['Run it back', () => <RunItBack bet={SETTLED} code="old123" user={MAYA} />, () => screen.getByRole('button', { name: /^Run it back/ })],
+  ['Run it back', () => <ResultActions bet={SETTLED} code="old123" user={MAYA} />, async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    return screen.getByRole('button', { name: /^Run it back/ });
+  }],
 ])('Restore purchase from %s', (_label, element, opener) => {
   test('Restoring… while the read is out, then Nothing to restore on this account.', async () => {
     setup();
     let answer;
     fetchEntitlement.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
     await show(element());
-    await userEvent.click(opener());
+    await userEvent.click(await opener());
     const sheet = screen.getByRole('dialog', { name: SHEET });
     await userEvent.click(within(sheet).getByRole('button', { name: 'Restore purchase' }));
     const busy = within(sheet).getByRole('button', { name: 'Restoring…' });

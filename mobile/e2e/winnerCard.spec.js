@@ -100,7 +100,7 @@ test('settled: Share as image hands the share sheet a 1080x1350 PNG', async ({ p
   await page.goto('/b/crew123');
   await expect(page.getByRole('region', { name: 'Settled result' })).toContainText('Bears won');
   await expect(page.getByRole('button', { name: 'Share the result', exact: true })).toBeVisible();
-  await expect(imageButton(page)).toBeVisible();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await imageButton(page).click();
   await expect(page.getByRole('status').filter({ hasText: 'The group chat gets the final word.' })).toBeVisible();
   const files = await page.evaluate(() => window.sharedFiles);
@@ -161,6 +161,7 @@ test('in the app with no web view share sheet, Share as image hands the native s
   await mockBet(page);
   await noShareSheet(page);
   await page.goto('/b/crew123');
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await imageButton(page).click();
   await expect(page.getByRole('status').filter({ hasText: 'The group chat gets the final word.' })).toBeVisible();
   const { written, shares } = await page.evaluate(() => ({ written: window.written, shares: window.nativeShares }));
@@ -179,6 +180,7 @@ test('in the app, a native image share that fails sends the result text instead'
   await mockBet(page);
   await noShareSheet(page);
   await page.goto('/b/crew123');
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await imageButton(page).click();
   await expect(page.getByRole('status').filter({ hasText: 'The group chat gets the final word.' })).toBeVisible();
   const shares = await page.evaluate(() => window.nativeShares);

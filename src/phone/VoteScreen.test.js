@@ -349,7 +349,9 @@ test('the creator previews, confirms, and gets the committed result immediately'
   expect(await screen.findByRole('heading', { name: 'Sam won.' })).toBeInTheDocument();
   // The creator voted Yes, so they get the lost variant and the way back in.
   expect(screen.getByRole('region', { name: 'Settled result' })).toHaveTextContent('Not your day. Get ’em next time.');
+  await userEvent.click(screen.getByRole('button', { name: 'More' }));
   expect(screen.getByRole('link', { name: 'Start a bet' })).toHaveAttribute('href', '/new');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.queryByRole('button', { name: 'Pick the winner' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Share the result' }));
   expect(shareMessage).toHaveBeenCalledWith(expect.stringContaining('Winning pick:\nNo\n\nStakes:\n$20 pot\n'));
@@ -1093,7 +1095,7 @@ describe('the winner card follows the viewer', () => {
   const SCREENS = [['/b/', VoteScreen], ['/t/', TallyScreen]];
 
   async function drawnCard() {
-    expect(await screen.findByRole('button', { name: 'Share as image' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Share the result' })).toBeInTheDocument();
     // Drawn when the page is idle (whenIdle), so wait for the draw rather than
     // a fixed time. Under a loaded full-suite run the draw can outlast the
     // file's 3s asyncUtilTimeout, so this wait gets its own 10s budget.
