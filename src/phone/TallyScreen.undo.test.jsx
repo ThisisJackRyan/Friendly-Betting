@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { runTransaction } from 'firebase/firestore';
 import TallyScreen from './TallyScreen';
 import { requestResultTexts } from './resultTexts';
@@ -431,6 +431,8 @@ describe('Call off', () => {
     expect(callOffButton()).toHaveFocus();
     await tap(callOffButton());
     expect(within(dialog()).getByRole('button', { name: 'Keep it' })).toHaveFocus();
+    // Past the double tap guard.
+    await waitFor(() => expect(document.querySelector('[data-swapping]')).toBeNull());
     await tap(screen.getByTestId('sheet-scrim'));
     expect(dialog()).not.toBeInTheDocument();
     expect(callOffButton()).toHaveFocus();

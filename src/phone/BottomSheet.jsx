@@ -18,8 +18,10 @@ const EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const IN_MS = 400;
 const OUT_MS = 240;
 const RESIZE_MS = 320;
-// From the tap that changes the step, buttons ignore taps this long, so a
-// double tap on a menu row never lands on the confirm that comes up there.
+// From the tap that opens the sheet or changes the step, buttons and the scrim
+// ignore taps this long, so a double tap never lands on the confirm that comes
+// up there, or closes it.
+const OPEN_GUARD_MS = 300;
 const SWAP_GUARD_MS = 500;
 
 // No Web Animations (jsdom, old browsers) or reduced motion: every change is
@@ -52,8 +54,9 @@ function shiftOf(node) {
   return new DOMMatrixReadOnly(transform).m42;
 }
 
-// The bet's one bottom sheet: Manage bet and each of its steps (the close
-// time, Stop voting, Call off, Who won). It slides up over a fading scrim and
+// The app's one bottom sheet: Manage bet and each of its steps (the close
+// time, Stop voting, Call off, Who won), the Account sheet with its Log out?,
+// and every confirm (ConfirmDialog). It slides up over a fading scrim and
 // closes on a swipe down, the scrim or Escape; from 768px it is a centered
 // dialog. Every change of `step`, there or back, moves the same way: the sheet
 // slides out with its old content and comes back in with the new, over a
@@ -172,10 +175,10 @@ export default function BottomSheet({ open, step, holding = false, title, busy =
   useLayoutEffect(() => {
     const from = guarded.current;
     if (!holding) guarded.current = open ? step : '';
-    if (!open || !from || from === step) return undefined;
+    if (!open || from === step) return undefined;
     const layer = sheetRef.current;
     layer.dataset.swapping = '';
-    const timer = setTimeout(() => { delete layer.dataset.swapping; }, SWAP_GUARD_MS);
+    const timer = setTimeout(() => { delete layer.dataset.swapping; }, from ? SWAP_GUARD_MS : OPEN_GUARD_MS);
     return () => {
       clearTimeout(timer);
       delete layer.dataset.swapping;
@@ -329,7 +332,15 @@ export default function BottomSheet({ open, step, holding = false, title, busy =
 
   return createPortal(
     <div className="sheet-layer" aria-hidden={live ? undefined : 'true'} data-closing={dimmed ? undefined : ''}>
-      <div ref={scrimRef} className="sheet-scrim" aria-hidden="true" data-testid="sheet-scrim" onClick={onScrimClick} />
+      {/* A press here keeps focus in the sheet, so Escape still closes it. */}
+      <div
+        ref={scrimRef}
+        className="sheet-scrim"
+        aria-hidden="true"
+        data-testid="sheet-scrim"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onScrimClick}
+      />
       <div
         ref={sheetRef}
         tabIndex={-1}
@@ -366,20 +377,33 @@ export function SheetActions({ children }) {
   return <div className="sheet-actions">{children}</div>;
 }
 
-// A step that confirms something the creator can't take back. The way out
+// A step that confirms something that can't be taken back. The way out
 // takes focus on open. While the action is in flight both are disabled, so
-// the outcome always lands here.
-export function SheetConfirm({ copy, confirmLabel, busyLabel, cancelLabel = 'Keep it', busy, error, onConfirm, onCancel }) {
+// the outcome always lands here. `copy` is one line of text; `body` takes any
+// content (a list) instead. `confirmClassName` swaps the red confirm for
+// another button style.
+export function SheetConfirm({
+  copy,
+  body = null,
+  confirmLabel,
+  confirmClassName = 'danger',
+  busyLabel,
+  cancelLabel = 'Keep it',
+  busy,
+  error,
+  onConfirm,
+  onCancel,
+}) {
   return (
     <>
-      <p className="sheet-copy">{copy}</p>
+      {body ? <div className="sheet-copy">{body}</div> : <p className="sheet-copy">{copy}</p>}
       {error && (
         <p className="form-error" role="alert">
           {error}
         </p>
       )}
       <SheetActions>
-        <button type="button" className="danger press" disabled={busy} onClick={onConfirm}>
+        <button type="button" className={`${confirmClassName} press`} disabled={busy} onClick={onConfirm}>
           {busy ? busyLabel : confirmLabel}
         </button>
         <button type="button" className="text-link sheet-cancel" data-autofocus disabled={busy} onClick={onCancel}>

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Capacitor } from '@capacitor/core';
 import AccountMenu from './AccountMenu';
@@ -133,7 +133,7 @@ describe('the sheet', () => {
     const dialog = await openSheet();
     expect(icon()).toHaveAttribute('aria-expanded', 'true');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
-    expect(dialog.querySelector('.account-sheet-handle')).toBeInTheDocument();
+    expect(dialog.querySelector('.sheet-handle')).toBeInTheDocument();
     expect(within(dialog).getByRole('heading', { name: 'Account' })).toBeInTheDocument();
     expect(within(dialog).getByText('Signed in as (816) 555-0123')).toHaveClass('account-sheet-phone');
     expect(within(dialog).queryByRole('button', { name: /close/i })).toBeNull();
@@ -166,7 +166,9 @@ describe('the sheet', () => {
   test('a tap outside closes it and focus goes back to the icon', async () => {
     render(<AccountMenu />);
     await openSheet();
-    await userEvent.click(document.querySelector('.push-sheet-scrim'));
+    // Past the double tap guard.
+    await waitFor(() => expect(document.querySelector('[data-swapping]')).toBeNull());
+    await userEvent.click(document.querySelector('.sheet-scrim'));
     expect(sheet()).toBeNull();
     expect(icon()).toHaveFocus();
   });
@@ -174,14 +176,18 @@ describe('the sheet', () => {
   test('a swipe down closes it; a small drag does not', async () => {
     render(<AccountMenu />);
     const dialog = await openSheet();
-    fireEvent.touchStart(dialog, { touches: [{ clientY: 300 }] });
-    fireEvent.touchMove(dialog, { touches: [{ clientY: 340 }] });
+    fireEvent.touchStart(dialog, { touches: [{ clientX: 100, clientY: 300 }] });
+    fireEvent.touchMove(dialog, { touches: [{ clientX: 100, clientY: 310 }] });
+    fireEvent.touchMove(dialog, { touches: [{ clientX: 100, clientY: 350 }] });
     expect(dialog.style.transform).toBe('translateY(40px)');
+    // Held a moment, so it is not a flick.
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 120); }));
     fireEvent.touchEnd(dialog);
     expect(sheet()).toBe(dialog);
     expect(dialog.style.transform).toBe('');
-    fireEvent.touchStart(dialog, { touches: [{ clientY: 300 }] });
-    fireEvent.touchMove(dialog, { touches: [{ clientY: 420 }] });
+    fireEvent.touchStart(dialog, { touches: [{ clientX: 100, clientY: 300 }] });
+    fireEvent.touchMove(dialog, { touches: [{ clientX: 100, clientY: 310 }] });
+    fireEvent.touchMove(dialog, { touches: [{ clientX: 100, clientY: 420 }] });
     fireEvent.touchEnd(dialog);
     expect(sheet()).toBeNull();
     expect(icon()).toHaveFocus();
@@ -297,7 +303,7 @@ describe('Log out?', () => {
     expect(buttons.map((button) => button.textContent)).toEqual(['Log out', 'Cancel']);
     expect(buttons[0]).toHaveClass('dialog-primary');
     expect(buttons[0]).not.toHaveClass('danger');
-    expect(buttons[1]).toHaveClass('dialog-cancel');
+    expect(buttons[1]).toHaveClass('sheet-cancel');
     expect(buttons[1]).toHaveFocus();
     expect(signOutCreator).not.toHaveBeenCalled();
   });
@@ -320,12 +326,15 @@ describe('Log out?', () => {
     }
   });
 
-  test('Escape in the confirm only closes the confirm', async () => {
+  test('Escape in the confirm closes the sheet, and it opens on Account again', async () => {
     render(<AccountMenu />);
     await openConfirm();
     await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(icon()).toHaveFocus();
+    expect(signOutCreator).not.toHaveBeenCalled();
+    await openSheet();
     expect(screen.queryByRole('dialog', { name: 'Log out?' })).toBeNull();
-    expect(sheet()).toBeInTheDocument();
   });
 
   test('Log out closes everything and signs out, with no toast and no navigation', async () => {

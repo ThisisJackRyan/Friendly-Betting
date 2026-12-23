@@ -7,7 +7,7 @@ import { DELETE_ACCOUNT_COPY as COPY } from './deleteAccountCopy';
 // Pro line for their current plan, or '' (deleteAccountCopy.proBulletFor).
 // When the server wants a recent sign-in, `reauth` swaps the body for the
 // re-auth line and the red confirm for "Sign in again".
-const DeleteAccountDialog = ({ proBullet = '', reauth = false, busy, error, onConfirm, onReauth, onCancel }) => {
+const DeleteAccountDialog = ({ open, proBullet = '', reauth = false, busy, error, onConfirm, onReauth, onCancel }) => {
   const bullets = proBullet ? [...COPY.bullets, proBullet] : COPY.bullets;
   const body = reauth ? (
     <p className="delete-account-lead">{COPY.reauth}</p>
@@ -23,6 +23,7 @@ const DeleteAccountDialog = ({ proBullet = '', reauth = false, busy, error, onCo
   );
   return (
     <ConfirmDialog
+      open={open}
       title={COPY.title}
       body={body}
       confirmLabel={reauth ? COPY.reauthButton : COPY.confirm}

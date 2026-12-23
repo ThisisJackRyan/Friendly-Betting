@@ -73,9 +73,17 @@ function DeleteAccountBody({ uid, leaving }) {
   const back = () => backToBets(router, fromMyBets);
 
   const close = () => {
+    refocus.current = true;
     setAccount(null);
-    trigger.current?.focus();
   };
+  // Back to the red button once the sheet has let go of the page: it is
+  // inert until then.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (account || !refocus.current) return;
+    refocus.current = false;
+    trigger.current?.focus();
+  }, [account]);
 
   const confirm = async () => {
     if (!account || account.busy) return;
@@ -145,17 +153,16 @@ function DeleteAccountBody({ uid, leaving }) {
           </button>
         </div>
       </div>
-      {account && (
-        <DeleteAccountDialog
-          proBullet={proBullet}
-          reauth={account.reauth}
-          busy={account.busy}
-          error={account.error}
-          onConfirm={confirm}
-          onReauth={reauth}
-          onCancel={close}
-        />
-      )}
+      <DeleteAccountDialog
+        open={Boolean(account)}
+        proBullet={proBullet}
+        reauth={account?.reauth}
+        busy={account?.busy}
+        error={account?.error}
+        onConfirm={confirm}
+        onReauth={reauth}
+        onCancel={close}
+      />
     </div>
   );
 }

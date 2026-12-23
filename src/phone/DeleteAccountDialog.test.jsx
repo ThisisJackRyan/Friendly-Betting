@@ -13,7 +13,7 @@ const BASE = [
 
 function setup(props = {}) {
   const handlers = { onConfirm: jest.fn(), onReauth: jest.fn(), onCancel: jest.fn() };
-  render(<DeleteAccountDialog {...handlers} {...props} />);
+  render(<DeleteAccountDialog open {...handlers} {...props} />);
   return { ...handlers, dialog: screen.getByRole('dialog', { name: 'Delete your account?' }) };
 }
 
@@ -26,7 +26,7 @@ test('the exact copy, a red confirm and the muted Keep it, which takes focus', (
   expect(confirm).toHaveClass('danger');
   expect(confirm).not.toHaveClass('cta');
   expect(within(dialog).getByRole('button', { name: 'Keep it' })).toHaveFocus();
-  expect(within(dialog).getByRole('button', { name: 'Keep it' })).toHaveClass('dialog-keep');
+  expect(within(dialog).getByRole('button', { name: 'Keep it' })).toHaveClass('sheet-cancel');
 });
 
 test('a Pro bullet is added last when given', () => {

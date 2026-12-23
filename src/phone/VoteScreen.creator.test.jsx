@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import VoteScreen, { CREATOR_INVITE_CAPTION, CREATOR_SETTLED_CAPTION } from './VoteScreen';
 import { CLOSED_LINE_CREATOR, MANAGE_BET_LABEL } from './useCreatorTools';
@@ -485,6 +485,8 @@ describe('the Manage bet sheet', () => {
   test('a tap on the backdrop closes it, as does Cancel', async () => {
     await show(creator, withCreatorPick);
     await openSheet();
+    // Past the double tap guard.
+    await waitFor(() => expect(document.querySelector('[data-swapping]')).toBeNull());
     await userEvent.click(screen.getByTestId('sheet-scrim'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(button(MANAGE_BET_LABEL)).toHaveFocus();

@@ -81,7 +81,7 @@ test('a member’s Account sheet: Notifications first, unchanged, then Log out, 
   expect(within(row).getByRole('switch', { name: 'Notifications' })).toBeInTheDocument();
   const logout = within(sheet).getByRole('button', { name: 'Log out' });
   expect(row.nextElementSibling).toBe(logout);
-  expect(logout.parentElement.nextElementSibling).toBe(within(sheet).getByRole('button', { name: 'Delete account' }));
+  expect(logout.nextElementSibling).toBe(within(sheet).getByRole('button', { name: 'Delete account' }));
   expect(FirebaseMessaging.requestPermissions).not.toHaveBeenCalled();
 });
 

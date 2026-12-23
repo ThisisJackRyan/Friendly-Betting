@@ -92,6 +92,8 @@ export function MyBetsList({ user }) {
   const [toast, setToast] = useState('');
   const [proSheet, setProSheet] = useState(false);
   const deleteTrigger = useRef(null);
+  // The Delete button that gets focus back once its confirm is closed.
+  const refocus = useRef(null);
   // The delete waiting on the list to confirm it, if any.
   const deleteWait = useRef(null);
   const alive = useRef(true);
@@ -117,10 +119,16 @@ export function MyBetsList({ user }) {
   };
 
   const closeDelete = () => {
+    refocus.current = deleteTrigger.current;
     setDeleting(null);
     setDeleteError('');
-    deleteTrigger.current?.focus();
   };
+  // Once the sheet has let go of the page: it is inert until then.
+  useEffect(() => {
+    if (deleting) return;
+    refocus.current?.focus();
+    refocus.current = null;
+  }, [deleting]);
 
   // Back from "Sign in again" on the Delete account page: send them on to
   // it, and it reopens the confirm.
@@ -468,9 +476,7 @@ export function MyBetsList({ user }) {
           onDone={() => setProSheet(false)}
         />
       )}
-      {deleting && (
-        <DeleteBetDialog busy={deleteBusy} error={deleteError} onConfirm={confirmDelete} onCancel={closeDelete} />
-      )}
+      <DeleteBetDialog open={Boolean(deleting)} busy={deleteBusy} error={deleteError} onConfirm={confirmDelete} onCancel={closeDelete} />
       <div className="toast-region" role="status">
         {toast && <p className="toast">{toast}</p>}
       </div>
