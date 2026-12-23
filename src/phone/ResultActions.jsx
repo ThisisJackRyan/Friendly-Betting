@@ -166,7 +166,7 @@ export default function ResultActions({ bet, code, user = null, voterId = user?.
           {rematch.error}
         </div>
       )}
-      <BottomSheet open={menued && menu} step="more" home="more" title={MORE_LABEL} onClose={closeMenu}>
+      <BottomSheet open={menued && menu} step="more" title={MORE_LABEL} onClose={closeMenu}>
         <div className="manage-rows">
           {extras.map(({ key, label, href, onClick, disabled }) => (href ? (
             <Link key={key} className="manage-row press" href={href} onClick={() => setMenu(false)}>{label}</Link>

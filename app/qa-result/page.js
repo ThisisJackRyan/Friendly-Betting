@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from '../../src/platform/Link';
 import { BetFacts, Brand } from '../../src/phone/ProductUI';
 import SettledReveal from '../../src/phone/SettledReveal';
-import UndoSettle from '../../src/phone/UndoSettle';
+import UndoSettle from '../../src/phone/UndoSettle.jsx';
 import { BetSafetyLinks } from '../../src/phone/BetSafety';
 import { buildReveal } from '../../src/phone/reveal';
 import { buildSettlement } from '../../src/phone/settlement';

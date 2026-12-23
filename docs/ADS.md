@@ -326,8 +326,9 @@ ad spends the tap that started the share. So:
 
 The settle ad runs on the creator's tap on **Pick the winner** (`startSettling` in
 `src/phone/useCreatorTools.jsx`), before the winner picker opens. On the bet page that is the
-row in the Manage bet sheet while picks are open (the row closes the sheet and calls
-`startSettling` in the same click, so the tap still counts as the user gesture), or the green
+row in the Manage bet sheet while picks are open (the row sends the sheet away and calls
+`startSettling` in the same click, so the tap still counts as the user gesture; the scrim stays up
+until the picker slides in), or the green
 button once picks stop. That is the natural transition
 into settling, and it keeps the ad out of the way of Settle & notify, the reveal and the 30s Undo
 (docs/UNDO-CALL-OFF.md), which behave exactly as they did before ads. It used to run after the
