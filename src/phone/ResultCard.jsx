@@ -28,7 +28,7 @@ export default function ResultCard({ bet, voterId, preview = false }) {
     oneLiner: recipient && !recipient.won ? 'Good game. More friendly bets ahead.' : resultOneLiner(result),
   };
   return (
-    <section className="result-card" aria-label={preview ? 'Result preview' : 'Settled result'}>
+    <section className="result-card" data-lift={preview ? '' : undefined} data-land={preview ? undefined : ''} aria-label={preview ? 'Result preview' : 'Settled result'}>
       <div className="result-mark">
         <FiAward size={24} aria-hidden="true" />
       </div>

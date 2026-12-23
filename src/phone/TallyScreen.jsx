@@ -58,7 +58,7 @@ const TallyScreen = () => {
         </button>
         <h1 className="nav-title">{settled ? 'The final word' : 'The picks'}</h1>
       </div>
-      <div className="scroll">
+      <div ref={creator.pageRef} className="scroll">
         {!reveal && <FriendlyLoader />}
         {reveal && bet === null && (
           <BetGone>

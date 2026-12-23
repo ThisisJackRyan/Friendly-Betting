@@ -410,7 +410,7 @@ const VoteScreen = () => {
         </Link>
         <ResultsMenu />
       </header>
-      <div className="scroll screen-fade vote-screen">
+      <div ref={creator.pageRef} className="scroll screen-fade vote-screen">
         {!reveal && <FriendlyLoader />}
         {reveal && bet === null && (
           <BetGone>

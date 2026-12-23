@@ -505,6 +505,44 @@ describe('Settle & notify never shows an ad', () => {
     expect(undoCount()).toHaveTextContent('30s');
   });
 
+  test('with motion: a snapshot during the save changes nothing until the sheet covers the page', async () => {
+    const slides = [];
+    Element.prototype.animate = function animate() {
+      const slide = { node: this, onfinish: null, cancel: () => {} };
+      slides.push(slide);
+      return slide;
+    };
+    const finish = () => act(async () => { slides.splice(0).forEach((slide) => slide.onfinish?.()); });
+    try {
+      let saved;
+      runTransaction.mockImplementation(async (_db, run) => {
+        const result = await run({
+          get: async () => ({ exists: () => true, data: () => JSON.parse(JSON.stringify(stored)) }),
+          update: (_ref, patch) => { stored = { ...stored, ...patch }; },
+        });
+        await new Promise((resolve) => { saved = resolve; });
+        return result;
+      });
+      await renderTally();
+      await openPicker();
+      await finish();
+      await settleNo();
+      await waitFor(() => expect(saved).toBeDefined());
+      await pushSettled();
+      expect(screen.getByRole('button', { name: 'Settling…' })).toBeInTheDocument();
+      expect(revealRegion()).not.toBeInTheDocument();
+      await act(async () => { saved(); });
+      expect(slides.map((slide) => slide.node.className)).toContain('sheet-cover');
+      expect(revealRegion()).not.toBeInTheDocument();
+      await finish();
+      expect(revealRegion()).toHaveTextContent('No won');
+      expect(picker()).not.toBeInTheDocument();
+      expect(undoButton()).toBeEnabled();
+    } finally {
+      delete Element.prototype.animate;
+    }
+  });
+
   test('a stale screen settling one already saved, past its window: the reveal, no Undo, and no ad', async () => {
     canShowInterstitial.mockReturnValue(false);
     alreadySettled();

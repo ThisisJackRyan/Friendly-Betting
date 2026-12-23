@@ -98,6 +98,71 @@ describe('BottomSheet', () => {
     expect(document.querySelector('.sheet-layer')).toBeNull();
   });
 
+  test('become: grows over the page, then the page slides up in the same update the sheet goes', async () => {
+    const ref = { current: null };
+    const page = document.createElement('div');
+    document.body.appendChild(document.createElement('main')).appendChild(page);
+    const open = (step) => (
+      <BottomSheet ref={ref} open={Boolean(step)} step={step} busy title="Who won?" onClose={() => {}}><p>Picker</p></BottomSheet>
+    );
+    const { rerender } = render(open('settle'));
+    finish();
+    slides = [];
+    let became;
+    act(() => { ref.current.become(page).then((done) => { became = done; }); });
+    expect(slides.map((slide) => slide.node.className)).toEqual(['sheet-cover', 'sheet', 'sheet', 'sheet-scrim']);
+    expect(became).toBeUndefined();
+    await act(async () => { finish(); });
+    expect(became).toBe(true);
+    // Still up, hiding the page, until the caller has changed it.
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    slides = [];
+    await act(async () => { rerender(open('')); });
+    expect(slides.map((slide) => slide.node)).toEqual([page.parentElement, page]);
+    expect(document.querySelector('.sheet-layer')).toBeNull();
+    page.parentElement.remove();
+  });
+
+  test('become with a shared card: it stays up while the sheet turns into the page, then the page’s takes over', async () => {
+    const ref = { current: null };
+    const page = document.createElement('div');
+    page.innerHTML = '<h1>Bet</h1><div><section data-land="">Won</section><button>Share</button></div>';
+    document.body.appendChild(document.createElement('main')).appendChild(page);
+    const open = (step) => (
+      <BottomSheet ref={ref} open={Boolean(step)} step={step} busy title="Who won?" onClose={() => {}}><section data-lift="">You won</section></BottomSheet>
+    );
+    const { rerender } = render(open('settle'));
+    finish();
+    act(() => { ref.current.become(page); });
+    const lift = document.querySelector('.sheet-lift');
+    expect(lift).toHaveTextContent('You won');
+    await act(async () => { finish(); });
+    slides = [];
+    await act(async () => { rerender(open('')); });
+    expect(slides.map((slide) => slide.node.tagName)).toEqual(['BUTTON', 'H1', 'SECTION', 'DIV', 'DIV', 'SECTION']);
+    expect(lift).toBeInTheDocument();
+    finish();
+    expect(document.querySelector('.sheet-layer')).toBeNull();
+    page.parentElement.remove();
+  });
+
+  test('gone in the middle of become: nothing is left behind', () => {
+    const ref = { current: null };
+    const { unmount } = render(
+      <BottomSheet ref={ref} open step="settle" title="Who won?" onClose={() => {}}><section data-lift="">You won</section></BottomSheet>,
+    );
+    act(() => { ref.current.become(document.body.firstElementChild); });
+    unmount();
+    expect(document.querySelector('.sheet-layer')).toBeNull();
+  });
+
+  test('become with no motion resolves false at once, and the sheet just closes', async () => {
+    delete Element.prototype.animate;
+    const ref = { current: null };
+    render(<BottomSheet ref={ref} open step="settle" title="Who won?" onClose={() => {}}><p>Picker</p></BottomSheet>);
+    await expect(ref.current.become(document.body)).resolves.toBe(false);
+  });
+
   test('a double tap on a row that falls through to the scrim does not close it', () => {
     jest.useFakeTimers();
     try {

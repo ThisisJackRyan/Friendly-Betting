@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from '../platform/Link';
 import { FiShare2 } from 'react-icons/fi';
 import { callOffBet, saveBet, settleBet, undoSettle } from './api';
@@ -58,6 +58,10 @@ const PICK_WINNER_LABEL = 'Pick the winner';
 // creator's own next step, or what everyone else is waiting on.
 export const CLOSED_LINE = 'Picks are closed. The final call is coming.';
 export const CLOSED_LINE_CREATOR = 'Picks are closed. Pick the winner when you know.';
+
+// How long the page waits for a save's answer once a snapshot shows the bet
+// is over.
+const HOLD_MS = 2000;
 
 const UNDO_TOO_LATE = 'Too late to undo.';
 const UNDO_FAILED = 'Couldn\u2019t undo that. Try again.';
@@ -137,7 +141,22 @@ function SettlePicker({ bet, voterId, saving, error, onPick, onCancel, pickerRef
 // voting, Reopen voting and Call off move into the Manage bet sheet. Once
 // picks stop, Pick the winner is the green button over Manage bet.
 export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink = false, manage = false }) {
-  const bet = liveBet;
+  // The bet as it was at the Settle & notify tap, until the sheet has turned
+  // into the winner page. The save's own snapshot can land first; the page
+  // under the sheet must not change before it is covered.
+  const [heldBet, setHeldBet] = useState(null);
+  const bet = heldBet || liveBet;
+  // Not for long, though: with the bet already over (or gone) and no answer
+  // to the save, the page shows what the server says.
+  const answered = useRef(false);
+  const outdated = Boolean(heldBet) && (!liveBet || isFinished(liveBet));
+  useEffect(() => {
+    if (!outdated) return undefined;
+    const timer = setTimeout(() => {
+      if (!answered.current) setHeldBet(null);
+    }, HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [outdated]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -161,6 +180,11 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   const closeTimeTrigger = useRef(null);
   const reopenTrigger = useRef(null);
   const resultRef = useRef(null);
+  // The element that scrolls the screen's content: Who won? grows over it.
+  const pageRef = useRef(null);
+  const sheetRef = useRef(null);
+  // Set when it did, so the winner page is in place with no scroll of its own.
+  const landed = useRef(false);
   const inviteButton = useRef(null);
   const manageButton = useRef(null);
   // The editor's title, fixed as it opens: a save or the clock can change
@@ -264,6 +288,8 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
       return;
     }
     setSaving(true);
+    setHeldBet(bet);
+    answered.current = false;
     setError('');
     setUndoError('');
     try {
@@ -271,10 +297,14 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
       setSettledLocalAt(Date.now());
       revealSettlement.current = true;
       if (settled) setBet(settled);
+      answered.current = true;
+      // It is saved: nothing the motion does may read as a failed settle.
+      landed.current = Boolean(await sheetRef.current?.become(pageRef.current).catch(() => false));
       leaveStep('settle');
     } catch (err) {
       setError(friendlyError(err, 'Could not settle this bet.'));
     } finally {
+      setHeldBet(null);
       setSaving(false);
     }
   };
@@ -489,16 +519,23 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     if (focusIsFree() || onSheet) picker?.querySelector('.choice')?.focus({ preventScroll: true });
   });
 
-  useEffect(() => {
+  // A layout effect, so it is in place before the winner page is first drawn.
+  useLayoutEffect(() => {
     if (!result || settling || saving || !revealSettlement.current) return;
     const card = resultRef.current;
     const scroller = card?.closest('.scroll');
     // Scroll only this screen: scrollIntoView also moves overflow-hidden
     // ancestors in the app shell, which can tuck the result under its header.
-    scroller?.scrollTo?.({
-      top: Math.max(0, scroller.scrollTop + card.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16),
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-    });
+    const top = scroller && Math.max(0, scroller.scrollTop + card.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16);
+    if (scroller && landed.current) {
+      // At once, over the stylesheet's own smooth scrolling.
+      scroller.style.scrollBehavior = 'auto';
+      scroller.scrollTop = top;
+      scroller.style.scrollBehavior = '';
+    } else {
+      scroller?.scrollTo?.({ top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    }
+    landed.current = false;
     revealSettlement.current = false;
   }, [result, settling, saving]);
 
@@ -680,6 +717,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   const [sheetTitle, sheetBody] = sheetUp ? steps[step]() : ['', null];
   const sheet = (
     <BottomSheet
+      ref={sheetRef}
       open={sheetUp}
       step={step}
       holding={sheetHolding}
@@ -794,6 +832,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     error,
     closedLine: canSettle ? CLOSED_LINE_CREATOR : CLOSED_LINE,
     resultRef,
+    pageRef,
     closeTimeChange,
     closeTimeSet,
     undo,
