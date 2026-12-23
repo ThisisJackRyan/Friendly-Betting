@@ -34,11 +34,27 @@ export default function Shots() {
       }
       if (q.scroll) doc.querySelectorAll('.scroll').forEach((s) => { s.scrollTop = Number(q.scroll); });
       doc.activeElement?.blur();
+      window.focus();
       await wait(500);
       setReady('READY');
     })();
   }, [q]);
+  const [y, setY] = useState(0);
+  useEffect(() => {
+    const on = (e) => { if (e.key === 'ArrowDown') setY((v) => v + 956); if (e.key === 'ArrowUp') setY(0); };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
   if (!q) return null;
+  if (q.many) {
+    return (
+      <div style={{ position: 'fixed', inset: 0, background: '#999', zIndex: 9999, overflow: 'hidden' }}>
+        {q.many.split(',').map((p, i) => (
+          <iframe key={p} title={p} src={p} style={{ position: 'absolute', left: (i % 6) * 312, top: Math.floor(i / 6) * 500, width: 440, height: 956, border: 0, transform: 'scale(0.7)', transformOrigin: '0 0' }} />
+        ))}
+      </div>
+    );
+  }
   const s = Number(q.s || 3);
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#fff', zIndex: 9999, overflow: 'hidden' }}>
@@ -46,9 +62,9 @@ export default function Shots() {
         ref={ref}
         title="shot"
         src={q.p || '/'}
-        style={{ position: 'absolute', left: 0, top: -Number(q.y || 0), width: 440, height: 956, border: 0, transform: `scale(${s})`, transformOrigin: '0 0' }}
+        style={{ position: 'absolute', left: 0, top: -y, width: 440, height: 956, border: 0, transform: `scale(${s})`, transformOrigin: '0 0' }}
       />
-      <p style={{ position: 'absolute', left: 440 * s + 20, top: 20 }}>{ready}</p>
+      <p style={{ position: 'absolute', left: 440 * s + 20, top: 20 }}>{ready} {y}</p>
     </div>
   );
 }
