@@ -3285,6 +3285,14 @@ html[data-arrive='home'] .landing-body.screen-fade {
     max-width: calc(100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
   }
 }
+/* On phones it fills the header's width with the same gap on each side. */
+@media (max-width: 449px) {
+  .result-inbox {
+    left: calc(16px + env(safe-area-inset-left, 0px));
+    width: auto;
+    max-width: none;
+  }
+}
 
 /* Who picked each side, under its bar. */
 .voter-list {
