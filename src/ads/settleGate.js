@@ -9,7 +9,6 @@ export const SETTLE_PLACEMENT = 'settle';
 // Synchronous: false means no ad will be tried (flag off, Pro, capped, too
 // soon, busy), so the picker can open inside the tap exactly as before ads.
 export function canTrySettleAd() {
-  if (typeof window !== 'undefined' && window.__qaAd) return true;
   try {
     return canShowInterstitial(SETTLE_PLACEMENT);
   } catch {
@@ -30,7 +29,6 @@ export function runSettleAd({ open, showThanks }) {
   return (async () => {
     let outcome = null;
     try {
-      if (window.__qaAd) await new Promise((r) => { setTimeout(r, window.__qaAd); });
       outcome = await showInterstitial({ placement: SETTLE_PLACEMENT });
     } catch {
       outcome = null;
