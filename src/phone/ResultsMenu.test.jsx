@@ -212,6 +212,14 @@ test('on narrow screens the inbox is inset from the screen edge, safe areas incl
   expect(mobile).toMatch(/max-width: calc\(100vw - 32px - env\(safe-area-inset-left, 0px\) - env\(safe-area-inset-right, 0px\)\)/);
 });
 
+test('on phones the inbox has the same gap on the left as on the right', () => {
+  const css = source('src/phone/phone.css');
+  const results = css.slice(css.indexOf('/* Results:'), css.indexOf('/* Who picked'));
+  const phone = results.slice(results.indexOf('@media (max-width: 449px)'));
+  expect(phone).toMatch(/left: calc\(16px \+ env\(safe-area-inset-left, 0px\)\)/);
+  expect(phone).toMatch(/width: auto;\s*max-width: none;/);
+});
+
 test('results from a person hidden here leave the bell, and come back when shown again', () => {
   resetHiddenForTest();
   bet = { ...bet, createdByID: 'maya' };
