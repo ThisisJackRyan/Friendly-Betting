@@ -21,7 +21,7 @@ const firebaseConfig = {
 // (src/phone/api.js), which needs the same app (and so the same signed-in user).
 export const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
-if (false) {
+if (typeof window !== "undefined") {
   isSupported()
     .then((ok) => {
       if (ok) getAnalytics(app);
