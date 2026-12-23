@@ -15,7 +15,7 @@ export default function SettledReveal({ bet, code, reveal, user = null, voterId 
   return (
     <>
       {reveal.kind === 'legacy' ? <ResultCard bet={bet} voterId={voterId} /> : (
-        <section className={`reveal reveal-${reveal.kind}`} aria-label="Settled result">
+        <section className={`reveal reveal-${reveal.kind}`} data-land="" aria-label="Settled result">
           {reveal.eyebrow && <p className="reveal-eyebrow">{reveal.eyebrow}</p>}
           {/* Focusable from script only: after a settle ad, focus lands here. */}
           <h2 className="reveal-headline" tabIndex={-1}>

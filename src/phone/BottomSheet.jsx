@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { holdBackground } from '../platform/modalBackground';
 import { prefersReducedMotion } from './createMotion';
@@ -18,6 +18,14 @@ const EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const IN_MS = 400;
 const OUT_MS = 240;
 const RESIZE_MS = 320;
+// Turning into the page (`become`): the sheet grows over the page's content
+// while its own fades, then the new page comes in around the card they share.
+const GROW_MS = 280;
+const GROW_FADE_MS = 160;
+const LAND_MS = 480;
+const LIFT_FADE_MS = 240;
+const WORDS_OUT_MS = 120;
+const WORDS_IN_MS = 360;
 // From the tap that opens the sheet or changes the step, buttons and the scrim
 // ignore taps this long, so a double tap never lands on the confirm that comes
 // up there, or closes it.
@@ -48,6 +56,100 @@ function currentFrame(node) {
   return { transform, opacity };
 }
 
+// `rect` as a clip of a full-screen layer. The bottom corners round apart from
+// the top ones: a sheet ends square, a card round.
+function clipTo(rect, layer, top, bottom) {
+  const inset = [rect.top - layer.top, layer.right - rect.right, layer.bottom - rect.bottom, rect.left - layer.left]
+    .map((side) => `${Math.max(0, side)}px`)
+    .join(' ');
+  return `inset(${inset} round ${top} ${top} ${bottom} ${bottom})`;
+}
+
+// The color behind a node: its own, or the nearest one under it.
+function backdropOf(node) {
+  for (let at = node; at; at = at.parentElement) {
+    const color = window.getComputedStyle(at).backgroundColor;
+    if (color && color !== 'transparent' && color !== 'rgba(0, 0, 0, 0)') return color;
+  }
+  return '#fff';
+}
+
+// The sheet's own [data-lift] card, as a copy that stays put over everything
+// while the sheet turns into the page.
+function liftCard(sheet) {
+  const card = sheet.querySelector('[data-lift]');
+  if (!card) return null;
+  const rect = card.getBoundingClientRect();
+  const layer = document.createElement('div');
+  layer.className = 'sheet-layer sheet-lift';
+  layer.setAttribute('aria-hidden', 'true');
+  const box = document.createElement('div');
+  box.className = 'settle';
+  box.style.cssText = `position:absolute;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px`;
+  box.appendChild(card.cloneNode(true));
+  layer.appendChild(box);
+  document.body.appendChild(layer);
+  card.style.visibility = 'hidden';
+  return { layer, box, rect };
+}
+
+// The new page, from behind the sheet. Its [data-land] card starts where the
+// lifted one is, and the two glide home as one, taking on its size, while the
+// lifted one fades, its words first. The rest fades in around them. With no
+// card to share, the whole page slides up instead.
+function landPage(page, lift) {
+  const card = lift && page.querySelector('[data-land]');
+  if (!card) {
+    lift?.layer.remove();
+    // What shows until the page is back in place stays the page's color.
+    const color = backdropOf(page);
+    page.parentElement.animate([{ backgroundColor: color }, { backgroundColor: color }], { duration: LAND_MS });
+    page.animate([
+      { transform: `translateY(${Math.round(page.offsetHeight * 0.35)}px)`, opacity: 0 },
+      { opacity: 1, offset: 0.5 },
+      { transform: 'none', opacity: 1 },
+    ], { duration: LAND_MS, easing: EASING });
+    return;
+  }
+  const timing = { duration: LAND_MS, easing: EASING };
+  for (let at = card; at !== page; at = at.parentElement) {
+    [...at.parentElement.children].filter((node) => node !== at).forEach((node) => {
+      node.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], timing);
+    });
+  }
+  const { rect } = lift;
+  const home = card.getBoundingClientRect();
+  const x = rect.left - home.left;
+  const y = rect.top - home.top;
+  const radius = window.getComputedStyle(card).borderTopLeftRadius || '0px';
+  const right = Math.max(0, home.width - rect.width);
+  const bottom = Math.max(0, home.height - rect.height);
+  card.animate([
+    { transform: `translate(${x}px, ${y}px)`, clipPath: `inset(0px ${right}px ${bottom}px 0px round ${radius})` },
+    { transform: 'none', clipPath: `inset(0px 0px 0px 0px round ${radius})` },
+  ], timing);
+  lift.box.animate([{ transform: 'none' }, { transform: `translate(${-x}px, ${-y}px)` }], { ...timing, fill: 'forwards' });
+  const copy = lift.box.firstElementChild;
+  // The old words go before the new ones come, so they never overlap, and keep
+  // their lines while the card changes size.
+  [...copy.children].forEach((node) => {
+    node.style.width = `${node.offsetWidth}px`;
+    node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: WORDS_OUT_MS, easing: 'ease-out', fill: 'forwards' });
+  });
+  [...card.children].forEach((node) => {
+    node.animate([{ opacity: 0 }, { opacity: 0, offset: WORDS_OUT_MS / WORDS_IN_MS }, { opacity: 1 }], { duration: WORDS_IN_MS, easing: 'linear' });
+  });
+  lift.box.animate([{ opacity: 1 }, { opacity: 1, offset: WORDS_OUT_MS / LIFT_FADE_MS }, { opacity: 0 }], { duration: LIFT_FADE_MS, easing: 'linear', fill: 'forwards' })
+    .onfinish = () => lift.layer.remove();
+  copy.style.cssText += 'box-sizing:border-box;overflow:hidden';
+  copy.animate([
+    { width: `${rect.width}px`, height: `${rect.height}px`, borderRadius: window.getComputedStyle(copy).borderTopLeftRadius || '0px' },
+    { width: `${home.width}px`, height: `${home.height}px`, borderRadius: radius },
+  ], { ...timing, fill: 'forwards' });
+  // A page in the background may never finish an animation.
+  setTimeout(() => lift.layer.remove(), LAND_MS + 200);
+}
+
 function shiftOf(node) {
   const { transform } = window.getComputedStyle(node);
   if (!transform || transform === 'none' || typeof DOMMatrixReadOnly === 'undefined') return 0;
@@ -69,10 +171,18 @@ function shiftOf(node) {
 // to the step's [data-autofocus] or the sheet itself, stays inside, and goes
 // back to the opener on close. While it slides away the sheet is inert and
 // the last content stays on it.
-export default function BottomSheet({ open, step, holding = false, title, busy = false, onClose, children }) {
+//
+// ref.become(page): for a step that ends in a new page (Settle & notify). The
+// sheet grows over `page`, the element that scrolls the page's content, and
+// the promise resolves once it hides it: true then, or false at once with no
+// motion. The caller changes the page and closes the sheet in one update, and
+// the sheet's [data-lift] card glides to the page's [data-land] one. Keep it
+// `busy` meanwhile.
+export default function BottomSheet({ ref, open, step, holding = false, title, busy = false, onClose, children }) {
   const titleId = useId();
   const sheetRef = useRef(null);
   const scrimRef = useRef(null);
+  const coverRef = useRef(null);
   const scrollRef = useRef(null);
   const contentRef = useRef(null);
   const drag = useRef(null);
@@ -141,7 +251,65 @@ export default function BottomSheet({ open, step, holding = false, title, busy =
     travel(scrim, scrimAt.current, up, from, { opacity: up ? 1 : 0 });
   };
 
+  // The page the sheet has turned into, until it closes.
+  const became = useRef(null);
+  const lifted = useRef(null);
+  useEffect(() => () => lifted.current?.layer.remove(), []);
+  useImperativeHandle(ref, () => ({
+    become: (page) => new Promise((resolve) => {
+      const sheet = sheetRef.current;
+      const cover = coverRef.current;
+      if (!sheet || !page || !latest.current.open || !canAnimate(sheet)) {
+        resolve(false);
+        return;
+      }
+      const layer = cover.parentElement.getBoundingClientRect();
+      const from = sheet.getBoundingClientRect();
+      const to = page.getBoundingClientRect();
+      const { borderTopLeftRadius: top, borderBottomLeftRadius: bottom, backgroundColor } = window.getComputedStyle(sheet);
+      // A card's corners (the bet page from 768px) are its frame's.
+      const frame = page.parentElement;
+      const corner = Math.abs(frame.getBoundingClientRect().bottom - to.bottom) < 2
+        ? window.getComputedStyle(frame).borderBottomLeftRadius || '0px'
+        : '0px';
+      lifted.current = liftCard(sheet);
+      cover.style.display = 'block';
+      const grow = { duration: GROW_MS, easing: EASING, fill: 'forwards' };
+      const growing = cover.animate([
+        { clipPath: clipTo(from, layer, top, bottom), backgroundColor },
+        { clipPath: clipTo(to, layer, '0px', corner), backgroundColor: backdropOf(page) },
+      ], grow);
+      // Around a card that stays put, nothing else moves either.
+      if (!lifted.current) {
+        sheet.animate([{ transform: 'none' }, { transform: `translateY(${Math.min(to.top - from.top, 0) - 24}px)` }], grow);
+      }
+      sheet.animate([{ opacity: 1 }, { opacity: 0 }], { duration: GROW_FADE_MS, easing: 'ease-out', fill: 'forwards' });
+      scrimRef.current.animate([{ opacity: 1 }, { opacity: 0 }], grow);
+      // A page in the background may never finish an animation.
+      let grown = false;
+      const done = () => {
+        if (grown) return;
+        grown = true;
+        became.current = page;
+        resolve(true);
+      };
+      setTimeout(done, GROW_MS + 200);
+      growing.onfinish = done;
+    }),
+  }), []);
+
   useLayoutEffect(() => {
+    if (became.current && !open) {
+      // In the same frame the sheet goes, once the caller's own effects have
+      // put the new page in place (its scroll).
+      const page = became.current;
+      const lift = lifted.current;
+      became.current = null;
+      lifted.current = null;
+      queueMicrotask(() => landPage(page, lift));
+      gone();
+      return;
+    }
     if (!present) {
       sheetAt.current = { up: false, still: true, motion: null };
       scrimAt.current = { up: false, still: true, motion: null };
@@ -341,6 +509,7 @@ export default function BottomSheet({ open, step, holding = false, title, busy =
         onMouseDown={(event) => event.preventDefault()}
         onClick={onScrimClick}
       />
+      <div ref={coverRef} className="sheet-cover" aria-hidden="true" />
       <div
         ref={sheetRef}
         tabIndex={-1}

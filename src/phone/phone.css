@@ -4249,6 +4249,15 @@ html[data-arrive='home'] .landing-body.screen-fade {
   background: rgba(15, 31, 22, 0.45);
   touch-action: none;
 }
+/* The card on its way from the sheet to the page. */
+.sheet-lift { pointer-events: none; }
+/* What the sheet grows into on its way to being the page (become). */
+.sheet-cover {
+  position: absolute;
+  inset: 0;
+  display: none;
+  background: var(--raised);
+}
 .sheet {
   --sheet-pad: 20px;
   position: relative;
