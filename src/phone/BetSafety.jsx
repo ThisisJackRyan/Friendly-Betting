@@ -46,20 +46,18 @@ export function BetSafetyLinks({ bet, code }) {
           {SAFETY_COPY.hide(name)}
         </button>
       )}
-      {confirming && (
-        <ConfirmDialog
-          title={SAFETY_COPY.hideTitle(name)}
-          copy={SAFETY_COPY.hideBody}
-          confirmLabel={SAFETY_COPY.hideConfirm}
-          cancelLabel={SAFETY_COPY.hideCancel}
-          cancelClassName="dialog-keep dialog-cancel"
-          onConfirm={() => {
-            hideCreator(bet.createdByID);
-            setConfirming(false);
-          }}
-          onCancel={() => setConfirming(false)}
-        />
-      )}
+      <ConfirmDialog
+        open={confirming}
+        title={SAFETY_COPY.hideTitle(name)}
+        copy={SAFETY_COPY.hideBody}
+        confirmLabel={SAFETY_COPY.hideConfirm}
+        cancelLabel={SAFETY_COPY.hideCancel}
+        onConfirm={() => {
+          hideCreator(bet.createdByID);
+          setConfirming(false);
+        }}
+        onCancel={() => setConfirming(false)}
+      />
     </div>
   );
 }

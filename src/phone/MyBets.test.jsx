@@ -340,7 +340,7 @@ describe('delete a bet', () => {
     ['a server error', () => Object.assign(new Error('Could not delete this bet.'), { code: 'server' })],
     ['a 403', () => Object.assign(new Error('Could not delete this bet.'), { code: 'forbidden' })],
     ['not signed in', () => new Error('Not signed in.')],
-  ])('%s shows the delete line under the buttons and keeps the dialog open', async (_label, makeErr) => {
+  ])('%s shows the delete line over the buttons and keeps the dialog open', async (_label, makeErr) => {
     deleteBet.mockRejectedValue(makeErr());
     render(<MyBetsList user={user} />);
     await openDialog();
@@ -355,7 +355,7 @@ describe('delete a bet', () => {
     const keep = within(dialog).getByRole('button', { name: 'Keep it' });
     [confirm, keep].forEach((button) => {
       expect(button).toBeEnabled();
-      expect(button.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(button.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     });
     expect(screen.getByRole('status')).toHaveTextContent('');
     expect(screen.getByText('Will Alex break 90?')).toBeInTheDocument();

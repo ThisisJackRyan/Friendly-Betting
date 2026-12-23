@@ -47,8 +47,6 @@ export default function AccountMenu() {
     if (!show) setOpen(false);
   }, [show]);
 
-  if (!show) return null;
-
   const close = () => {
     refocus.current = true;
     setOpen(false);
@@ -67,27 +65,28 @@ export default function AccountMenu() {
 
   return (
     <>
-      <button
-        ref={iconRef}
-        type="button"
-        className="account-button press"
-        aria-label={ACCOUNT_COPY.icon}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
-      >
-        <LuUserCircle size={24} aria-hidden="true" />
-      </button>
-      {open && (
-        <AccountSheet
-          member={member}
-          phone={member ? user.phoneNumber || '' : ''}
-          pushUid={pushUid}
-          onClose={close}
-          onLogOut={confirmLogOut}
-          onDeleteAccount={deleteAccount}
-        />
+      {show && (
+        <button
+          ref={iconRef}
+          type="button"
+          className="account-button press"
+          aria-label={ACCOUNT_COPY.icon}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+        >
+          <LuUserCircle size={24} aria-hidden="true" />
+        </button>
       )}
+      <AccountSheet
+        open={open && show}
+        member={member}
+        phone={member ? user.phoneNumber || '' : ''}
+        pushUid={pushUid}
+        onClose={close}
+        onLogOut={confirmLogOut}
+        onDeleteAccount={deleteAccount}
+      />
     </>
   );
 }

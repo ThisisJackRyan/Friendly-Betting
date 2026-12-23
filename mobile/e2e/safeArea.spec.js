@@ -131,6 +131,11 @@ test('the Results inbox close button stays on screen on the vote page', async ({
   expect(errors).toEqual([]);
 });
 
+// Measured once the slide in is over.
+const settled = (locator) => locator.evaluate((node) => Promise.all(
+  node.ownerDocument.getAnimations().map((animation) => animation.finished.catch(() => {})),
+));
+
 test('the delete dialog on My bets stays on screen', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -139,6 +144,8 @@ test('the delete dialog on My bets stays on screen', async ({ page }) => {
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Delete this bet?' });
   const keep = dialog.getByRole('button', { name: 'Keep it' });
+  await expect(keep).toBeFocused();
+  await settled(dialog);
   await expectOnScreen(page, keep);
   const box = await dialog.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
@@ -159,10 +166,6 @@ test('the Account sheet, Log out? and the Delete account page stay on screen, an
   await expect(page.getByRole('button', { name: 'Log out', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Delete account', exact: true })).toHaveCount(0);
 
-  // Measured once the slide in is over.
-  const settled = (locator) => locator.evaluate((node) => Promise.all(
-    node.ownerDocument.getAnimations().map((animation) => animation.finished.catch(() => {})),
-  ));
   await icon.click();
   const sheet = page.getByRole('dialog', { name: 'Account' });
   await settled(sheet);
@@ -178,6 +181,7 @@ test('the Account sheet, Log out? and the Delete account page stay on screen, an
   await logOut.click();
   const confirm = page.getByRole('dialog', { name: 'Log out?' });
   await expect(confirm.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+  await settled(confirm);
   await expectOnScreen(page, confirm.getByRole('button', { name: 'Cancel', exact: true }));
   await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(confirm).toHaveCount(0);
