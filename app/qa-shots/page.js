@@ -1,0 +1,54 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+
+const set = (el, value) => {
+  const proto = el.tagName === 'TEXTAREA' ? 'HTMLTextAreaElement' : 'HTMLInputElement';
+  const win = el.ownerDocument.defaultView;
+  Object.getOwnPropertyDescriptor(win[proto].prototype, 'value').set.call(el, value);
+  el.dispatchEvent(new win.Event('input', { bubbles: true }));
+};
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+export default function Shots() {
+  const ref = useRef(null);
+  const [q, setQ] = useState(null);
+  const [ready, setReady] = useState('');
+  useEffect(() => { setQ(Object.fromEntries(new URLSearchParams(window.location.search))); }, []);
+  useEffect(() => {
+    if (!q) return;
+    (async () => {
+      await wait(2500);
+      const doc = ref.current.contentDocument;
+      await doc.fonts.ready;
+      for (const pair of (q.fill || '').split('|').filter(Boolean)) {
+        const [id, value] = pair.split('=');
+        const el = doc.getElementById(id);
+        if (el) set(el, value);
+        await wait(150);
+      }
+      for (const label of (q.tap || '').split('|').filter(Boolean)) {
+        const el = [...doc.querySelectorAll('button, a')].find((b) => b.textContent.trim() === label || b.getAttribute('aria-label') === label);
+        el?.click();
+        await wait(900);
+      }
+      if (q.scroll) doc.querySelectorAll('.scroll').forEach((s) => { s.scrollTop = Number(q.scroll); });
+      doc.activeElement?.blur();
+      await wait(500);
+      setReady('READY');
+    })();
+  }, [q]);
+  if (!q) return null;
+  const s = Number(q.s || 3);
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: '#fff', zIndex: 9999, overflow: 'hidden' }}>
+      <iframe
+        ref={ref}
+        title="shot"
+        src={q.p || '/'}
+        style={{ position: 'absolute', left: 0, top: -Number(q.y || 0), width: 440, height: 956, border: 0, transform: `scale(${s})`, transformOrigin: '0 0' }}
+      />
+      <p style={{ position: 'absolute', left: 440 * s + 20, top: 20 }}>{ready}</p>
+    </div>
+  );
+}
