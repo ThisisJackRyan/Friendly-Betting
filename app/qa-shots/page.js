@@ -14,7 +14,7 @@ export default function Shots() {
   const ref = useRef(null);
   const [q, setQ] = useState(null);
   const [ready, setReady] = useState('');
-  useEffect(() => { setQ(Object.fromEntries(new URLSearchParams(window.location.search))); }, []);
+  useEffect(() => { window.localStorage.clear(); setQ(Object.fromEntries(new URLSearchParams(window.location.search))); }, []);
   useEffect(() => {
     if (!q) return;
     (async () => {
@@ -59,6 +59,7 @@ export default function Shots() {
   return (
     <div style={{ position: 'fixed', inset: 0, background: '#fff', zIndex: 9999, overflow: 'hidden' }}>
       <iframe
+        aria-hidden="true"
         ref={ref}
         title="shot"
         src={q.p || '/'}
