@@ -164,9 +164,6 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   const resultRef = useRef(null);
   const inviteButton = useRef(null);
   const manageButton = useRef(null);
-  const sheetCloseTimeRow = useRef(null);
-  // Back on the rows after the editor's Cancel: focus its row again.
-  const refocusSheetRow = useRef(false);
   // The editor's title, fixed as it opens: a save or the clock can change
   // what it would be called while it is up.
   const editorTitle = useRef('');
@@ -197,6 +194,11 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   const settleAd = useSettleAd();
   const [settleAdUp, setSettleAdUp] = useState(false);
   const settleAdBusy = useRef(false);
+  // The menu's Pick the winner is trying an ad: the sheet is away, and its
+  // scrim stays up until Who won? slides in.
+  const [sheetHolding, setSheetHolding] = useState(false);
+  // The menu came back from the close-time editor: focus that row again.
+  const [backFromEditor, setBackFromEditor] = useState(false);
   const pickerRef = useRef(null);
   // The latest render's user and bet, for a settle ad that ends later.
   const latest = useRef({ user, bet });
@@ -298,6 +300,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     focusAfterSheet.current = null;
     setError('');
     setConfirm({ busy: false, error: '' });
+    setBackFromEditor(next === 'rows' && step === 'editor');
     if (next === 'editor') editorTitle.current = closeTimeTitle();
     setStep(next);
   };
@@ -306,7 +309,6 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
   // bet page that is Manage bet, or Pick the winner once picks stop.
   const closeSheet = () => {
     const from = step;
-    refocusSheetRow.current = false;
     focusAfterSheet.current = () => {
       if (from === 'settle') return pickWinnerButton.current || manageButton.current;
       if (manage) return manageButton.current;
@@ -380,7 +382,9 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
       .catch(() => {})
       .finally(() => {
         settleAdBusy.current = false;
-        if (mounted.current) setSettleAdUp(false);
+        if (!mounted.current) return;
+        setSettleAdUp(false);
+        setSheetHolding(false);
       });
   };
 
@@ -438,10 +442,6 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     if (step && !sheetUp) setStep('');
   }, [step, sheetUp]);
   useEffect(() => {
-    if (step === 'rows' && refocusSheetRow.current) {
-      refocusSheetRow.current = false;
-      sheetCloseTimeRow.current?.focus({ preventScroll: true });
-    }
     if (sheetUp || !focusAfterSheet.current) return;
     // Pick the winner may only render once the new close time does.
     const target = focusAfterSheet.current();
@@ -480,6 +480,8 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
       return;
     }
     if (target !== 'picker') return;
+    // On its way: it mounts once the sheet is back.
+    if (settling && !pickerRef.current) return;
     focusAfterThanks.current = null;
     // The first winner choice, if the picker opened. Its sheet takes focus
     // when it comes up under the thank-you; that counts as free too.
@@ -573,13 +575,16 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     </div>
   );
 
-  // The Manage bet menu's rows. Each step opens in the same sheet. Pick the
-  // winner still calls startSettling inside the tap, so the settle ad keeps
-  // its user gesture; the sheet closes for the ad, and with none to show it
-  // goes straight to the picker.
+  // The Manage bet menu's rows. Each step opens in the same sheet, with the
+  // same move. Pick the winner still calls startSettling inside the tap, so
+  // the settle ad keeps its user gesture: the sheet goes away for the ad and
+  // the scrim waits for the picker.
   const sheetPickWinner = () => {
     if (locked) return;
-    setStep('');
+    if (settleAd.mayShow()) {
+      setSheetHolding(true);
+      setStep('');
+    }
     startSettling();
   };
   // A save closes the sheet. The editor's own Cancel goes back to the rows,
@@ -595,7 +600,6 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
       closeSheet();
       return;
     }
-    refocusSheetRow.current = true;
     openStep('rows');
   };
   const hasCloseTime = Boolean(bet?.closesAt);
@@ -606,7 +610,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
           <button type="button" className="manage-row press" disabled={locked} onClick={sheetPickWinner}>
             {PICK_WINNER_LABEL}
           </button>
-          <button ref={sheetCloseTimeRow} type="button" className="manage-row press" disabled={locked} onClick={() => openStep('editor')}>
+          <button type="button" data-autofocus={backFromEditor || undefined} className="manage-row press" disabled={locked} onClick={() => openStep('editor')}>
             {hasCloseTime ? CLOSE_TIME_COPY.change : CLOSE_TIME_COPY.set}
           </button>
           <button type="button" className="manage-row press" disabled={locked} onClick={() => openStep('stop')}>
@@ -615,7 +619,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
         </>
       ) : (
         <>
-          <button ref={sheetCloseTimeRow} type="button" className="manage-row press" disabled={locked} onClick={() => openStep('editor')}>
+          <button type="button" data-autofocus={backFromEditor || undefined} className="manage-row press" disabled={locked} onClick={() => openStep('editor')}>
             {CLOSE_TIME_COPY.reopen}
           </button>
           {/* A close time that passed on its own, not one Stop voting set. */}
@@ -681,7 +685,7 @@ export function useCreatorTools({ betId, liveBet, setBet, user, ready, voteLink 
     <BottomSheet
       open={sheetUp}
       step={step}
-      home="rows"
+      holding={sheetHolding}
       title={sheetTitle}
       busy={saving || confirm.busy || editorBusy}
       onClose={closeSheet}
