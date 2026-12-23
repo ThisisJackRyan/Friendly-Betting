@@ -15,12 +15,12 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabin
 
 // One curve for every move: quick off the mark, a long soft landing.
 const EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
-const OPEN_MS = 420;
-const CLOSE_MS = 280;
+const IN_MS = 400;
+const OUT_MS = 240;
 const RESIZE_MS = 320;
-// After a step change its buttons ignore taps this long, so a double tap on a
-// menu row never lands on the confirm that slid in under it.
-const SWAP_GUARD_MS = 400;
+// From the tap that changes the step, buttons ignore taps this long, so a
+// double tap on a menu row never lands on the confirm that comes up there.
+const SWAP_GUARD_MS = 500;
 
 // No Web Animations (jsdom, old browsers) or reduced motion: every change is
 // instant.
@@ -55,106 +55,141 @@ function shiftOf(node) {
 // The bet's one bottom sheet: Manage bet and each of its steps (the close
 // time, Stop voting, Call off, Who won). It slides up over a fading scrim and
 // closes on a swipe down, the scrim or Escape; from 768px it is a centered
-// dialog. A new `step` swaps the content inside the same sheet, which grows
-// or shrinks to fit, so moving from the menu to a step never closes one sheet
-// to open another. `home` is the step the others come from, so the way back
-// moves the other way.
+// dialog. Every change of `step`, there or back, moves the same way: the sheet
+// slides out with its old content and comes back in with the new, over a
+// scrim that holds still.
+//
+// `holding` keeps the scrim up with the sheet away: Pick the winner tries an
+// ad between the menu and its step, and that has to look like any other step.
 //
 // `busy` (a save in flight) keeps the sheet up until the outcome. Focus moves
 // to the step's [data-autofocus] or the sheet itself, stays inside, and goes
-// back to the opener on close. While it slides away the sheet is inert, the
-// page is live again, and the last content stays on it.
-export default function BottomSheet({ open, step, home = '', title, busy = false, onClose, children }) {
+// back to the opener on close. While it slides away the sheet is inert and
+// the last content stays on it.
+export default function BottomSheet({ open, step, holding = false, title, busy = false, onClose, children }) {
   const titleId = useId();
   const sheetRef = useRef(null);
   const scrimRef = useRef(null);
   const scrollRef = useRef(null);
   const contentRef = useRef(null);
-  const moves = useRef([]);
   const drag = useRef(null);
-  // `turn` counts steps shown, so each one mounts fresh, even the same step
-  // opened again while it was still sliding away.
-  const [view, setView] = useState({ present: false, open: false, step: '', enter: '', turn: 0 });
-  if (open && (!view.open || view.step !== step)) {
-    const swap = step === home ? 'back' : 'forward';
-    setView({ present: true, open: true, step, enter: view.present ? swap : '', turn: view.turn + 1 });
-  } else if (!open && view.open) {
-    setView({ ...view, open: false });
-  }
+  // What is on the sheet. `turn` counts steps shown, so each mounts fresh.
+  const [view, setView] = useState({ present: false, step: '', turn: 0 });
+  const show = (next) => setView((last) => ({ present: true, step: next, turn: last.turn + 1 }));
+  const gone = () => setView((last) => ({ ...last, present: false, step: '' }));
+  if (open && !view.present) show(step);
   const { present } = view;
+  // Up with the step that was asked for, not on its way out.
+  const live = open && present && view.step === step;
+  const dimmed = present && (open || holding);
   const shown = useRef(null);
-  if (open) shown.current = { title, children };
+  if (live) shown.current = { title, children };
+  // The latest props, for a slide that ends later.
+  const latest = useRef(null);
+  latest.current = { open, step, dimmed };
 
-  // Slides (or fades) the sheet and its scrim to open or closed from wherever
-  // they are, so a change of mind mid-move never jumps. False: no motion.
-  const move = (to, fresh) => {
-    const sheet = sheetRef.current;
-    const scrim = scrimRef.current;
-    const from = fresh ? [hiddenFrame(sheet), { opacity: 0 }] : [currentFrame(sheet), { opacity: window.getComputedStyle(scrim).opacity }];
-    moves.current.forEach((animation) => animation.cancel());
-    moves.current = [];
-    sheet.style.transform = '';
-    scrim.style.opacity = '';
-    if (!canAnimate(sheet)) return false;
-    const opening = to === 'open';
-    const end = opening ? { transform: 'none', opacity: 1 } : hiddenFrame(sheet);
-    const timing = { duration: opening ? OPEN_MS : CLOSE_MS, easing: EASING, fill: opening ? 'none' : 'forwards' };
-    moves.current = [
-      sheet.animate([from[0], end], timing),
-      scrim.animate([from[1], { opacity: opening ? 1 : 0 }], timing),
-    ];
-    return true;
+  // Where the sheet and the scrim are: `up` is where each is or is headed,
+  // `still` once it is there. They move apart, so the scrim can hold.
+  const sheetAt = useRef({ up: false, still: true, motion: null });
+  const scrimAt = useRef({ up: false, still: true, motion: null });
+  const turnAt = useRef(0);
+
+  // The sheet is off screen: bring the next step in, or go once the scrim has
+  // cleared too.
+  const next = () => {
+    if (sheetAt.current.up || !sheetAt.current.still) return;
+    if (latest.current.open) show(latest.current.step);
+    else if (!latest.current.dimmed && scrimAt.current.still) gone();
   };
 
-  const wasOpen = useRef(false);
-  const wasPresent = useRef(false);
-  useLayoutEffect(() => {
-    const fresh = !wasPresent.current;
-    wasPresent.current = present;
-    if (!present || wasOpen.current === open) return;
-    wasOpen.current = open;
-    drag.current = null;
-    if (open) {
-      move('open', fresh);
+  // Moves one of them from wherever it is, so a change of mind mid-slide never
+  // jumps. Out, it stays hidden until it moves again.
+  const travel = (node, at, up, from, to) => {
+    at.motion?.cancel();
+    node.style.transform = '';
+    node.style.opacity = '';
+    node.style.visibility = '';
+    at.motion = null;
+    at.up = up;
+    at.still = false;
+    const arrive = (motion) => {
+      if (at.motion !== motion) return;
+      at.still = true;
+      if (up) return;
+      node.style.visibility = 'hidden';
+      next();
+    };
+    if (!canAnimate(node)) {
+      arrive(null);
       return;
     }
-    const gone = () => setView((last) => ({ ...last, present: false, open: false, step: '', enter: '' }));
-    if (move('closed', false)) moves.current[0].onfinish = gone;
-    else gone();
-  }, [open, present]);
+    const motion = node.animate([from, to], { duration: up ? IN_MS : OUT_MS, easing: EASING, fill: up ? 'none' : 'forwards' });
+    at.motion = motion;
+    motion.onfinish = () => arrive(motion);
+  };
+  const moveSheet = (up, fresh = false) => {
+    const sheet = sheetRef.current;
+    const from = fresh ? hiddenFrame(sheet) : currentFrame(sheet);
+    travel(sheet, sheetAt.current, up, from, up ? { transform: 'none', opacity: 1 } : hiddenFrame(sheet));
+  };
+  const moveScrim = (up, fresh = false) => {
+    const scrim = scrimRef.current;
+    const from = { opacity: fresh ? 0 : window.getComputedStyle(scrim).opacity };
+    travel(scrim, scrimAt.current, up, from, { opacity: up ? 1 : 0 });
+  };
 
-  // The page behind is inert while the sheet is up. A layout effect, so the
+  useLayoutEffect(() => {
+    if (!present) {
+      sheetAt.current = { up: false, still: true, motion: null };
+      scrimAt.current = { up: false, still: true, motion: null };
+      return;
+    }
+    const fresh = turnAt.current !== view.turn;
+    turnAt.current = view.turn;
+    const { up: sheetUp } = sheetAt.current;
+    if (dimmed !== scrimAt.current.up) moveScrim(dimmed, dimmed && scrimAt.current.still);
+    if (live && (fresh || !sheetUp)) moveSheet(true, fresh);
+    else if (!live && sheetUp) {
+      drag.current = null;
+      moveSheet(false);
+    } else if (!live) next();
+  }, [present, live, dimmed, view.turn, step]);
+
+  // The page behind is inert while the scrim is up. A layout effect, so the
   // opener is saved before any step moves focus into the sheet.
-  useLayoutEffect(() => (open && present ? holdBackground(sheetRef.current) : undefined), [open, present]);
+  useLayoutEffect(() => (dimmed ? holdBackground(sheetRef.current) : undefined), [dimmed]);
 
   useEffect(() => {
-    if (!open || !present) return;
+    if (!live) return;
     const sheet = sheetRef.current;
     scrollRef.current.scrollTop = 0;
     const target = sheet.querySelector('[data-autofocus]');
     if (target) target.focus({ preventScroll: true });
     else if (!sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true });
-  }, [open, present, view.turn]);
+  }, [live, view.turn]);
 
+  const guarded = useRef('');
   useLayoutEffect(() => {
-    if (!open || !view.enter) return undefined;
-    const sheet = sheetRef.current;
-    sheet.dataset.swapping = '';
-    const clear = () => { delete sheet.dataset.swapping; };
-    const timer = setTimeout(clear, SWAP_GUARD_MS);
+    const from = guarded.current;
+    if (!holding) guarded.current = open ? step : '';
+    if (!open || !from || from === step) return undefined;
+    const layer = sheetRef.current;
+    layer.dataset.swapping = '';
+    const timer = setTimeout(() => { delete layer.dataset.swapping; }, SWAP_GUARD_MS);
     return () => {
       clearTimeout(timer);
-      clear();
+      delete layer.dataset.swapping;
     };
-  }, [open, view.enter, view.turn]);
+  }, [open, step, holding]);
 
   // Disabled buttons drop focus; hold it on the sheet until the outcome.
   useEffect(() => {
     if (open && busy) sheetRef.current?.focus({ preventScroll: true });
   }, [open, busy]);
 
-  // The sheet eases to its new height whenever its content changes size: a
-  // new step, a picked winner's preview, an error line.
+  // Within a step, the sheet eases to its new height when its content changes
+  // size: a picked winner's preview, an error line. Each step starts over, so
+  // one step's height never eases into another's.
   useLayoutEffect(() => {
     if (!present || typeof ResizeObserver === 'undefined') return undefined;
     const sheet = sheetRef.current;
@@ -194,11 +229,18 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
     return () => {
       observer.disconnect();
       resize?.cancel();
+      delete sheet.dataset.resizing;
     };
-  }, [present]);
+  }, [present, view.turn]);
 
   const close = () => {
     if (open && !busy) onClose();
+  };
+
+  // The second tap of a double tap lands here once the sheet has left from
+  // under it: that is not a tap to close.
+  const onScrimClick = () => {
+    if (!('swapping' in sheetRef.current.dataset)) close();
   };
 
   const onKeyDown = (event) => {
@@ -230,11 +272,15 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
   // On the content, only from the top of its scroll, so a scroll is never a
   // close; the handle always works.
   // Written straight to the elements: no render per touch move.
+  const settle = () => {
+    moveSheet(true);
+    moveScrim(true);
+  };
   const onTouchStart = (event) => {
     // A second finger ends the swipe: back up.
-    if (drag.current?.on) move('open', false);
+    if (drag.current?.on) settle();
     drag.current = null;
-    if (!open || busy || isDialogWidth() || event.touches.length > 1) return;
+    if (!live || busy || isDialogWidth() || event.touches.length > 1) return;
     if (scrollRef.current.scrollTop > 0 && scrollRef.current.contains(event.target)) return;
     const { clientX, clientY } = event.touches[0];
     drag.current = { x: clientX, y: clientY, base: 0, shift: 0, speed: 0, lastY: clientY, lastAt: event.timeStamp, on: false };
@@ -254,10 +300,11 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
       }
       state.on = true;
       state.y = clientY;
-      // Caught while still sliding up: carry on from there.
+      // Caught while still sliding up: carry on from there, the scrim too.
       state.base = Math.max(0, shiftOf(sheetRef.current));
-      moves.current.forEach((animation) => animation.cancel());
-      moves.current = [];
+      state.dim = Number(window.getComputedStyle(scrimRef.current).opacity) || 1;
+      sheetAt.current.motion?.cancel();
+      scrimAt.current.motion?.cancel();
     }
     const elapsed = event.timeStamp - state.lastAt;
     if (elapsed > 0) state.speed = (clientY - state.lastY) / elapsed;
@@ -265,7 +312,9 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
     state.lastAt = event.timeStamp;
     state.shift = Math.max(0, state.base + clientY - state.y);
     sheetRef.current.style.transform = `translateY(${state.shift}px)`;
-    scrimRef.current.style.opacity = String(Math.max(0, 1 - state.shift / (sheetRef.current.offsetHeight || 1)));
+    const height = sheetRef.current.offsetHeight;
+    const left = (height - state.shift) / Math.max(1, height - state.base);
+    scrimRef.current.style.opacity = String(state.dim * Math.min(1, Math.max(0, left)));
   };
   const onTouchEnd = (event) => {
     const state = drag.current;
@@ -273,14 +322,14 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
     if (!state?.on) return;
     const flick = state.shift > FLICK_PX && state.speed > FLICK_SPEED && event.timeStamp - state.lastAt < 100;
     if (event.type !== 'touchcancel' && !busy && (state.shift > SWIPE_CLOSE_PX || flick)) onClose();
-    else move('open', false);
+    else settle();
   };
 
   if (!present) return null;
 
   return createPortal(
-    <div className="sheet-layer" aria-hidden={open ? undefined : 'true'} data-closing={open ? undefined : ''}>
-      <div ref={scrimRef} className="sheet-scrim" aria-hidden="true" data-testid="sheet-scrim" onClick={close} />
+    <div className="sheet-layer" aria-hidden={live ? undefined : 'true'} data-closing={dimmed ? undefined : ''}>
+      <div ref={scrimRef} className="sheet-scrim" aria-hidden="true" data-testid="sheet-scrim" onClick={onScrimClick} />
       <div
         ref={sheetRef}
         tabIndex={-1}
@@ -289,7 +338,7 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
         aria-modal="true"
         aria-labelledby={titleId}
         aria-busy={busy || undefined}
-        inert={!open}
+        inert={!live}
         onKeyDown={onKeyDown}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
@@ -299,7 +348,7 @@ export default function BottomSheet({ open, step, home = '', title, busy = false
         <span className="sheet-handle" aria-hidden="true" />
         <div ref={scrollRef} className="sheet-scroll">
           <div ref={contentRef}>
-            <div key={view.turn} className="sheet-step" data-enter={view.enter || undefined}>
+            <div key={view.turn} className="sheet-step">
               <h2 id={titleId} className="sheet-title">{shown.current.title}</h2>
               {shown.current.children}
             </div>
