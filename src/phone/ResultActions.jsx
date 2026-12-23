@@ -103,26 +103,29 @@ export default function ResultActions({ bet, code, user = null, voterId = user?.
   notes['image-shared'] = notes.shared;
   notes['image-aborted'] = notes.aborted;
 
-  // A menu row's wait disables the outlined button, which drops focus: give it
-  // back once the button is live, unless something else has taken it.
+  // As the sheet closes, focus goes back to the outlined button: at once, or
+  // after a row's wait, which disables it. Not if something else has taken it;
+  // focus still in the sheet sliding away is on its way out.
   const waiting = busy === 'image' || rematch.saving;
   const refocus = useRef(false);
   useEffect(() => {
-    if (waiting || !refocus.current) return;
+    if (menu || waiting || !refocus.current) return;
     refocus.current = false;
-    if (focusIsFree()) outlined.current?.focus({ preventScroll: true });
-  }, [waiting]);
+    if (focusIsFree() || document.activeElement.closest('.sheet-layer[data-closing]')) outlined.current?.focus({ preventScroll: true });
+  }, [menu, waiting]);
 
   const extras = [
-    cardText && { key: 'image', label: 'Share as image', onClick: shareCard },
+    cardText && { key: 'image', label: 'Share as image', onClick: shareCard, disabled: Boolean(busy) },
     rematch.available && { key: 'rematch', label: rematch.label, onClick: rematch.run },
     startBet && { key: 'start', label: REVEAL_COPY.startBet, href: '/new' },
   ].filter(Boolean);
   const menued = extras.length > 1;
-  const locked = Boolean(busy) || rematch.saving;
-  const pick = (run) => {
+  const closeMenu = () => {
     refocus.current = true;
     setMenu(false);
+  };
+  const pick = (run) => {
+    closeMenu();
     run();
   };
 
@@ -136,7 +139,7 @@ export default function ResultActions({ bet, code, user = null, voterId = user?.
         aria-haspopup={menued ? 'dialog' : undefined}
         aria-expanded={(menued && menu) || undefined}
         aria-busy={waiting || undefined}
-        disabled={locked}
+        disabled={waiting || (!menued && extras[0].disabled)}
         onClick={menued ? () => setMenu(true) : extras[0].onClick}
       >
         {waiting && RUN_IT_BACK_COPY.busy}
@@ -150,7 +153,7 @@ export default function ResultActions({ bet, code, user = null, voterId = user?.
   return (
     <>
       <div className="tally-share">
-        <button type="button" className="cta press" disabled={locked} onClick={share}>
+        <button type="button" className="cta press" disabled={Boolean(busy)} onClick={share}>
           <FiShare2 size={18} aria-hidden="true" />
           {busy === 'text' ? 'Getting it ready…' : 'Share the result'}
         </button>
@@ -163,15 +166,15 @@ export default function ResultActions({ bet, code, user = null, voterId = user?.
           {rematch.error}
         </div>
       )}
-      <BottomSheet open={menued && menu} step="more" home="more" title={MORE_LABEL} onClose={() => setMenu(false)}>
+      <BottomSheet open={menued && menu} step="more" home="more" title={MORE_LABEL} onClose={closeMenu}>
         <div className="manage-rows">
-          {extras.map(({ key, label, href, onClick }) => (href ? (
+          {extras.map(({ key, label, href, onClick, disabled }) => (href ? (
             <Link key={key} className="manage-row press" href={href} onClick={() => setMenu(false)}>{label}</Link>
           ) : (
-            <button key={key} type="button" className="manage-row press" onClick={() => pick(onClick)}>{label}</button>
+            <button key={key} type="button" className="manage-row press" disabled={disabled} onClick={() => pick(onClick)}>{label}</button>
           )))}
           <SheetActions>
-            <button type="button" className="text-link sheet-cancel" onClick={() => setMenu(false)}>
+            <button type="button" className="text-link sheet-cancel" onClick={closeMenu}>
               {CLOSE_TIME_COPY.cancel}
             </button>
           </SheetActions>
