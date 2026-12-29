@@ -24,8 +24,6 @@
   </picture>
 </p>
 
-<br>
-
 ## Features
 
 - **Friends only.** There's no public feed. Only people with the link can see a bet.
