@@ -1,4 +1,4 @@
-// Regenerates the README screenshots in docs/screenshots.
+// Regenerates the app screenshots in docs/screenshots.
 //
 //   npm run screenshots
 //   npm run screenshots -- live-tally.png settled.png --copy-to=/tmp/shots
