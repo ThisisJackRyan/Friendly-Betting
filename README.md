@@ -17,10 +17,8 @@
 
 <p align="center">
   <picture>
-    <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/readme/screens-phone-dark.webp">
-    <source media="(max-width: 600px)" srcset="docs/readme/screens-phone-light.webp">
-    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/screens-dark.webp">
-    <img src="docs/readme/screens-light.webp" alt="Four app screens. Make a bet: write the question and the options. Friends pick: one tap on a side. See who’s in: a live tally with names. Settle it: the winners’ result." width="100%">
+    <source media="(max-width: 600px)" srcset="docs/readme/screens-phone.webp">
+    <img src="docs/readme/screens.webp" alt="Four app screens. Make a bet: write the question and the options. Friends pick: one tap on a side. See who’s in: a live tally with names. Settle it: the winners’ result." width="100%">
   </picture>
 </p>
 
