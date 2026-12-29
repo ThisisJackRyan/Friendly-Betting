@@ -210,7 +210,7 @@ Preflight never touches auth or the database.
 
 ## Screenshots
 
-The README images live in `docs/readme/`: the App Store artwork, exported by hand, with a wide and a phone-width version of each. App captures for checking screens live in `docs/screenshots/`. Regenerate those with:
+The README images live in `docs/readme/`: the wordmark and four app screens, exported by hand, each for light and dark pages, with a phone-width version of the screens. App captures for checking screens live in `docs/screenshots/`. Regenerate those with:
 
 ```bash
 npx playwright install chromium   # once

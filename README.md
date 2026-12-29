@@ -1,45 +1,44 @@
 <p align="center">
   <picture>
-    <source media="(max-width: 600px)" srcset="docs/readme/hero-phone.webp">
-    <img src="docs/readme/hero.webp" alt="Friendly Bets. Talk is cheap. Make it a bet. Two phones show the app: the home screen, and a list of open bets like Will Sam be on time?" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/logo-dark.webp">
+    <img src="docs/readme/logo-light.webp" alt="Friendly Bets" width="300">
   </picture>
 </p>
 
 <p align="center">
-  Turn “I bet you” into something official.<br>
-  Make a bet, text your friends, and let it play out.
+  Make a bet with your friends, text them the link, and see who called it.
 </p>
 
 <p align="center">
-  <a href="https://www.friendly-bets.com"><img src="docs/readme/start-a-bet.webp" alt="Start a bet at friendly-bets.com" width="200"></a>
+  <a href="https://www.friendly-bets.com"><strong>friendly-bets.com</strong></a> · iPhone app coming soon
 </p>
 
-<p align="center">
-  Free in your browser. iPhone app coming soon.
-</p>
-
-## How it works
+<br>
 
 <p align="center">
   <picture>
-    <source media="(max-width: 600px)" srcset="docs/readme/how-it-works-phone.webp">
-    <img src="docs/readme/how-it-works.webp" alt="Four steps. Ask it, send it: write the question and two options. Everyone picks in one tap. Who’s on your side: a live tally with names. Told you so: the winners’ result." width="100%">
+    <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/readme/screens-phone-dark.webp">
+    <source media="(max-width: 600px)" srcset="docs/readme/screens-phone-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/screens-dark.webp">
+    <img src="docs/readme/screens-light.webp" alt="Four app screens. Make a bet: write the question and the options. Friends pick: one tap on a side. See who’s in: a live tally with names. Settle it: the winners’ result." width="100%">
   </picture>
 </p>
 
-## Made for friends
+<br>
 
-- **Friends only.** No public feed. A bet lives behind the link you text your group.
-- **Nothing to install.** Friends open the link and pick. No app or account needed.
-- **Live picks.** See who’s on each side as the picks come in.
-- **No money handled.** Friendly Bets never collects, holds, or pays out a cent. Play for pizza, chores, or bragging rights.
+## Features
 
-## For developers
+- **Friends only.** There's no public feed. Only people with the link can see a bet.
+- **No app or account to pick.** Friends open the link and tap their side.
+- **Live tally.** See who's on each side as the picks come in.
+- **No money handled.** Play for pizza, chores, or bragging rights.
 
-Next.js on Vercel, a Capacitor app for iOS and Android from the same React screens, and Firebase behind both.
+## Development
+
+Built with Next.js, Firebase, and Capacitor.
 
 ```bash
 npm install && npm run dev
 ```
 
-Setup, testing, and deploys are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for setup, testing, and deploys.
