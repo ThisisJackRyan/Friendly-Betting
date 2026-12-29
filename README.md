@@ -1,9 +1,7 @@
-<h1 align="center">Friendly Bets</h1>
-
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/readme/hero-phone.webp">
-    <img src="docs/readme/hero.webp" alt="Talk is cheap. Make it a bet. Two phones show Friendly Bets: the home screen, and a list of open bets like Will Sam be on time?" width="100%">
+    <img src="docs/readme/hero.webp" alt="Friendly Bets. Talk is cheap. Make it a bet. Two phones show the app: the home screen, and a list of open bets like Will Sam be on time?" width="100%">
   </picture>
 </p>
 
@@ -17,7 +15,7 @@
 </p>
 
 <p align="center">
-  Free in your browser at <a href="https://www.friendly-bets.com">friendly-bets.com</a>. The iPhone app is coming soon.
+  Free in your browser. iPhone app coming soon.
 </p>
 
 ## How it works
